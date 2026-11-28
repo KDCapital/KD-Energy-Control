@@ -3,6 +3,22 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.17.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Fallback-test**: start 300 W laden met `108 = 6 A` als harde stroomcap,
+  stopt de heartbeat opzettelijk en wacht 65 seconden. Daarna worden `1100`,
+  `172`, `130`, `108` en het batterijvermogen gecontroleerd en direct
+  opgeruimd.
+- API: `POST /api/diagnostics/{adapter_id}/remote-fallback-test`.
+
+### Veiligheid
+
+- De test detecteert een charge-lek (`172/130` blijven actief) en herstelt
+  daarna alle waarden.
+- De noodstop kan de fallback-test voortijdig stoppen en opruimen.
+
 ## [1.16.2] — 2026-11-28
 
 ### Opgelost

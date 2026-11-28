@@ -112,6 +112,10 @@ class ChargeSweepRequest(BaseModel):
     segment_s: float = Field(default=10, ge=5, le=15)
 
 
+class FallbackTestRequest(BaseModel):
+    wait_s: float = Field(default=65, ge=5, le=90)
+
+
 class RegisterReadRequest(BaseModel):
     address: int = Field(ge=0, le=65535)
     count: int = Field(default=64, ge=1, le=125)
@@ -685,6 +689,21 @@ def create_app(
         if data is None:
             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
         return data
+
+    @app.post("/api/diagnostics/{adapter_id}/remote-fallback-test")
+    async def start_remote_fallback_test(
+        adapter_id: str,
+        body: FallbackTestRequest,
+    ) -> dict[str, Any]:
+        adapter = runtime.adapters.adapters.get(adapter_id)
+        if adapter is None:
+            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+        start_test = getattr(adapter, "start_remote_fallback_test", None)
+        if start_test is None:
+            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen fallback-test")
+        result = await start_test(body.wait_s)
+        store.audit("diagnostics", "remote_fallback_test_started", {"adapter_id": adapter_id, "result": result})
+        return result
 
     @app.post("/api/diagnostics/{adapter_id}/remote-charge-sweep")
     async def start_remote_charge_sweep(

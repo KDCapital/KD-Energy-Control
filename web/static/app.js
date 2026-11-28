@@ -1280,6 +1280,7 @@ function renderDiagnostics(data) {
     html += `<h4>Deye-testen</h4>
       <button class="secondary-btn" type="button" id="diagHeartbeatTest">Heartbeat-test (2 min, 0 W)</button>
       <button class="secondary-btn" type="button" id="diagChargeSweep">Setpoint-sweep (0/300/600/1000/0 W)</button>
+      <button class="secondary-btn" type="button" id="diagFallbackTest">Fallback-test (65 s)</button>
       <button class="danger-btn" type="button" id="diagRemoteStop">Remote Mode uitschakelen</button>
       <pre class="diag-json" id="diagRemoteResult">Nog niet gestart.</pre>`;
     const register = state.diagnosticsRegister;
@@ -1294,6 +1295,7 @@ function renderDiagnostics(data) {
   $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
   $("#diagHeartbeatTest")?.addEventListener("click", startRemoteHeartbeatTest);
   $("#diagChargeSweep")?.addEventListener("click", startRemoteChargeSweep);
+  $("#diagFallbackTest")?.addEventListener("click", startRemoteFallbackTest);
   $("#diagRemoteStop")?.addEventListener("click", stopRemoteMode);
   const auto = $("#diagAuto");
   if (auto) {
@@ -1341,6 +1343,21 @@ async function startRemoteHeartbeatTest() {
   if (box) box.textContent = "Starten…";
   try {
     await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-heartbeat-test`, { method: "POST" });
+    await pollRemoteModeTest();
+  } catch (error) {
+    if (box) box.textContent = error.message;
+  }
+}
+
+async function startRemoteFallbackTest() {
+  if (!state.diagnosticsAdapter) return;
+  if (!confirm("Fallback-test starten? De heartbeat wordt opzettelijk 65 seconden gestopt. De native watchdog moet Remote Mode uitschakelen. Houd de app open en controleer daarna 1100/172/130.")) return;
+  const box = $("#diagRemoteResult");
+  if (box) box.textContent = "Starten…";
+  try {
+    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-fallback-test`, {
+      method: "POST", body: { wait_s: 65 },
+    });
     await pollRemoteModeTest();
   } catch (error) {
     if (box) box.textContent = error.message;

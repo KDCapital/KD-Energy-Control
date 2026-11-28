@@ -100,6 +100,9 @@ class DeyeAdapter(Adapter):
         if self._remote_test and self._remote_test.get("test") == "grid_side":
             with contextlib.suppress(Exception):
                 await self._restore_grid_side_settings(self._remote_test)
+        if self._remote_test and self._remote_test.get("test") == "fallback":
+            with contextlib.suppress(Exception):
+                await self._restore_fallback_settings(self._remote_test)
         if self._task is not None:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -344,12 +347,15 @@ class DeyeAdapter(Adapter):
     async def stop_remote_mode(self) -> dict[str, Any]:
         direct_state = None
         grid_state = None
+        fallback_state = None
         if self._remote_test is not None:
             if self._remote_test.get("test") == "direct_charge":
                 direct_state = self._remote_test
             elif self._remote_test.get("test") == "grid_side":
                 grid_state = self._remote_test
-        if (direct_state is not None or grid_state is not None) and self._remote_test_task is not None:
+            elif self._remote_test.get("test") == "fallback":
+                fallback_state = self._remote_test
+        if (direct_state is not None or grid_state is not None or fallback_state is not None) and self._remote_test_task is not None:
             self._remote_test_task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._remote_test_task
@@ -358,6 +364,8 @@ class DeyeAdapter(Adapter):
                 await self._restore_direct_charge_settings(direct_state)
             if grid_state is not None:
                 await self._restore_grid_side_settings(grid_state)
+            if fallback_state is not None:
+                await self._restore_fallback_settings(fallback_state)
         result = await self._disable_remote()
         if self._remote_test is not None and self._remote_test.get("status") == "running":
             self._remote_test.update(
@@ -1058,6 +1066,124 @@ class DeyeAdapter(Adapter):
             for address in (108, 141, 142, 178, 166, 128, 130, 172):
                 if address in originals:
                     await self._transport.write_holding(address, originals[address])
+
+    async def start_remote_fallback_test(
+        self,
+        wait_s: float = 65.0,
+    ) -> dict[str, Any]:
+        if self._remote_test_task is not None and not self._remote_test_task.done():
+            return dict(self._remote_test or {"status": "running"})
+        wait_s = max(5.0, min(90.0, float(wait_s)))
+        soc = self._values.get("battery_soc")
+        if soc is not None and float(soc) < 25.0:
+            return {"status": "refused", "message": "Batterij-SOC te laag voor fallback-test"}
+        target_soc_pct = min(100.0, float(soc if soc is not None else 50.0) + 1.0)
+        originals: dict[int, int] = {}
+        try:
+            async with self._io_lock:
+                if await self._read_remote_register(1100) != 0:
+                    return {"status": "refused", "message": "Remote Mode staat aan; zet die eerst uit"}
+                for address in (108, 130, 172, 1105, 1108, 1110):
+                    originals[address] = await self._read_remote_register(address)
+        except Exception as exc:
+            return {"status": "failed", "message": f"Fallback-test starten mislukt: {exc}"}
+        self._remote_test = {
+            "status": "running",
+            "test": "fallback",
+            "started_at": datetime.now(UTC).isoformat(),
+            "wait_s": wait_s,
+            "watchdog_s": 60,
+            "target_soc_pct": target_soc_pct,
+            "target_soc_register": round(target_soc_pct * 10),
+            "originals": {str(key): value for key, value in originals.items()},
+            "soc_before": soc,
+            "heartbeats": 0,
+            "message": "Fallback-test gestart; heartbeat wordt opzettelijk gestopt",
+        }
+        state = self._remote_test
+        ok = await self._enable_remote_for_test(
+            state,
+            setpoint=-25,
+            battery_mode=5,
+            target_soc=round(target_soc_pct * 10),
+            grid_charge=True,
+        )
+        if not ok:
+            await self._restore_fallback_settings(state)
+            return dict(state)
+        try:
+            async with self._io_lock:
+                await self._transport.write_holding(108, 6)
+                await self._transport.write_holding(172, 3)
+        except Exception as exc:
+            state.update(status="failed", message=f"Fallback-test charge-enable mislukt: {exc}")
+            await self._disable_remote()
+            await self._restore_fallback_settings(state)
+            return dict(state)
+        if self._remote_heartbeat_task is not None:
+            self._remote_heartbeat_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._remote_heartbeat_task
+            self._remote_heartbeat_task = None
+        state["message"] = "Heartbeat gestopt; wacht op de native watchdog"
+        self._remote_test_task = asyncio.create_task(
+            self._finish_remote_fallback_test(state, wait_s),
+            name=f"deye-remote-fallback-test-{self.adapter_id}",
+        )
+        return dict(state)
+
+    async def _finish_remote_fallback_test(self, state: dict[str, Any], wait_s: float) -> None:
+        try:
+            await asyncio.sleep(wait_s)
+            async with self._io_lock:
+                enabled = await self._read_remote_register(1100)
+                charge_enable = await self._read_remote_register(172)
+                grid_charge = await self._read_remote_register(130)
+                current_limit = await self._read_remote_register(108)
+            battery = await self._read_battery_power()
+            leak = int(charge_enable) != 0 or int(grid_charge) != 0
+            watchdog_ok = int(enabled) == 0
+            await self._disable_remote()
+            await self._restore_fallback_settings(state)
+            state.update(
+                status="passed" if watchdog_ok and not leak else ("warning" if watchdog_ok else "failed"),
+                watchdog_ok=watchdog_ok,
+                charge_enable_after_watchdog=charge_enable,
+                grid_charge_after_watchdog=grid_charge,
+                current_limit_after_watchdog=current_limit,
+                battery_power_after_watchdog_w=battery,
+                leak_detected=leak,
+                final_1100=0,
+                message=(
+                    "Native watchdog werkte; geen charge-lek"
+                    if watchdog_ok and not leak
+                    else (
+                        "Native watchdog werkte, maar 172/130 bleven actief; externe fallback nodig"
+                        if watchdog_ok and leak
+                        else "Native watchdog schakelde Remote Mode niet uit"
+                    )
+                ),
+            )
+        except Exception as exc:
+            state.update(status="failed", message=f"Fallback-test mislukt: {exc}")
+            await self._disable_remote()
+            await self._restore_fallback_settings(state)
+
+    async def _restore_fallback_settings(self, state: dict[str, Any]) -> None:
+        originals = {int(key): int(value) for key, value in dict(state.get("originals", {})).items()}
+        with contextlib.suppress(Exception):
+            async with self._io_lock:
+                await self._transport.write_holding(108, 0)
+                await self._transport.write_holding(172, 0)
+                await self._transport.write_holding(130, 0)
+                await self._transport.write_holding(1109, 0)
+                await self._transport.write_holding(1110, 0)
+                await self._transport.write_holding(1105, 2)
+                await self._transport.write_holding(1111, 0)
+                await self._transport.write_holding(1100, 0)
+                for address in (108, 130, 172, 1105, 1108, 1110):
+                    if address in originals:
+                        await self._transport.write_holding(address, originals[address])
 
     async def start_remote_charge_sweep(
         self,

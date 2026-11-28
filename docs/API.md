@@ -68,6 +68,7 @@ waarschuwing in de status.
 | GET | `/api/diagnostics/{adapter_id}/remote-mode-test` | Status van de Remote-Mode-test. |
 | POST | `/api/diagnostics/{adapter_id}/remote-heartbeat-test` | Houdt Remote Mode 2 minuten actief met setpoint 0. |
 | POST | `/api/diagnostics/{adapter_id}/remote-charge-sweep` | Setpoint-sweep 0/300/600/1000/0 W via mode 5. |
+| POST | `/api/diagnostics/{adapter_id}/remote-fallback-test` | Stop de heartbeat en test de native watchdog plus charge-enable-lek. |
 | POST | `/api/diagnostics/{adapter_id}/remote-stop` | Noodstop: laadopdracht, setpoint 0 en Remote Mode uit, met controle. |
 
 ## Plugins en discovery

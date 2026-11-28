@@ -818,3 +818,32 @@ def test_deye_charge_sweep_setpoints() -> None:
     assert adapter._sweep_setpoint(300) == -25
     assert adapter._sweep_setpoint(600) == -50
     assert adapter._sweep_setpoint(1000) == -83
+
+
+@pytest.mark.asyncio
+async def test_deye_fallback_restore_clears_charge_enable() -> None:
+    config = AdapterConfig(
+        id="deye", type="deye", enabled=True,
+        options={"host": "192.0.2.10", "profile": "deye-sun-12k-sg05lp3-eu-sm2", "transport": "modbus_tcp"},
+    )
+    adapter = DeyeAdapter(config, [])
+
+    class FakeTransport:
+        def __init__(self) -> None:
+            self.registers = {108: 6, 130: 1, 172: 3, 1105: 5, 1108: 0, 1110: 840, 1100: 1}
+            self.writes: list[tuple[int, int]] = []
+
+        async def read_holding(self, address: int, count: int = 1) -> list[int]:
+            return [self.registers.get(address, 0)]
+
+        async def write_holding(self, address: int, value: int) -> None:
+            self.writes.append((address, value))
+            self.registers[address] = value
+
+    transport = FakeTransport()
+    adapter._transport = transport
+    await adapter._restore_fallback_settings({"originals": {"108": 200, "130": 0, "172": 0, "1105": 2, "1108": 0, "1110": 0}})
+    assert transport.registers[108] == 200
+    assert transport.registers[130] == 0
+    assert transport.registers[172] == 0
+    assert transport.registers[1100] == 0
