@@ -3,6 +3,18 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.9.0] — 2026-11-28
+
+### Toegevoegd
+
+- **RAEDIAN NEO/NEX EV-laderplugin** volgens het lokale Modbus-protocol dat evcc
+  gebruikt.
+- Transporten: Modbus TCP (poort 502) en RS485/USB (standaard 9600 8N1).
+- Lezen van status, vermogen, geladen energie, L1–L3-stromen en spanningen.
+- Schrijven van max. laadstroom, start/stop en 1P/3P-fasekeuze.
+- De EV-lader verschijnt in de generieke wizard onder **EV-lader → RAEDIAN** en
+  wordt als EV-asset aan de app toegevoegd.
+
 ## [1.8.0] — 2026-11-28
 
 ### Toegevoegd

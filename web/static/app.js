@@ -1503,14 +1503,17 @@ function renderDeviceConnection() {
   if (!setup.transport && transports.length) setup.transport = transports[0].id;
   const isDeye = plugin.id === "deye";
   const isHomeWizard = plugin.id === "homewizard_p1";
+  const isRaedian = plugin.id === "raedian";
+  const isSerial = isRaedian && setup.transport === "rs485";
   const transportOptions = transports.map((item) => `<option value="${esc(item.id)}" ${item.id === setup.transport ? "selected" : ""}>${esc(item.label || item.id)}</option>`).join("");
   const port = setup.values.port || (transports.find((item) => item.id === setup.transport)?.default_port ?? (isDeye ? 8899 : 443));
   container.innerHTML = `
-    <label><span>IP-adres / host</span><input type="text" id="deviceHost" value="${esc(setup.values.host || "")}" placeholder="192.168.1.50"></label>
+    ${!isSerial ? `<label><span>IP-adres / host</span><input type="text" id="deviceHost" value="${esc(setup.values.host || "")}" placeholder="192.168.1.50"></label>` : ""}
     ${transports.length ? `<label><span>Verbinding</span><select id="deviceTransport">${transportOptions}</select></label>` : ""}
-    <label><span>Poort</span><input type="number" id="devicePort" value="${esc(port)}"></label>
-    ${isDeye ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>
-    <label><span>Solarman logger-serial</span><input type="number" id="deviceSerial" value="${esc(setup.values.logger_serial || "")}" placeholder="alleen bij Solarman"></label>` : ""}
+    ${!isSerial ? `<label><span>Poort</span><input type="number" id="devicePort" value="${esc(port)}"></label>` : ""}
+    ${isSerial ? `<label><span>Seriële poort</span><input type="text" id="deviceSerialPort" value="${esc(setup.values.device || "/dev/ttyUSB0")}" placeholder="/dev/ttyUSB0"></label><label><span>Baudrate</span><input type="number" id="deviceBaudrate" value="${esc(setup.values.baudrate || 9600)}"></label>` : ""}
+    ${(isDeye || isRaedian) ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>` : ""}
+    ${isDeye ? `<label><span>Solarman logger-serial</span><input type="number" id="deviceSerial" value="${esc(setup.values.logger_serial || "")}" placeholder="alleen bij Solarman"></label>` : ""}
     ${isHomeWizard ? `<label><span>API-versie</span><select id="deviceApiVersion"><option value="1" ${setup.values.api_version === "1" ? "selected" : ""}>v1 · lokaal, geen token</option><option value="2" ${setup.values.api_version !== "1" ? "selected" : ""}>v2 · HTTPS + token</option></select></label>
     <label><span>API-token (v2)</span><input type="password" id="deviceToken" value="${esc(setup.values.token || "")}"></label>` : ""}
   `;
@@ -1536,6 +1539,10 @@ function collectDeviceConnection() {
     transport: $("#deviceTransport")?.value || setup.transport || "",
     unit_id: Number($("#deviceUnit")?.value || 1),
     logger_serial: Number($("#deviceSerial")?.value || 0),
+    device: $("#deviceSerialPort")?.value?.trim() || setup.values.device || "",
+    baudrate: Number($("#deviceBaudrate")?.value || setup.values.baudrate || 9600),
+    parity: setup.values.parity || "N",
+    stopbits: setup.values.stopbits || 1,
     api_version: $("#deviceApiVersion")?.value || setup.values.api_version || "2",
     token: $("#deviceToken")?.value?.trim() || "",
     ct_as_grid_meter: setup.values.ct_as_grid_meter === true,
@@ -1621,6 +1628,10 @@ async function openDeviceEdit(adapterId) {
       port: options.port || (adapter.type === "homewizard_p1" ? (options.api_version === "1" ? 80 : 443) : (options.transport === "modbus_tcp" ? 502 : 8899)),
       unit_id: options.unit_id || 1,
       logger_serial: options.logger_serial || 0,
+      device: options.device || "",
+      baudrate: options.baudrate || 9600,
+      parity: options.parity || "N",
+      stopbits: options.stopbits || 1,
       token: options.token || "",
       api_version: options.api_version || "2",
       ct_as_grid_meter: options.ct_as_grid_meter === true,
@@ -1649,6 +1660,10 @@ async function previewDevice() {
         port: values.port,
         unit_id: values.unit_id,
         logger_serial: values.logger_serial,
+        device: values.device,
+        baudrate: values.baudrate,
+        parity: values.parity,
+        stopbits: values.stopbits,
         token: values.token,
         api_version: values.api_version,
       },
@@ -1668,7 +1683,10 @@ async function previewDevice() {
 async function saveDevice() {
   const setup = state.setup;
   const values = collectDeviceConnection();
-  if (!values.host) { toast("Vul een IP-adres of host in.", "err"); return; }
+  if (values.transport === "rs485" ? !values.device : !values.host) {
+    toast(values.transport === "rs485" ? "Vul een seriële poort in." : "Vul een IP-adres of host in.", "err");
+    return;
+  }
   const button = $("#deviceSaveBtn");
   if (button) button.disabled = true;
   try {
@@ -1685,6 +1703,10 @@ async function saveDevice() {
         port: values.port,
         unit_id: values.unit_id,
         logger_serial: values.logger_serial,
+        device: values.device,
+        baudrate: values.baudrate,
+        parity: values.parity,
+        stopbits: values.stopbits,
         token: values.token,
         api_version: values.api_version,
         ct_as_grid_meter: Boolean(values.ct_as_grid_meter),

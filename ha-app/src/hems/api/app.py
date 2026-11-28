@@ -116,6 +116,10 @@ class SetupPreviewRequest(BaseModel):
     port: int = 0
     unit_id: int = 1
     logger_serial: int = 0
+    device: str = ""
+    baudrate: int = 9600
+    parity: str = "N"
+    stopbits: int = 1
     token: str = ""
     api_version: str = "2"
 
@@ -614,6 +618,10 @@ def create_app(
             "transport": body.transport or existing.get("transport", ""),
             "unit_id": body.unit_id,
             "logger_serial": body.logger_serial,
+            "device": body.device,
+            "baudrate": body.baudrate,
+            "parity": body.parity,
+            "stopbits": body.stopbits,
             "profile": body.profile or body.model or existing.get("profile", ""),
             "token": body.token or existing_token,
             "api_version": body.api_version,
@@ -726,6 +734,10 @@ def create_app(
             "transport": body.transport,
             "unit_id": body.unit_id,
             "logger_serial": body.logger_serial,
+            "device": body.device,
+            "baudrate": body.baudrate,
+            "parity": body.parity,
+            "stopbits": body.stopbits,
             "token": body.token,
             "api_version": body.api_version,
             "profile": body.model,
@@ -737,10 +749,10 @@ def create_app(
         plugin = plugin_for(body.plugin_id)
         if plugin is None:
             raise HTTPException(status_code=404, detail="Onbekende plugin")
-        if not body.host:
-            raise HTTPException(status_code=400, detail="Host/IP ontbreekt")
+        if not body.host and not body.device:
+            raise HTTPException(status_code=400, detail="Host/IP of seriële poort ontbreekt")
         config = runtime.config.model_copy(deep=True)
-        identifier = str(body.logger_serial) if body.logger_serial else body.host
+        identifier = str(body.logger_serial) if body.logger_serial else (body.host or body.device)
         suffix = "".join(ch for ch in identifier.lower() if ch.isalnum())[-8:] or "device"
         adapter_id = f"{body.plugin_id.split('_')[0]}_{suffix}"
         index = 2
@@ -753,6 +765,10 @@ def create_app(
             "transport": body.transport,
             "unit_id": body.unit_id,
             "logger_serial": body.logger_serial,
+            "device": body.device,
+            "baudrate": body.baudrate,
+            "parity": body.parity,
+            "stopbits": body.stopbits,
             "profile": body.profile or body.model,
             "token": body.token,
             "api_version": body.api_version,

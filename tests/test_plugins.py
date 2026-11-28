@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from hems.api.app import create_app
 from hems.config import APP_DEFAULT_CONFIG, AdapterConfig, Settings
-from hems.core.domain import AssetConfig, AssetKind, AssetLimits, Capability
+from hems.core.domain import AssetConfig, AssetKind, AssetLimits, Capability, DeviceHealth
 from hems.core.ledger import LedgerStore
 from hems.core.timeutil import UTC
 from hems.plugins.deye.adapter import DeyeAdapter
@@ -14,6 +14,7 @@ from hems.plugins.deye.profiles import profile_for
 from hems.plugins.homewizard_p1.adapter import HomeWizardP1Adapter
 from hems.plugins.homewizard_p1.discovery import _device_from_props
 from hems.plugins.homewizard_p1.models import normalize_v1_measurement, parse_measurement
+from hems.plugins.raedian.adapter import RaedianAdapter
 from hems.plugins.registry import get_plugins, plugin_manifests
 from hems.runtime.engine import HemsRuntime
 from hems.storage.database import Database
@@ -24,6 +25,7 @@ def test_plugin_registry_contains_all_builtins() -> None:
     assert set(plugins) == {
         "deye",
         "homewizard_p1",
+        "raedian",
         "simulator",
         "dsmr_p1",
         "ocpp",
@@ -542,3 +544,100 @@ def test_setup_update_changes_ip_and_ct(tmp_path) -> None:
         assert adapter.options["host"] == "192.0.2.20"
         assert adapter.options["ct_as_grid_meter"] is False
         assert not any(asset.adapter == adapter_id and asset.kind is AssetKind.GRID_METER for asset in runtime.config.assets)
+
+
+def test_raedian_state_mapping() -> None:
+    config = AdapterConfig(
+        id="ev", type="raedian", enabled=True,
+        options={"transport": "tcpip", "host": "192.0.2.20", "port": 502},
+    )
+    asset = AssetConfig(id="ev_charger", name="Auto", kind=AssetKind.EV_CHARGER, adapter="ev", limits=AssetLimits(phases=3))
+    adapter = RaedianAdapter(config, [asset])
+    adapter._values = {
+        "status_code": 4, "power_w": 7200.0, "currents": [10.4, 10.4, 10.4],
+        "voltages": [230.0, 231.0, 229.0], "phases": 3, "energy_kwh": 12.5,
+    }
+    import asyncio
+    from datetime import datetime
+
+    from hems.core.timeutil import UTC
+
+    adapter._last_ok = datetime.now(UTC)
+    snapshot = asyncio.run(adapter.read())
+    state = snapshot.states[0]
+    assert state.power_w == 7200.0
+    assert state.extra["connected"] is True
+    assert state.extra["charging"] is True
+    assert state.phases == 3
+
+
+def test_setup_categories_include_ev_charger(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'ev.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    runtime = HemsRuntime(settings, APP_DEFAULT_CONFIG.model_copy(deep=True), store)
+    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
+    with client:
+        categories = client.get("/api/setup/categories").json()["categories"]
+        assert any(item["id"] == "ev_charger" for item in categories)
+        plugins = client.get("/api/setup/plugins?category=ev_charger").json()["plugins"]
+        assert [item["id"] for item in plugins] == ["raedian"]
+
+
+def test_raedian_writes_current_and_phase_mode() -> None:
+    config = AdapterConfig(
+        id="ev", type="raedian", enabled=True,
+        options={"transport": "tcpip", "host": "192.0.2.20", "port": 502},
+    )
+    asset = AssetConfig(id="ev_charger", name="Auto", kind=AssetKind.EV_CHARGER, adapter="ev", limits=AssetLimits(phases=3))
+    adapter = RaedianAdapter(config, [asset])
+
+    class FakeTransport:
+        def __init__(self) -> None:
+            self.writes: list[tuple[int, list[int]]] = []
+
+        async def write(self, address: int, values: list[int]) -> None:
+            self.writes.append((address, values))
+
+        async def write_single(self, address: int, value: int) -> None:
+            self.writes.append((address, [value]))
+
+    transport = FakeTransport()
+    adapter._transport = transport  # type: ignore[assignment]
+    adapter._last_ok = datetime.now(UTC)
+    adapter._set_health(DeviceHealth.ONLINE)
+
+    import asyncio
+
+    from hems.core.domain import CommandAction, ControlCommand
+
+    result = asyncio.run(adapter.apply(ControlCommand(asset_id="ev_charger", action=CommandAction.SET_CURRENT, value=10.0)))
+    assert result.ok is True
+    assert transport.writes[-1] == (0x8100, [0x0000, 0x2710])
+    asyncio.run(adapter.apply(ControlCommand(asset_id="ev_charger", action=CommandAction.SET_PHASE_MODE, value=3)))
+    assert transport.writes[-1] == (0x8102, [2])
+
+
+def test_setup_complete_raedian_creates_ev_asset(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'raedian.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
+    config.setup_completed = True
+    runtime = HemsRuntime(settings, config, store)
+    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
+    with client:
+        response = client.post(
+            "/api/setup/complete",
+            json={
+                "plugin_id": "raedian",
+                "model": "raedian-neo",
+                "transport": "tcpip",
+                "host": "127.0.0.1",
+                "port": 1,
+            },
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["assets"] == ["ev_charger"]
+        assert runtime.config.ev.enabled is True
+        adapter = next(item for item in runtime.config.adapters if item.id == data["adapter_id"])
+        assert adapter.type == "raedian"

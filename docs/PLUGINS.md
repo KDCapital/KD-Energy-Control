@@ -115,6 +115,16 @@ netmeter.
 Een nieuw Deye-model toevoegen is een YAML-profiel toevoegen, niet de adapter
 aanpassen. De wizard toont de beschikbare profielen en de transportkeuze.
 
+## RAEDIAN NEO/NEX
+
+De RAEDIAN-plugin volgt het lokale Modbus-protocol dat evcc gebruikt. Twee
+transporten zijn beschikbaar: Modbus TCP (RS485-naar-TCP-gateway) en RS485 via
+een USB/seriële adapter. De plugin leest status, vermogen, energie, stromen en
+spanningen en kan max. stroom, start/stop en 1P/3P-fasekeuze schrijven.
+
+De EV-lader wordt als EV-asset toegevoegd; de ingebouwde meter is geen netmeter.
+Zie [`hems/plugins/raedian/README.md`](../hems/plugins/raedian/README.md).
+
 ## HomeWizard P1-plugin
 
 De plugin ondersteunt beide lokale HomeWizard-API's:
