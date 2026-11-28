@@ -772,20 +772,22 @@ async def test_deye_remote_enable_skips_unchanged_registers() -> None:
 
 
 
+
+
 @pytest.mark.asyncio
-async def test_deye_direct_charge_writes_limited_current() -> None:
+async def test_deye_grid_side_uses_grid_setpoint() -> None:
     config = AdapterConfig(
         id="deye", type="deye", enabled=True,
         options={"host": "192.0.2.10", "profile": "deye-sun-12k-sg05lp3-eu-sm2", "transport": "modbus_tcp"},
     )
     adapter = DeyeAdapter(config, [])
-    adapter._values = {"battery_soc": 85}
+    adapter._values = {"battery_soc": 84}
 
     class FakeTransport:
         def __init__(self) -> None:
             self.registers = {
-                108: 31, 128: 10, 130: 0, 141: 1, 142: 0,
-                166: 800, 172: 2, 178: 0, 1100: 0, 1109: 0,
+                1100: 0, 1101: 65535, 1104: 0, 1105: 2, 1106: 0, 1109: 0,
+                1110: 800, 1111: 0, 1115: 500, 166: 800, 130: 1, 172: 2,
             }
             self.writes: list[tuple[int, int]] = []
 
@@ -798,17 +800,15 @@ async def test_deye_direct_charge_writes_limited_current() -> None:
 
     transport = FakeTransport()
     adapter._transport = transport
-    result = await adapter.start_direct_charge_test(6.0, 87.0, 5.0)
+    result = await adapter.start_remote_grid_side_test(-1500.0, 5.0)
     assert result["status"] == "running"
-    assert (108, 6) in transport.writes
-    assert (128, 6) in transport.writes
-    assert (130, 1) in transport.writes
-    assert (141, 3) in transport.writes
-    assert (142, 2) in transport.writes
-    assert (166, 870) in transport.writes
+    assert (1104, 2) in transport.writes
+    assert (1111, -125) in transport.writes
+    assert (1115, 999) in transport.writes
+    assert (166, 860) in transport.writes
     assert (172, 3) in transport.writes
     if adapter._remote_test_task is not None:
         adapter._remote_test_task.cancel()
         with suppress(asyncio.CancelledError):
             await adapter._remote_test_task
-    await adapter._restore_direct_charge_settings(result)
+    await adapter._restore_grid_side_settings(result)

@@ -67,7 +67,7 @@ waarschuwing in de status.
 | POST | `/api/diagnostics/{adapter_id}/registers` | Lees een registerblok (max. 125 registers) voor Deye-diagnostiek. |
 | GET | `/api/diagnostics/{adapter_id}/remote-mode-test` | Status van de Remote-Mode-test. |
 | POST | `/api/diagnostics/{adapter_id}/remote-heartbeat-test` | Houdt Remote Mode 2 minuten actief met setpoint 0. |
-| POST | `/api/diagnostics/{adapter_id}/direct-charge-test` | Directe laadtest met beperkte laadstroom (EMS-registers). |
+| POST | `/api/diagnostics/{adapter_id}/grid-side-test` | Tijdelijke grid-side-test met een import/export-doel. |
 | POST | `/api/diagnostics/{adapter_id}/remote-stop` | Noodstop: laadopdracht, setpoint 0 en Remote Mode uit, met controle. |
 
 ## Plugins en discovery

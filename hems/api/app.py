@@ -108,9 +108,8 @@ class PairRequest(BaseModel):
     api_version: str = "2"
 
 
-class DirectChargeTestRequest(BaseModel):
-    current_a: float = Field(default=6.0, ge=0.5, le=10)
-    target_soc_pct: float | None = Field(default=None, ge=25, le=100)
+class GridSideTestRequest(BaseModel):
+    grid_power_w: float = Field(default=-1500, ge=-3000, le=3000)
     duration_s: float = Field(default=10, ge=5, le=15)
 
 
@@ -688,19 +687,19 @@ def create_app(
             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
         return data
 
-    @app.post("/api/diagnostics/{adapter_id}/direct-charge-test")
-    async def start_direct_charge_test(
+    @app.post("/api/diagnostics/{adapter_id}/grid-side-test")
+    async def start_grid_side_test(
         adapter_id: str,
-        body: DirectChargeTestRequest,
+        body: GridSideTestRequest,
     ) -> dict[str, Any]:
         adapter = runtime.adapters.adapters.get(adapter_id)
         if adapter is None:
             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
-        start = getattr(adapter, "start_direct_charge_test", None)
-        if start is None:
-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen directe laadtest")
-        result = await start(body.current_a, body.target_soc_pct, body.duration_s)
-        store.audit("diagnostics", "direct_charge_test_started", {"adapter_id": adapter_id, "result": result})
+        start_test = getattr(adapter, "start_remote_grid_side_test", None)
+        if start_test is None:
+            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen grid-side-test")
+        result = await start_test(body.grid_power_w, body.duration_s)
+        store.audit("diagnostics", "grid_side_test_started", {"adapter_id": adapter_id, "result": result})
         return result
 
     @app.post("/api/diagnostics/{adapter_id}/remote-stop")

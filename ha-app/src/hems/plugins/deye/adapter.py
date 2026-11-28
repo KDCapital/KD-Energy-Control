@@ -97,6 +97,9 @@ class DeyeAdapter(Adapter):
         if self._remote_test and self._remote_test.get("test") == "direct_charge":
             with contextlib.suppress(Exception):
                 await self._restore_direct_charge_settings(self._remote_test)
+        if self._remote_test and self._remote_test.get("test") == "grid_side":
+            with contextlib.suppress(Exception):
+                await self._restore_grid_side_settings(self._remote_test)
         if self._task is not None:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -340,14 +343,21 @@ class DeyeAdapter(Adapter):
 
     async def stop_remote_mode(self) -> dict[str, Any]:
         direct_state = None
-        if self._remote_test is not None and self._remote_test.get("test") == "direct_charge":
-            direct_state = self._remote_test
-        if direct_state is not None and self._remote_test_task is not None:
+        grid_state = None
+        if self._remote_test is not None:
+            if self._remote_test.get("test") == "direct_charge":
+                direct_state = self._remote_test
+            elif self._remote_test.get("test") == "grid_side":
+                grid_state = self._remote_test
+        if (direct_state is not None or grid_state is not None) and self._remote_test_task is not None:
             self._remote_test_task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._remote_test_task
             self._remote_test_task = None
-            await self._restore_direct_charge_settings(direct_state)
+            if direct_state is not None:
+                await self._restore_direct_charge_settings(direct_state)
+            if grid_state is not None:
+                await self._restore_grid_side_settings(grid_state)
         result = await self._disable_remote()
         if self._remote_test is not None and self._remote_test.get("status") == "running":
             self._remote_test.update(
@@ -372,6 +382,7 @@ class DeyeAdapter(Adapter):
         target_soc: int | None = None,
         battery_current: int | None = None,
         grid_charge: bool = False,
+        control_side: int = 1,
     ) -> bool:
         try:
             async with self._io_lock:
@@ -392,7 +403,7 @@ class DeyeAdapter(Adapter):
                     address: await self._read_remote_register(address)
                     for address in addresses
                 }
-                writes = {1100: 1, 1101: watchdog_s, 1104: 1, 1105: battery_mode, 1109: setpoint}
+                writes = {1100: 1, 1101: watchdog_s, 1104: control_side, 1105: battery_mode, 1109: setpoint}
                 if target_soc is not None:
                     writes[1110] = target_soc
                 if battery_current is not None:
@@ -808,6 +819,133 @@ class DeyeAdapter(Adapter):
                 await self._transport.write_holding(1108, int(current))
                 await self._transport.write_holding(1110, int(target_soc))
                 await self._transport.write_holding(1105, int(battery_mode))
+
+    async def start_remote_grid_side_test(
+        self,
+        grid_power_w: float = -1500.0,
+        duration_s: float = 10.0,
+    ) -> dict[str, Any]:
+        if self._remote_test_task is not None and not self._remote_test_task.done():
+            return dict(self._remote_test or {"status": "running"})
+        if grid_power_w < -3000.0 or grid_power_w > 3000.0:
+            return {"status": "refused", "message": "Grid-side-test staat -3000 tot 3000 W toe"}
+        duration_s = min(15.0, max(5.0, float(duration_s)))
+        soc = self._values.get("battery_soc")
+        if soc is not None and float(soc) < 25.0:
+            return {"status": "refused", "message": "Batterij-SOC te laag voor grid-side-test"}
+        target_soc_pct = min(100.0, float(soc if soc is not None else 50.0) + 2.0)
+        setpoint = round(float(grid_power_w) * 1000.0 / self.rated_power_w)
+        setpoint = max(-1200, min(1200, setpoint))
+        addresses = (1106, 1110, 1111, 1115, 166, 130, 172)
+        originals: dict[int, int] = {}
+        try:
+            async with self._io_lock:
+                if await self._read_remote_register(1100) != 0:
+                    return {"status": "refused", "message": "Remote Mode staat aan; zet die eerst uit"}
+                for address in addresses:
+                    originals[address] = await self._read_remote_register(address)
+        except Exception as exc:
+            return {"status": "failed", "message": f"Grid-side-test starten mislukt: {exc}"}
+        self._remote_test = {
+            "status": "running",
+            "test": "grid_side",
+            "started_at": datetime.now(UTC).isoformat(),
+            "watchdog_s": 60,
+            "duration_s": duration_s,
+            "grid_power_w": float(grid_power_w),
+            "setpoint_register": setpoint,
+            "target_soc_pct": target_soc_pct,
+            "target_soc_register": round(target_soc_pct * 10),
+            "originals": {str(key): value for key, value in originals.items()},
+            "soc_before": soc,
+            "heartbeats": 0,
+            "message": "Grid-side-test gestart",
+        }
+        state = self._remote_test
+        ok = await self._enable_remote_for_test(
+            state,
+            setpoint=0,
+            battery_mode=2,
+            control_side=2,
+        )
+        if not ok:
+            await self._restore_grid_side_settings(state)
+            return dict(state)
+        try:
+            async with self._io_lock:
+                writes = {
+                    1106: 0,
+                    1111: setpoint,
+                    1115: 999,
+                    1110: round(target_soc_pct * 10),
+                    166: round(target_soc_pct * 10),
+                    130: 1,
+                    172: 3,
+                }
+                performed: list[dict[str, int]] = []
+                for address, value in writes.items():
+                    if originals.get(address) == value:
+                        continue
+                    await self._transport.write_holding(address, value)
+                    performed.append({"address": address, "value": value})
+                state["writes"] = performed
+        except Exception as exc:
+            state.update(status="failed", message=f"Grid-side-test writes mislukt: {exc}")
+            await self._disable_remote()
+            await self._restore_grid_side_settings(state)
+            return dict(state)
+        self._remote_test_task = asyncio.create_task(
+            self._finish_remote_grid_side_test(state, duration_s),
+            name=f"deye-remote-grid-side-test-{self.adapter_id}",
+        )
+        return dict(state)
+
+    async def _restore_grid_side_settings(self, state: dict[str, Any]) -> None:
+        originals = {int(key): int(value) for key, value in dict(state.get("originals", {})).items()}
+        with contextlib.suppress(Exception):
+            async with self._io_lock:
+                await self._transport.write_holding(1111, 0)
+                await self._transport.write_holding(1100, 0)
+                await self._transport.write_holding(1104, 0)
+                for address in (1106, 1110, 1111, 1115, 166, 130, 172):
+                    if address in originals:
+                        await self._transport.write_holding(address, originals[address])
+
+    async def _finish_remote_grid_side_test(self, state: dict[str, Any], duration_s: float) -> None:
+        samples: list[float] = []
+        try:
+            end = asyncio.get_running_loop().time() + duration_s
+            while asyncio.get_running_loop().time() < end:
+                value = await self._read_battery_power()
+                if value is not None:
+                    samples.append(value)
+                await asyncio.sleep(0.5)
+            if self._remote_heartbeat_task is not None:
+                self._remote_heartbeat_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await self._remote_heartbeat_task
+                self._remote_heartbeat_task = None
+            disable = await self._disable_remote()
+            await self._restore_grid_side_settings(state)
+            average = sum(samples) / len(samples) if samples else None
+            state.update(
+                status="passed" if disable.get("ok") else "failed",
+                battery_power_samples_w=samples,
+                battery_power_average_w=average,
+                battery_power_after_w=await self._read_battery_power(),
+                final_1100=disable.get("enabled"),
+                remote_disabled=bool(disable.get("ok")),
+                disable_errors=disable.get("errors", []),
+                message=(
+                    f"Grid-side-test afgerond op {average:.0f} W gemiddeld"
+                    if average is not None
+                    else "Grid-side-test afgerond; geen batterijvermogen gemeten"
+                ),
+            )
+        except Exception as exc:
+            state.update(status="failed", message=f"Grid-side-test mislukt: {exc}")
+            await self._disable_remote()
+            await self._restore_grid_side_settings(state)
 
     async def start_direct_charge_test(
         self,

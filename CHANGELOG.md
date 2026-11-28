@@ -3,6 +3,21 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.14.1] — 2026-11-28
+
+### Toegevoegd
+
+- **Grid-side-test** met `1104 = 2`, `1106 = 0`, een negatief `1111`-setpoint
+  (standaard ongeveer 1,5 kW import), `1115 = 999` en
+  `166`/`172`/`130` voor laden. Remote Mode wordt na 10 seconden uitgeschakeld
+  en alle waarden worden hersteld.
+- API: `POST /api/diagnostics/{adapter_id}/grid-side-test`.
+
+### Verwijderd
+
+- De directe EMS-laadtest is uit de UI/API verwijderd; de grid-side-test is de
+  volgende onderzoeksrichting.
+
 ## [1.14.0] — 2026-11-28
 
 ### Toegevoegd

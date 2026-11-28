@@ -1279,7 +1279,7 @@ function renderDiagnostics(data) {
   if (data.plugin === "deye") {
     html += `<h4>Deye-testen</h4>
       <button class="secondary-btn" type="button" id="diagHeartbeatTest">Heartbeat-test (2 min, 0 W)</button>
-      <button class="secondary-btn" type="button" id="diagDirectChargeTest">Directe laadtest (6 A, 10 s)</button>
+      <button class="secondary-btn" type="button" id="diagGridSideTest">Grid-side test (−1.5 kW import, 10 s)</button>
       <button class="danger-btn" type="button" id="diagRemoteStop">Remote Mode uitschakelen</button>
       <pre class="diag-json" id="diagRemoteResult">Nog niet gestart.</pre>`;
     const register = state.diagnosticsRegister;
@@ -1293,7 +1293,7 @@ function renderDiagnostics(data) {
   body.innerHTML = html;
   $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
   $("#diagHeartbeatTest")?.addEventListener("click", startRemoteHeartbeatTest);
-  $("#diagDirectChargeTest")?.addEventListener("click", startDirectChargeTest);
+  $("#diagGridSideTest")?.addEventListener("click", startGridSideTest);
   $("#diagRemoteStop")?.addEventListener("click", stopRemoteMode);
   const auto = $("#diagAuto");
   if (auto) {
@@ -1347,14 +1347,14 @@ async function startRemoteHeartbeatTest() {
   }
 }
 
-async function startDirectChargeTest() {
+async function startGridSideTest() {
   if (!state.diagnosticsAdapter) return;
-  if (!confirm("Directe laadtest starten? Er wordt 10 seconden ongeveer 6 A laadstroom met grid charge gevraagd. Alle EMS-registers worden daarna hersteld.")) return;
+  if (!confirm("Grid-side-test starten? Er wordt 10 seconden een importdoel van ongeveer 1,5 kW gevraagd. Deye regelt zelf PV en batterij naar dat doel. Remote Mode wordt daarna uitgeschakeld.")) return;
   const box = $("#diagRemoteResult");
   if (box) box.textContent = "Starten…";
   try {
-    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/direct-charge-test`, {
-      method: "POST", body: { current_a: 6, duration_s: 10 },
+    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/grid-side-test`, {
+      method: "POST", body: { grid_power_w: -1500, duration_s: 10 },
     });
     await pollRemoteModeTest();
   } catch (error) {
