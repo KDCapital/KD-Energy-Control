@@ -421,7 +421,12 @@ class DeyeAdapter(Adapter):
         for _attempt in range(5):
             try:
                 async with self._io_lock:
+                    # Eerst de batterij-opdracht stoppen: geen grid charge,
+                    # geen stroom/power-setpoint en terug naar power-mode.
+                    await self._transport.write_holding(130, 0)
+                    await self._transport.write_holding(1108, 0)
                     await self._transport.write_holding(1109, 0)
+                    await self._transport.write_holding(1105, 2)
                     await asyncio.sleep(0.3)
                     await self._transport.write_holding(1100, 0)
                     await asyncio.sleep(0.3)
@@ -706,6 +711,7 @@ class DeyeAdapter(Adapter):
         self,
         target_soc_pct: float | None = None,
         duration_s: float = 10.0,
+        current_limit_a: float = 5.7,
     ) -> dict[str, Any]:
         if self._remote_test_task is not None and not self._remote_test_task.done():
             return dict(self._remote_test or {"status": "running"})
@@ -718,12 +724,16 @@ class DeyeAdapter(Adapter):
         target_soc_pct = max(25.0, min(100.0, float(target_soc_pct)))
         if soc is not None and target_soc_pct <= float(soc):
             return {"status": "refused", "message": "Doel-SOC moet boven de huidige SOC liggen"}
+        current_limit_a = max(0.1, min(10.0, float(current_limit_a)))
+        current_register = max(1, min(100, round(current_limit_a * 10)))
         original_1105 = 2
+        original_1108 = 0
         original_1110 = 0
         original_130 = 0
         try:
             async with self._io_lock:
                 original_1105 = await self._read_remote_register(1105)
+                original_1108 = await self._read_remote_register(1108)
                 original_1110 = await self._read_remote_register(1110)
                 original_130 = await self._read_remote_register(130)
         except Exception:
@@ -737,7 +747,10 @@ class DeyeAdapter(Adapter):
             "battery_mode": 3,
             "target_soc_pct": target_soc_pct,
             "target_soc_register": round(target_soc_pct * 10),
+            "current_limit_a": current_register / 10.0,
+            "current_register": current_register,
             "original_1105": original_1105,
+            "original_1108": original_1108,
             "original_1110": original_1110,
             "original_130": original_130,
             "soc_before": soc,
@@ -750,10 +763,13 @@ class DeyeAdapter(Adapter):
             setpoint=0,
             battery_mode=3,
             target_soc=round(target_soc_pct * 10),
+            battery_current=current_register,
             grid_charge=True,
         )
         if not ok:
-            await self._restore_soc_charge_settings(original_1105, original_1110, original_130)
+            await self._restore_soc_charge_settings(
+                original_1105, original_1110, original_130, original_1108
+            )
             return dict(state)
         self._remote_test_task = asyncio.create_task(
             self._finish_remote_soc_charge_test(state, duration_s),
@@ -761,10 +777,17 @@ class DeyeAdapter(Adapter):
         )
         return dict(state)
 
-    async def _restore_soc_charge_settings(self, battery_mode: int, target_soc: int, grid_charge: int = 0) -> None:
+    async def _restore_soc_charge_settings(
+        self,
+        battery_mode: int,
+        target_soc: int,
+        grid_charge: int = 0,
+        current: int = 0,
+    ) -> None:
         with contextlib.suppress(Exception):
             async with self._io_lock:
                 await self._transport.write_holding(130, int(grid_charge))
+                await self._transport.write_holding(1108, int(current))
                 await self._transport.write_holding(1110, int(target_soc))
                 await self._transport.write_holding(1105, int(battery_mode))
 
@@ -782,12 +805,13 @@ class DeyeAdapter(Adapter):
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await self._remote_heartbeat_task
                 self._remote_heartbeat_task = None
+            disable = await self._disable_remote()
             await self._restore_soc_charge_settings(
                 int(state.get("original_1105", 2)),
                 int(state.get("original_1110", 0)),
                 int(state.get("original_130", 0)),
+                int(state.get("original_1108", 0)),
             )
-            disable = await self._disable_remote()
             average = sum(samples) / len(samples) if samples else None
             state.update(
                 status="passed" if disable.get("ok") else "failed",
@@ -805,12 +829,13 @@ class DeyeAdapter(Adapter):
             )
         except Exception as exc:
             state.update(status="failed", message=f"SOC-laadtest mislukt: {exc}")
+            await self._disable_remote()
             await self._restore_soc_charge_settings(
                 int(state.get("original_1105", 2)),
                 int(state.get("original_1110", 0)),
                 int(state.get("original_130", 0)),
+                int(state.get("original_1108", 0)),
             )
-            await self._disable_remote()
 
     async def _finish_remote_current_charge_test(
         self,
@@ -830,13 +855,13 @@ class DeyeAdapter(Adapter):
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await self._remote_heartbeat_task
                 self._remote_heartbeat_task = None
+            disable = await self._disable_remote()
             await self._restore_current_charge_settings(
                 int(state.get("original_1105", 2)),
                 int(state.get("original_1108", 0)),
                 int(state.get("original_1110", 0)),
                 int(state.get("original_130", 0)),
             )
-            disable = await self._disable_remote()
             average = sum(samples) / len(samples) if samples else None
             state.update(
                 status="passed" if disable.get("ok") else "failed",
@@ -854,13 +879,13 @@ class DeyeAdapter(Adapter):
             )
         except Exception as exc:
             state.update(status="failed", message=f"Laadstroomtest mislukt: {exc}")
+            await self._disable_remote()
             await self._restore_current_charge_settings(
                 int(state.get("original_1105", 2)),
                 int(state.get("original_1108", 0)),
                 int(state.get("original_1110", 0)),
                 int(state.get("original_130", 0)),
             )
-            await self._disable_remote()
 
     async def _finish_remote_charge_test(
         self,
@@ -884,11 +909,11 @@ class DeyeAdapter(Adapter):
             with contextlib.suppress(Exception):
                 async with self._io_lock:
                     await self._transport.write_holding(1109, 0)
+            disable = await self._disable_remote()
             await self._restore_charge_settings(
                 int(state.get("original_1105", 2)),
                 int(state.get("original_1110", 0)),
             )
-            disable = await self._disable_remote()
             average = sum(samples) / len(samples) if samples else None
             state.update(
                 status="passed" if disable.get("ok") else "failed",
@@ -906,11 +931,11 @@ class DeyeAdapter(Adapter):
             )
         except Exception as exc:
             state.update(status="failed", message=f"Laadtest mislukt: {exc}")
+            await self._disable_remote()
             await self._restore_charge_settings(
                 int(state.get("original_1105", 2)),
                 int(state.get("original_1110", 0)),
             )
-            await self._disable_remote()
 
     async def _finish_remote_setpoint_test(
         self,

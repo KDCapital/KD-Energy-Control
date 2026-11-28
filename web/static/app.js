@@ -1282,7 +1282,7 @@ function renderDiagnostics(data) {
       <button class="secondary-btn" type="button" id="diagRemoteTest">Start Remote Mode-test (60 s)</button>
       <button class="secondary-btn" type="button" id="diagHeartbeatTest">Heartbeat-test (2 min, 0 W)</button>
       <button class="secondary-btn" type="button" id="diagCurrentChargeTest">Laadstroomtest (5.7 A, 10 s)</button>
-      <button class="secondary-btn" type="button" id="diagSocChargeTest">SOC-laadtest (+2%, 10 s)</button>
+      <button class="secondary-btn" type="button" id="diagSocChargeTest">SOC+stroomtest (+2%, 5.7 A, 10 s)</button>
       <button class="secondary-btn" type="button" id="diagDischargeTest">Setpoint −300 W (10 s)</button>
       <button class="danger-btn" type="button" id="diagRemoteStop">Remote Mode uitschakelen</button>
       <pre class="diag-json" id="diagRemoteResult">Nog niet gestart.</pre>`;
@@ -1369,12 +1369,12 @@ async function startRemoteHeartbeatTest() {
 
 async function startRemoteSocChargeTest() {
   if (!state.diagnosticsAdapter) return;
-  if (!confirm("SOC-laadtest starten? Deye probeert 10 seconden naar ongeveer 2% hogere SOC te laden. Remote Mode wordt daarna uitgeschakeld.")) return;
+  if (!confirm("SOC+stroomtest starten? Deye probeert 10 seconden naar ongeveer 2% hogere SOC te laden, met 5,7 A stroombegrenzing. Remote Mode wordt daarna uitgeschakeld.")) return;
   const box = $("#diagRemoteResult");
   if (box) box.textContent = "Starten…";
   try {
     await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-soc-charge-test`, {
-      method: "POST", body: { duration_s: 10 },
+      method: "POST", body: { duration_s: 10, current_a: 5.7 },
     });
     await pollRemoteModeTest();
   } catch (error) {

@@ -126,6 +126,7 @@ class RemoteCurrentChargeTestRequest(BaseModel):
 class RemoteSocChargeTestRequest(BaseModel):
     target_soc_pct: float | None = Field(default=None, ge=25, le=100)
     duration_s: float = Field(default=10, ge=5, le=15)
+    current_a: float = Field(default=5.7, ge=0.1, le=10)
 
 
 class RegisterReadRequest(BaseModel):
@@ -725,7 +726,7 @@ def create_app(
         start = getattr(adapter, "start_remote_soc_charge_test", None)
         if start is None:
             raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen SOC-laadtest")
-        result = await start(body.target_soc_pct, body.duration_s)
+        result = await start(body.target_soc_pct, body.duration_s, body.current_a)
         store.audit("diagnostics", "remote_soc_charge_test_started", {"adapter_id": adapter_id, "result": result})
         return result
 

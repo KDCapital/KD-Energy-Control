@@ -3,6 +3,18 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.13.4] — 2026-11-28
+
+### Veiligheid en werking
+
+- SOC-mode laadt op vol vermogen (waargenomen 7–10,7 kW). De SOC-test combineert
+  nu `1105 = 3` met een stroombegrenzing `1108 = 57` (5,7 A) om het laadvermogen
+  te beperken.
+- De noodstop schrijft nu eerst `130 = 0`, `1108 = 0`, `1109 = 0` en `1105 = 2`
+  voordat Remote Mode wordt uitgeschakeld. Dit stopt een actieve laadopdracht
+  direct.
+- Instellingen worden pas na het uitschakelen van Remote Mode hersteld.
+
 ## [1.13.3] — 2026-11-28
 
 ### Toegevoegd
