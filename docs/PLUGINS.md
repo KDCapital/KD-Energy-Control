@@ -117,9 +117,10 @@ aanpassen. De wizard toont de beschikbare profielen en de transportkeuze.
 
 ## RAEDIAN NEO/NEX
 
-De RAEDIAN-plugin volgt het lokale Modbus-protocol dat evcc gebruikt. Twee
-transporten zijn beschikbaar: Modbus TCP (RS485-naar-TCP-gateway) en RS485 via
-een USB/seriële adapter. De plugin leest status, vermogen, energie, stromen en
+De RAEDIAN-plugin volgt het lokale Modbus-protocol dat evcc gebruikt. Drie
+transporten zijn beschikbaar: Modbus TCP, Modbus RTU over TCP (voor een
+RS485-naar-Ethernet-adapter zonder protocolconversie) en RS485 via een
+USB/seriële adapter. De plugin leest status, vermogen, energie, stromen en
 spanningen en kan max. stroom, start/stop en 1P/3P-fasekeuze schrijven.
 
 De EV-lader wordt als EV-asset toegevoegd; de ingebouwde meter is geen netmeter.

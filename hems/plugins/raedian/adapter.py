@@ -89,7 +89,13 @@ class RaedianAdapter(Adapter):
                 stopbits=self.stopbits,
                 timeout_s=self.timeout_s,
             )
-        return TcpTransport(self.host, self.port, self.unit_id, self.timeout_s)
+        return TcpTransport(
+            self.host,
+            self.port,
+            self.unit_id,
+            self.timeout_s,
+            rtu=self.transport_name == "rtu_tcp",
+        )
 
     async def start(self) -> None:
         if self.transport_name == "rs485" and not self.device:

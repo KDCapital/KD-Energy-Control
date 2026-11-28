@@ -26,8 +26,9 @@ class RaedianPlugin(DevicePlugin):
             {"id": "raedian-nex", "name": "RAEDIAN NEX", "model": "NEX AC Wallbox"},
         ],
         transports=[
-            {"id": "tcpip", "label": "Modbus TCP", "default_port": 502},
-            {"id": "rs485", "label": "RS485 (USB/serieel)", "default_port": 0},
+            {"id": "tcpip", "label": "Modbus TCP (netwerk, TCP-protocol)", "default_port": 502},
+            {"id": "rtu_tcp", "label": "Modbus RTU over TCP (RS485-gateway)", "default_port": 502},
+            {"id": "rs485", "label": "Modbus RTU (USB/RS485-serieel)", "default_port": 0},
         ],
         capabilities=(
             Capability.MEASURE_POWER,
@@ -67,6 +68,7 @@ class RaedianPlugin(DevicePlugin):
                 int(options.get("port", 502) or 502),
                 int(options.get("unit_id", 1) or 1),
                 timeout,
+                rtu=transport_name == "rtu_tcp",
             )
         )
         try:

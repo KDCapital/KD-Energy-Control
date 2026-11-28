@@ -28,17 +28,32 @@ class RaedianTransport(ABC):
 
 
 class TcpTransport(RaedianTransport):
-    def __init__(self, host: str, port: int = 502, unit_id: int = 1, timeout_s: float = 3.0) -> None:
+    def __init__(
+        self,
+        host: str,
+        port: int = 502,
+        unit_id: int = 1,
+        timeout_s: float = 3.0,
+        *,
+        rtu: bool = False,
+    ) -> None:
         self.host = host
         self.port = port
         self.unit_id = unit_id
         self.timeout_s = timeout_s
+        self.rtu = rtu
         self._client: Any = None
 
     async def start(self) -> None:
+        from pymodbus import FramerType
         from pymodbus.client import AsyncModbusTcpClient
 
-        client = AsyncModbusTcpClient(self.host, port=self.port, timeout=self.timeout_s)
+        client = AsyncModbusTcpClient(
+            self.host,
+            port=self.port,
+            timeout=self.timeout_s,
+            framer=FramerType.RTU if self.rtu else FramerType.SOCKET,
+        )
         if not await client.connect():
             raise RaedianTransportError(f"Modbus TCP-verbinding met {self.host}:{self.port} mislukt")
         self._client = client

@@ -8,6 +8,7 @@ protocol dat evcc gebruikt.
 | Transport | Gebruik |
 |---|---|
 | `tcpip` | Modbus TCP naar een RS485-naar-TCP-gateway, poort 502 |
+| `rtu_tcp` | Modbus RTU over TCP naar een RS485-naar-Ethernet-adapter |
 | `rs485` | USB/RS485-adapter, standaard 9600 8N1 |
 
 De laadpaal moet als Modbus-slave zijn ingesteld; het unit-ID staat in de

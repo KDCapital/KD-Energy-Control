@@ -641,3 +641,14 @@ def test_setup_complete_raedian_creates_ev_asset(tmp_path) -> None:
         assert runtime.config.ev.enabled is True
         adapter = next(item for item in runtime.config.adapters if item.id == data["adapter_id"])
         assert adapter.type == "raedian"
+
+
+def test_raedian_rtu_over_tcp_transport() -> None:
+    config = AdapterConfig(
+        id="ev", type="raedian", enabled=True,
+        options={"transport": "rtu_tcp", "host": "192.0.2.20", "port": 502},
+    )
+    asset = AssetConfig(id="ev_charger", name="Auto", kind=AssetKind.EV_CHARGER, adapter="ev", limits=AssetLimits(phases=3))
+    adapter = RaedianAdapter(config, [asset])
+    assert adapter._transport.rtu is True
+    assert adapter.transport_name == "rtu_tcp"

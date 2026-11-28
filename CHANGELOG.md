@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.9.1] — 2026-11-28
+
+### Opgelost
+
+- RAEDIAN ondersteunt nu **Modbus RTU over TCP**, naast Modbus TCP en seriële
+  RS485. Dit is de “Netwerk + RS485 + RTU”-variant uit EVCC, voor een
+  RS485-naar-Ethernet-adapter die geen Modbus TCP levert.
+- De wizard toont drie transporten: Modbus TCP, Modbus RTU over TCP en Modbus
+  RTU via USB/RS485.
+
 ## [1.9.0] — 2026-11-28
 
 ### Toegevoegd
