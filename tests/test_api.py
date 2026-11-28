@@ -60,6 +60,9 @@ def test_config_roundtrip_and_meta(tmp_path) -> None:
         meta = client.get("/api/meta").json()
         assert "tax_tables" in meta
         assert meta["strategies"]
+        assert meta["price_sources"] == ["epexprijzen", "manual"]
+        assert len(meta["epexprijzen_providers"]) == 34
+        assert meta["epexprijzen_verified"] == "2026-11-28"
 
 
 def test_devices_ledger_and_declaration_exports(tmp_path) -> None:

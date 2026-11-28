@@ -313,25 +313,96 @@
           </section>
 
           <section class="settings-section" data-section="tarief">
-            <h2>Contract en Nederlandse tarieven</h2>
-            <div class="form-grid">
-              <label><span>Contracttype</span><select data-config="tariffs.contract_type"><option value="dynamic_quarter">Dynamisch per kwartier</option><option value="dynamic_hour">Dynamisch per uur</option><option value="fixed">Vast</option><option value="variable">Variabel</option></select></label>
-              <label><span>Leverancier</span><input type="text" data-config="tariffs.supplier"></label>
-              <label><span>Prijsbron</span><select data-config="tariffs.price_source"><option value="epexprijzen">epexprijzen.nl (open API)</option><option value="energyzero">EnergyZero</option><option value="entsoe">ENTSO-E</option><option value="manual">Handmatig / statisch</option></select></label>
-              <label><span>epexprijzen-leverancier</span><input type="text" data-config="tariffs.epexprijzen_provider" placeholder="energyzero"></label>
-              <label><span>epexprijzen API-URL</span><input type="url" data-config="tariffs.epexprijzen_api_url"></label>
-              <label><span>Inkoopopslag (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.supplier_markup_eur_kwh"></label>
-              <label><span>Inkoopkosten (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.purchase_fee_eur_kwh"></label>
-              <label><span>Terugleververgoeding (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.export_fee_eur_kwh"></label>
-              <label><span>Terugleverkosten (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.teruglever_kosten_eur_kwh"></label>
-              <label><span>Vast tarief import (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.fixed_import_eur_kwh"></label>
-              <label><span>Vast tarief export (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.fixed_export_eur_kwh"></label>
-              <label><span>Belastingjaar</span><select data-config="tariffs.tax_year"><option value="">Automatisch</option><option value="2026">2026</option><option value="2027">2027</option></select></label>
-              <label class="check-line"><input type="checkbox" data-config="tariffs.saldering_enabled"><span>Salderingsregeling toepassen (alleen t/m 2026)</span></label>
-              <label class="check-line"><input type="checkbox" data-config="tariffs.enforce_export_minimum"><span>Wettelijke minimum terugleververgoeding toepassen</span></label>
-              <label><span>ENTSO-E token</span><input type="password" data-config="tariffs.entsoe_token" autocomplete="off"></label>
+            <div class="setup-head">
+              <div>
+                <h2>Contract en Nederlandse tarieven</h2>
+                <p class="settings-lede">Kies eerst de prijsbron, daarna de leverancier en het afrekeninterval. De tariefvelden worden daarna voor je ingevuld.</p>
+              </div>
+              <span class="status-pill" id="setupBadge">Setup vereist</span>
             </div>
-            <p class="form-note">Energiebelasting 2026: € 0,1108/kWh incl. btw; voorstel 2027: € 0,1065/kWh. De motor kiest de tabel op basis van de lokale datum, tenzij u hierboven een jaar kiest.</p>
+
+            <div class="setup-current hidden" id="setupCurrent">
+              <div class="setup-current-main">
+                <span class="eyebrow">Huidige setup</span>
+                <strong id="setupCurrentTitle">—</strong>
+                <span class="muted" id="setupCurrentSub">—</span>
+              </div>
+              <button class="secondary-btn" type="button" id="setupEditBtn">Wijzig setup</button>
+            </div>
+
+            <div class="wizard hidden" id="setupWizard">
+              <ol class="wizard-steps" aria-label="Installatiestappen">
+                <li data-wizard-indicator="source"><span>1</span>Prijsbron</li>
+                <li data-wizard-indicator="provider"><span>2</span>Leverancier</li>
+                <li data-wizard-indicator="interval"><span>3</span>Interval</li>
+                <li data-wizard-indicator="review"><span>4</span>Controleren</li>
+              </ol>
+
+              <div class="wizard-panel" data-wizard-panel="source">
+                <h3>Waar komen je prijzen vandaan?</h3>
+                <p class="form-note">Voor dynamische prijzen gebruiken we de open API van epexprijzen.nl. Handmatig is alleen bedoeld voor een vast contract met zelf ingevoerde tarieven.</p>
+                <div class="source-options">
+                  <button class="source-option" type="button" data-source="epexprijzen">
+                    <span class="source-icon">EPEX</span>
+                    <strong>epexprijzen.nl</strong>
+                    <span>Open API · dynamisch per kwartier of uur · geen account nodig</span>
+                    <em>Inclusief btw, energiebelasting en leveranciersopslag</em>
+                  </button>
+                  <button class="source-option" type="button" data-source="manual">
+                    <span class="source-icon">Vast</span>
+                    <strong>Handmatig vast tarief</strong>
+                    <span>Zelf je all-in import- en exporttarief invoeren</span>
+                    <em>Alleen voor een vast contract</em>
+                  </button>
+                </div>
+              </div>
+
+              <div class="wizard-panel" data-wizard-panel="provider">
+                <h3>Kies je energieleverancier</h3>
+                <p class="form-note">De lijst komt uit de actuele epexprijzen.nl-catalogus. Je kunt de waarden in de laatste stap altijd aanpassen.</p>
+                <label class="wizard-field"><span>Leverancier</span><select id="setupProvider"></select></label>
+                <div class="provider-info" id="setupProviderInfo"></div>
+                <div class="wizard-actions">
+                  <button class="secondary-btn" type="button" data-wizard-back="source">Terug</button>
+                  <button class="primary-btn" type="button" data-wizard-next="interval">Volgende</button>
+                </div>
+              </div>
+
+              <div class="wizard-panel" data-wizard-panel="interval">
+                <h3>Kwartier- of uurprijzen?</h3>
+                <p class="form-note" id="setupIntervalInfo">Kies hoe je wilt afrekenen. De optimizer werkt intern altijd op kwartieren.</p>
+                <div class="interval-options">
+                  <button class="interval-option" type="button" data-interval="15m"><strong>15 minuten</strong><span>EPEX-kwartierprijzen</span></button>
+                  <button class="interval-option" type="button" data-interval="60m"><strong>1 uur</strong><span>Uurgemiddelde van vier kwartieren</span></button>
+                </div>
+                <div class="wizard-actions">
+                  <button class="secondary-btn" type="button" data-wizard-back="provider">Terug</button>
+                  <button class="primary-btn" type="button" data-wizard-next="review">Controleren</button>
+                </div>
+              </div>
+
+              <div class="wizard-panel" data-wizard-panel="review">
+                <h3>Controleer en rond af</h3>
+                <div class="setup-summary" id="setupSummary"></div>
+                <div class="form-grid tariff-fields" id="tariffReviewFields">
+                  <label><span>Leverancier</span><input type="text" data-config="tariffs.supplier"></label>
+                  <label><span>Belastingjaar</span><select data-config="tariffs.tax_year"><option value="">Automatisch</option><option value="2026">2026</option><option value="2027">2027</option></select></label>
+                  <label data-show-for="epexprijzen"><span>Terugleververgoeding (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.export_fee_eur_kwh"></label>
+                  <label data-show-for="epexprijzen"><span>Terugleverkosten (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.teruglever_kosten_eur_kwh"></label>
+                  <label data-show-for="manual"><span>Vast tarief import (€/kWh, all-in)</span><input type="number" step="0.001" data-config="tariffs.fixed_import_eur_kwh"></label>
+                  <label data-show-for="manual"><span>Vast tarief export (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.fixed_export_eur_kwh"></label>
+                  <label class="check-line"><input type="checkbox" data-config="tariffs.saldering_enabled"><span>Salderingsregeling toepassen (alleen t/m 2026)</span></label>
+                  <label class="check-line"><input type="checkbox" data-config="tariffs.enforce_export_minimum"><span>Wettelijke minimum terugleververgoeding toepassen</span></label>
+                </div>
+                <p class="form-note" id="setupCatalogueNote"></p>
+                <div class="wizard-actions">
+                  <button class="secondary-btn" type="button" data-wizard-back="interval">Terug</button>
+                  <button class="primary-btn" type="button" id="setupSave">Configuratie opslaan</button>
+                </div>
+              </div>
+            </div>
+
+            <p class="form-note">Energiebelasting 2026: € 0,1108/kWh incl. btw; voorstel 2027: € 0,1065/kWh. De motor kiest de tabel op basis van de lokale datum, tenzij je hierboven een jaar kiest.</p>
           </section>
 
           <section class="settings-section" data-section="batterij">

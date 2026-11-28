@@ -8,11 +8,7 @@ import pytest
 from hems.config import DEFAULT_CONFIG, HemsConfig, PriceSource
 from hems.core.domain import PriceSeries, PriceSlot
 from hems.core.pricing.engine import SALDERING_END, PriceService, TariffEngine
-from hems.core.pricing.providers import (
-    EnergyZeroProvider,
-    MarketPrice,
-    StaticProvider,
-)
+from hems.core.pricing.providers import MarketPrice, StaticProvider
 from hems.core.timeutil import UTC, local_day_bounds, local_day_quarters
 
 
@@ -30,7 +26,7 @@ def config(**tariff_updates) -> HemsConfig:
 
 def quarter_blocks(start: datetime, hours: int = 24, price: float = 0.10) -> list[MarketPrice]:
     return [
-        MarketPrice(start=start + timedelta(minutes=15 * i), end=start + timedelta(minutes=15 * (i + 1)), eur_kwh_excl_vat=price, source=PriceSource.ENERGYZERO)
+        MarketPrice(start=start + timedelta(minutes=15 * i), end=start + timedelta(minutes=15 * (i + 1)), eur_kwh_excl_vat=price, source=PriceSource.EPEXPRIJZEN)
         for i in range(hours * 4)
     ]
 
@@ -111,7 +107,7 @@ async def test_hourly_contract_averages_four_quarters() -> None:
     engine = TariffEngine(cfg)
     start = datetime(2026, 6, 1, 10, 0, tzinfo=UTC)
     market = [
-        MarketPrice(start + timedelta(minutes=15 * i), start + timedelta(minutes=15 * (i + 1)), price, PriceSource.ENERGYZERO)
+        MarketPrice(start + timedelta(minutes=15 * i), start + timedelta(minutes=15 * (i + 1)), price, PriceSource.EPEXPRIJZEN)
         for i, price in enumerate([0.10, 0.20, 0.30, 0.40])
     ]
     series = engine.build(market, start, start + timedelta(hours=1))
@@ -160,31 +156,6 @@ async def test_missing_prices_are_filled_with_warning() -> None:
 
 
 @pytest.mark.asyncio
-async def test_energyzero_provider_parses_public_api() -> None:
-    start = datetime(2026, 11, 27, 0, 0, tzinfo=UTC)
-    blocks = [
-        {
-            "start": (start + timedelta(minutes=15 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "end": (start + timedelta(minutes=15 * (i + 1))).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "price": {"value": "0.12345" if i % 2 == 0 else "-0.0123"},
-        }
-        for i in range(96)
-    ]
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.params["energyType"] == "ENERGY_TYPE_ELECTRICITY"
-        assert request.url.params["interval"] == "INTERVAL_QUARTER"
-        return httpx.Response(200, json={"base": blocks})
-
-    provider = EnergyZeroProvider(transport=httpx.MockTransport(handler))
-    prices = await provider.fetch(start, start + timedelta(hours=6))
-    assert prices
-    assert prices[0].start == start
-    assert prices[0].eur_kwh_excl_vat == pytest.approx(0.12345)
-    assert any(price.eur_kwh_excl_vat < 0 for price in prices)
-
-
-@pytest.mark.asyncio
 async def test_price_service_falls_back_without_network() -> None:
     cfg = config(contract_type="dynamic_quarter")
     cfg.tariffs.price_source = PriceSource.MANUAL
@@ -192,7 +163,7 @@ async def test_price_service_falls_back_without_network() -> None:
     start = datetime(2027, 1, 1, tzinfo=UTC)
     series = await service.get_prices(start, start + timedelta(hours=2))
     assert len(series.slots) == 8
-    assert any("statische terugvalprijs" in warning for warning in series.warnings)
+    assert any("Handmatig vast tarief" in warning for warning in series.warnings)
 
 
 def test_price_series_lookup() -> None:

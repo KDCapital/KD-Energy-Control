@@ -83,11 +83,8 @@ class ContractType(StrEnum):
 
 
 class PriceSource(StrEnum):
-    ENERGYZERO = "energyzero"
     EPEXPRIJZEN = "epexprijzen"
-    ENTSOE = "entsoe"
     MANUAL = "manual"
-    FIXED = "fixed"
     FALLBACK = "fallback"
 
 
@@ -857,6 +854,7 @@ class DeclarationReport(DomainModel):
 
 class RuntimeStatus(DomainModel):
     started_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    setup_required: bool = False
     now: datetime = Field(default_factory=lambda: datetime.now(UTC))
     mode: Literal["live", "dry_run", "simulation"] = "dry_run"
     demo: bool = False

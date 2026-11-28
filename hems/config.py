@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.0.2"
+VERSION = "1.1.0"
 
 
 # ---------------------------------------------------------------------------
@@ -207,11 +207,8 @@ class TariffConfig(BaseModel):
     contract_type: ContractType = ContractType.DYNAMIC_QUARTER
     supplier: str = "EnergyZero"
     price_source: PriceSource = PriceSource.EPEXPRIJZEN
-    price_api_url: str = "https://public.api.energyzero.nl/public/v1/prices"
     epexprijzen_api_url: str = "https://epexprijzen.nl/api/v1"
     epexprijzen_provider: str = "energyzero"
-    entsoe_token: str = ""
-    entsoe_area: str = "10YNL----------L"
     tax_year: int | None = None
 
     supplier_markup_eur_kwh: float = 0.0
@@ -230,6 +227,17 @@ class TariffConfig(BaseModel):
 
     energy_tax_override_eur_kwh_incl_vat: float | None = None
     vat_override_pct: float | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _manual_is_fixed(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            source = str(data.get("price_source", "")).lower()
+            contract = str(data.get("contract_type", "")).lower()
+            if source == "manual" and contract and contract not in ("fixed",):
+                data = dict(data)
+                data["contract_type"] = "fixed"
+        return data
 
     @field_validator("contract_type", mode="before")
     @classmethod
@@ -424,6 +432,7 @@ class HemsConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     version: int = 1
+    setup_completed: bool = False
     site: SiteConfig = Field(default_factory=SiteConfig)
     grid: GridConfig = Field(default_factory=GridConfig)
     tariffs: TariffConfig = Field(default_factory=TariffConfig)
@@ -650,6 +659,21 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
 def config_from_dict(data: dict[str, Any]) -> HemsConfig:
     base = DEFAULT_CONFIG.model_dump(mode="json")
     merged = _deep_merge(base, data)
+
+    # Migratie van de oude EnergyZero/ENTSO-E-configuraties. De bronkeuze wordt
+    # niet stilzwijgend als definitief beschouwd: setup_completed blijft false,
+    # zodat de wizard bij de volgende start wordt getoond.
+    tariffs = merged.setdefault("tariffs", {})
+    if isinstance(tariffs, dict):
+        old_source = str(tariffs.get("price_source", "")).strip().lower()
+        if old_source in ("energyzero", "entsoe", "fixed"):
+            tariffs["price_source"] = PriceSource.EPEXPRIJZEN.value
+            merged["setup_completed"] = False
+        elif old_source == "manual":
+            tariffs["contract_type"] = ContractType.FIXED.value
+        for obsolete in ("price_api_url", "entsoe_token", "entsoe_area"):
+            tariffs.pop(obsolete, None)
+
     return HemsConfig.model_validate(merged)
 
 
@@ -701,12 +725,6 @@ def apply_ha_options(config: HemsConfig, options_path: Path) -> HemsConfig:
         data.setdefault(section, {})[field] = value
 
     set_if("strategy", "optimizer", "strategy")
-    set_if("contract_type", "tariffs", "contract_type")
-    set_if("price_source", "tariffs", "price_source")
-    set_if("epexprijzen_provider", "tariffs", "epexprijzen_provider")
-    set_if("supplier_markup", "tariffs", "supplier_markup_eur_kwh", float)
-    set_if("teruglever_kosten", "tariffs", "teruglever_kosten_eur_kwh", float)
-    set_if("tax_year", "tariffs", "tax_year", int)
     set_if("grid_operator", "grid", "operator")
     set_if("fuse_a", "grid", "fuse_a", float)
     set_if("battery_capacity_kwh", "battery", "capacity_kwh", float)

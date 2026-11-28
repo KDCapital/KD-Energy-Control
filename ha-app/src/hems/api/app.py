@@ -41,7 +41,7 @@ from ..core.domain import (
     StrategyName,
 )
 from ..core.ledger import LedgerStore, declaration_to_csv, declaration_to_pdf, period_bounds
-from ..core.pricing.providers import EPEXPRIJZEN_PROVIDERS
+from ..core.pricing.catalog import VERIFIED_ON, provider_payload
 from ..core.timeutil import DEFAULT_TZ, UTC, local_day_bounds, parse_datetime
 from ..runtime.engine import HemsRuntime
 
@@ -211,7 +211,7 @@ def create_app(
             version=VERSION,
             uptime_s=round((datetime.now(UTC) - runtime.started_at).total_seconds(), 1),
             database=database_ok,
-            optimizer=runtime.optimizer_status.feasible,
+            optimizer=not status.setup_required and runtime.optimizer_status.feasible,
             adapters=runtime.adapters.health_map(),
         )
         data = payload.model_dump(mode="json")
@@ -277,12 +277,13 @@ def create_app(
         return {
             "version": VERSION,
             "strategies": [{"value": item.value, "label": _strategy_label(item)} for item in StrategyName],
-            "contract_types": ["dynamic_quarter", "dynamic_hour", "fixed", "variable"],
+            "contract_types": ["dynamic_quarter", "dynamic_hour", "fixed"],
             "tax_tables": {str(year): _model(table) for year, table in TAX_TABLES.items()},
             "capacity_tariffs": {f"{operator}_{year}": _model(tariff) for (operator, year), tariff in CAPACITY_TARIFFS.items()},
             "operators": ["liander", "enexis", "stedin", "custom"],
-            "price_sources": ["epexprijzen", "energyzero", "entsoe", "manual"],
-            "epexprijzen_providers": list(EPEXPRIJZEN_PROVIDERS),
+            "price_sources": ["epexprijzen", "manual"],
+            "epexprijzen_providers": provider_payload(),
+            "epexprijzen_verified": VERIFIED_ON,
             "demo": runtime.demo,
             "auth_required": bool(settings.auth_token),
             "restart_required": runtime.restart_required,

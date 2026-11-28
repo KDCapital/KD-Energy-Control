@@ -314,7 +314,12 @@ class HemsRuntime:
             series = self.store.price_series(start, end)
             if not series.slots:
                 engine = TariffEngine(self.config, self.tz)
-                market = max(0.0, self.config.tariffs.fixed_import_eur_kwh / 1.21)
+                table = self.price_service.engine.tax_table(start)
+                market = max(
+                    0.0,
+                    self.config.tariffs.fixed_import_eur_kwh / table.vat_factor
+                    - table.energy_tax_electricity_excl_vat,
+                )
                 series = engine.build(
                     [
                         MarketPrice(slot, slot + timedelta(minutes=15), market, self.config.tariffs.price_source)
@@ -369,6 +374,15 @@ class HemsRuntime:
 
     async def run_optimizer(self) -> Plan | None:
         now = datetime.now(UTC)
+        if not self.config.setup_completed:
+            self.optimizer_status = OptimizerStatus(
+                last_run=now,
+                next_run=now + timedelta(seconds=self.config.optimizer.interval_s),
+                strategy=self.config.optimizer.strategy,
+                error="Setup nog niet voltooid; doorloop de prijsbron-wizard.",
+                feasible=False,
+            )
+            return None
         slots = self._horizon_slots(now)
         prices = self._prices_for_slots(slots, now)
         await self.refresh_forecast(slots)
@@ -666,6 +680,7 @@ class HemsRuntime:
         return RuntimeStatus(
             started_at=self.started_at,
             now=datetime.now(UTC),
+            setup_required=not self.config.setup_completed,
             mode=self.mode,
             demo=self.demo,
             strategy=self.config.optimizer.strategy,

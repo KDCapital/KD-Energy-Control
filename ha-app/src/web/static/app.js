@@ -20,6 +20,13 @@ const state = {
   pollTimer: null,
   lastRefresh: 0,
   pending: false,
+  setupCompleted: false,
+  wizardEditing: false,
+  wizardStep: "source",
+  wizardSource: "epexprijzen",
+  wizardProvider: "energyzero",
+  wizardInterval: "15m",
+  wizardSourceChosen: false,
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -153,6 +160,13 @@ async function loadConfig() {
   const data = await api("config");
   state.config = data.config;
   state.restartRequired = data.restart_required;
+  state.setupCompleted = Boolean(data.config.setup_completed);
+  state.wizardEditing = false;
+  state.wizardStep = "source";
+  state.wizardSource = data.config.tariffs?.price_source || "epexprijzen";
+  state.wizardProvider = data.config.tariffs?.epexprijzen_provider || "energyzero";
+  state.wizardInterval = data.config.tariffs?.contract_type === "dynamic_hour" ? "60m" : "15m";
+  state.wizardSourceChosen = Boolean(data.config.setup_completed);
   updateStrategyUI();
 }
 async function loadStatus() {
@@ -318,7 +332,10 @@ function renderStatus(status) {
 
   const warnings = status.warnings || [];
   $("#warningList").innerHTML = warnings.slice(0, 5).map((warning) => `<div class="warning-item">${esc(warning)}</div>`).join("");
-  if (warnings.length && !state.alertDismissed) {
+  if (status.setup_required && !state.alertDismissed) {
+    $("#alertText").textContent = "De installatie is nog niet afgerond. Kies je prijsbron en leverancier in Instellingen → Contract & tarief.";
+    $("#alertBanner").classList.remove("hidden");
+  } else if (warnings.length && !state.alertDismissed) {
     $("#alertText").textContent = warnings[0];
     $("#alertBanner").classList.remove("hidden");
   } else if (!warnings.length) {
@@ -866,14 +883,258 @@ function setPath(object, path, value) {
   keys.slice(0, -1).forEach((key) => { if (!(key in current)) current[key] = {}; current = current[key]; });
   current[keys[keys.length - 1]] = value;
 }
-function renderSettings() {
+function fillConfigInputs() {
   if (!state.config) return;
   $$("#configForm [data-config]").forEach((input) => {
     const value = getPath(state.config, input.dataset.config);
     if (input.type === "checkbox") input.checked = Boolean(value);
     else input.value = value ?? "";
   });
+}
+
+function providerCatalog() {
+  return state.meta?.epexprijzen_providers || [];
+}
+
+function providerEntry(providerId) {
+  return providerCatalog().find((entry) => entry.id === providerId) || null;
+}
+
+function providerLabel(entry) {
+  if (!entry) return "—";
+  return entry.product ? `${entry.name} — ${entry.product}` : entry.name;
+}
+
+function intervalLabel(interval) {
+  return interval === "60m" ? "1 uur" : "15 minuten";
+}
+
+function feedInLabel(value) {
+  const amount = Math.abs(Number(value || 0));
+  if (!amount) return "geen teruglevercomponent";
+  return value < 0 ? `terugleverbonus € ${num(amount, 3)}/kWh` : `terugleverkosten € ${num(amount, 3)}/kWh`;
+}
+
+function mergeTariff(updates) {
+  Object.assign(state.config.tariffs, updates);
+  fillConfigInputs();
+}
+
+function applyEpexDefaults(providerId, interval = "15m") {
+  const entry = providerEntry(providerId) || providerCatalog()[0];
+  const id = entry?.id || providerId;
+  const chosenInterval = interval || entry?.interval || "15m";
+  const fee = Number(entry?.feed_in_fee_excl_vat || 0);
+  state.wizardSource = "epexprijzen";
+  state.wizardProvider = id;
+  state.wizardInterval = chosenInterval;
+  mergeTariff({
+    price_source: "epexprijzen",
+    contract_type: chosenInterval === "60m" ? "dynamic_hour" : "dynamic_quarter",
+    epexprijzen_provider: id,
+    supplier: entry ? providerLabel(entry) : id,
+    supplier_markup_eur_kwh: 0,
+    purchase_fee_eur_kwh: 0,
+    export_fee_pct_of_supply: null,
+    export_fee_eur_kwh: fee < 0 ? Math.abs(fee) : 0,
+    teruglever_kosten_eur_kwh: fee > 0 ? fee : 0,
+    saldering_enabled: true,
+    saldering_applies_dynamic: false,
+    enforce_export_minimum: true,
+  });
+}
+
+function applyManualDefaults() {
+  state.wizardSource = "manual";
+  state.wizardProvider = "";
+  state.wizardInterval = "";
+  mergeTariff({
+    price_source: "manual",
+    contract_type: "fixed",
+    supplier: "Handmatig",
+    epexprijzen_provider: "",
+    supplier_markup_eur_kwh: 0,
+    purchase_fee_eur_kwh: 0,
+    export_fee_pct_of_supply: null,
+    export_fee_eur_kwh: 0,
+    teruglever_kosten_eur_kwh: 0,
+    fixed_import_eur_kwh: 0.30,
+    fixed_export_eur_kwh: 0.05,
+    saldering_enabled: true,
+    saldering_applies_dynamic: false,
+    enforce_export_minimum: false,
+  });
+}
+
+function applyInterval(interval) {
+  state.wizardInterval = interval;
+  state.config.tariffs.contract_type = interval === "60m" ? "dynamic_hour" : "dynamic_quarter";
+  fillConfigInputs();
+}
+
+function currentSetupTitle() {
+  const tariffs = state.config?.tariffs || {};
+  if (tariffs.price_source === "manual") return "Handmatig vast tarief";
+  const entry = providerEntry(tariffs.epexprijzen_provider);
+  return entry ? `epexprijzen.nl · ${providerLabel(entry)}` : `epexprijzen.nl · ${tariffs.epexprijzen_provider || "—"}`;
+}
+
+function currentSetupSub() {
+  const tariffs = state.config?.tariffs || {};
+  if (tariffs.price_source === "manual") {
+    return `Vast contract · import € ${num(tariffs.fixed_import_eur_kwh, 3)}/kWh · export € ${num(tariffs.fixed_export_eur_kwh, 3)}/kWh`;
+  }
+  return `Dynamisch per ${intervalLabel(state.wizardInterval)} · ${feedInLabel(state.config.tariffs.teruglever_kosten_eur_kwh ? state.config.tariffs.teruglever_kosten_eur_kwh : -Number(state.config.tariffs.export_fee_eur_kwh || 0))}`;
+}
+
+function fillProviderSelect() {
+  const select = $("#setupProvider");
+  if (!select) return;
+  const catalog = providerCatalog();
+  select.innerHTML = catalog.map((entry) => `<option value="${esc(entry.id)}">${esc(providerLabel(entry))}</option>`).join("");
+  if (!catalog.length) {
+    select.innerHTML = `<option value="${esc(state.wizardProvider || "energyzero")}">${esc(state.wizardProvider || "energyzero")}</option>`;
+  }
+  select.value = state.wizardProvider;
+  if (!select.value && select.options.length) {
+    select.selectedIndex = 0;
+    state.wizardProvider = select.value;
+  }
+}
+
+function renderProviderInfo() {
+  const entry = providerEntry(state.wizardProvider);
+  const info = $("#setupProviderInfo");
+  if (!entry) {
+    info.innerHTML = `<strong>Geen catalogusgegevens.</strong> Controleer de leveranciersnaam en tarieven handmatig.`;
+    return;
+  }
+  info.innerHTML = `<strong>${esc(providerLabel(entry))}</strong><br>
+    Standaardafrekening: ${esc(entry.interval === "60m" ? "per uur" : "per kwartier")} ·
+    Vastrecht: € ${num(entry.monthly_fee_eur, 2)}/maand ·
+    ${esc(feedInLabel(entry.feed_in_fee_excl_vat))}<br>
+    <span class="muted">Catalogus gecontroleerd op ${esc(state.meta?.epexprijzen_verified || "—")}. Alle waarden zijn in de laatste stap aanpasbaar.</span>`;
+}
+
+function renderWizard() {
+  if (!state.config) return;
+  const completed = Boolean(state.config.setup_completed);
+  const setupLocked = !completed;
+  $(".settings-savebar")?.classList.toggle("hidden", setupLocked);
+  $("#saveConfigBtn")?.classList.toggle("hidden", setupLocked);
+  const badge = $("#setupBadge");
+  badge.textContent = completed ? "Voltooid" : "Setup vereist";
+  badge.className = `status-pill ${completed ? "ok" : "warn"}`;
+  $("#setupCurrent").classList.toggle("hidden", !completed || state.wizardEditing);
+  $("#setupWizard").classList.toggle("hidden", completed && !state.wizardEditing);
+  $("#setupCurrentTitle").textContent = currentSetupTitle();
+  $("#setupCurrentSub").textContent = currentSetupSub();
+  if (completed && !state.wizardEditing) return;
+
+  const steps = ["source"];
+  if (state.wizardSource === "epexprijzen") steps.push("provider", "interval");
+  steps.push("review");
+  if (!steps.includes(state.wizardStep)) state.wizardStep = "source";
+  $$("#setupWizard [data-wizard-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.wizardPanel === state.wizardStep));
+  $$("#setupWizard [data-wizard-indicator]").forEach((item) => {
+    const step = item.dataset.wizardIndicator;
+    const index = ["source", "provider", "interval", "review"].indexOf(step);
+    const current = ["source", "provider", "interval", "review"].indexOf(state.wizardStep);
+    item.classList.toggle("hidden", state.wizardSource === "manual" && (step === "provider" || step === "interval"));
+    item.classList.toggle("active", step === state.wizardStep);
+    item.classList.toggle("complete", index >= 0 && index < current);
+  });
+  $$("#setupWizard [data-source]").forEach((button) => button.classList.toggle("active", state.wizardSourceChosen && button.dataset.source === state.wizardSource));
+  fillProviderSelect();
+  renderProviderInfo();
+  $$("#setupWizard [data-interval]").forEach((button) => button.classList.toggle("active", button.dataset.interval === state.wizardInterval));
+  const entry = providerEntry(state.wizardProvider);
+  $("#setupIntervalInfo").textContent = entry
+    ? `${providerLabel(entry)} rekent standaard per ${entry.interval === "60m" ? "uur" : "kwartier"}. Je mag hier afwijken; de optimizer werkt intern altijd per kwartier.`
+    : "Kies hoe je wilt afrekenen.";
+  $$("#tariffReviewFields [data-show-for]").forEach((field) => field.classList.toggle("hidden", field.dataset.showFor !== state.wizardSource));
+  $("#setupSummary").innerHTML = state.wizardSource === "manual"
+    ? `<div><span>Prijsbron</span><strong>Handmatig vast</strong></div><div><span>Contract</span><strong>Vast</strong></div><div><span>Import / export</span><strong>€ ${num(state.config.tariffs.fixed_import_eur_kwh, 3)} / € ${num(state.config.tariffs.fixed_export_eur_kwh, 3)}</strong></div>`
+    : `<div><span>Prijsbron</span><strong>epexprijzen.nl</strong></div><div><span>Leverancier</span><strong>${esc(entry ? providerLabel(entry) : state.wizardProvider)}</strong></div><div><span>Afrekening</span><strong>${esc(intervalLabel(state.wizardInterval))}</strong></div>`;
+  $("#setupCatalogueNote").textContent = state.wizardSource === "epexprijzen"
+    ? `Voorstel uit de epexprijzen.nl-catalogus (gecontroleerd ${state.meta?.epexprijzen_verified || "—"}). De teruglevercomponent is exclusief btw en blijft aanpasbaar. Controleer je actuele tariefkaart.`
+    : "Vul je werkelijke all-in import- en exporttarieven in. Handmatig is alleen voor een vast contract.";
+}
+
+function setWizardStep(step) {
+  state.wizardStep = step;
+  state.wizardEditing = true;
+  renderWizard();
+}
+
+function initWizard() {
+  const wizard = $("#setupWizard");
+  wizard.addEventListener("click", (event) => {
+    const source = event.target.closest("[data-source]");
+    if (source) {
+      state.wizardSource = source.dataset.source;
+      state.wizardSourceChosen = true;
+      if (source.dataset.source === "manual") {
+        applyManualDefaults();
+        setWizardStep("review");
+      } else {
+        const entry = providerEntry(state.wizardProvider) || providerCatalog()[0];
+        applyEpexDefaults(state.wizardProvider || entry?.id || "energyzero", state.wizardInterval || entry?.interval || "15m");
+        setWizardStep("provider");
+      }
+      return;
+    }
+    const next = event.target.closest("[data-wizard-next]");
+    if (next) {
+      const target = next.dataset.wizardNext;
+      if (target === "interval") {
+        state.wizardProvider = $("#setupProvider").value || state.wizardProvider;
+        const entry = providerEntry(state.wizardProvider);
+        applyEpexDefaults(state.wizardProvider, state.wizardInterval || entry?.interval || "15m");
+      } else if (target === "review") {
+        applyInterval(state.wizardInterval || "15m");
+      }
+      setWizardStep(target);
+      return;
+    }
+    const back = event.target.closest("[data-wizard-back]");
+    if (back) {
+      setWizardStep(back.dataset.wizardBack);
+    }
+  });
+  $("#setupProvider").addEventListener("change", () => {
+    state.wizardProvider = $("#setupProvider").value;
+    const entry = providerEntry(state.wizardProvider);
+    if (entry) {
+      state.wizardInterval = entry.interval;
+      applyEpexDefaults(state.wizardProvider, entry.interval);
+    }
+    renderWizard();
+  });
+  wizard.addEventListener("click", (event) => {
+    const interval = event.target.closest("[data-interval]");
+    if (interval) {
+      applyInterval(interval.dataset.interval);
+      renderWizard();
+    }
+  });
+  $("#setupEditBtn").addEventListener("click", () => {
+    state.wizardEditing = true;
+    state.wizardStep = "source";
+    state.wizardSource = state.config.tariffs.price_source || "epexprijzen";
+    state.wizardProvider = state.config.tariffs.epexprijzen_provider || "energyzero";
+    state.wizardInterval = state.config.tariffs.contract_type === "dynamic_hour" ? "60m" : "15m";
+    state.wizardSourceChosen = true;
+    renderWizard();
+  });
+  $("#setupSave").addEventListener("click", () => saveConfig(null, { completeSetup: true }));
+}
+
+function renderSettings() {
+  if (!state.config) return;
+  fillConfigInputs();
   renderAdapterForms();
+  renderWizard();
   const saved = localStorage.getItem("hems-settings-section") || "algemeen";
   showSettingsSection(saved);
 }
@@ -994,33 +1255,55 @@ function collectConfig() {
   });
   return config;
 }
-async function saveConfig(event) {
+async function saveConfig(event, options = {}) {
   if (event) event.preventDefault();
   const button = $("#saveConfigBtn");
-  button.disabled = true;
+  const wizardButton = $("#setupSave");
+  if (button) button.disabled = true;
+  if (wizardButton) wizardButton.disabled = true;
   $("#configSaveState").textContent = "Bezig met opslaan…";
   try {
     const config = collectConfig();
+    const complete = Boolean(options.completeSetup || (!state.config.setup_completed && state.wizardStep === "review"));
+    if (!state.config.setup_completed && !complete) {
+      toast("Rond eerst de prijsbron-setup af in de wizard.", "err", 5000);
+      return;
+    }
+    if (complete) config.setup_completed = true;
     const result = await api("config", { method: "PUT", body: config });
     state.config = result.config;
+    state.setupCompleted = Boolean(result.config.setup_completed);
+    state.wizardEditing = false;
     state.restartRequired = result.restart_required;
+    state.wizardSource = result.config.tariffs?.price_source || "epexprijzen";
+    state.wizardProvider = result.config.tariffs?.epexprijzen_provider || "energyzero";
+    state.wizardInterval = result.config.tariffs?.contract_type === "dynamic_hour" ? "60m" : "15m";
     $("#configSaveState").textContent = result.restart_required ? "Opgeslagen. Herstart de app om adapterwijzigingen te laden." : "Opgeslagen.";
-    toast("Configuratie opgeslagen.", "ok");
+    toast(complete ? "Setup voltooid. De eerste planning wordt gemaakt." : "Configuratie opgeslagen.", "ok");
     if (result.restart_required) {
       state.alertDismissed = false;
       $("#alertText").textContent = "Adapterconfiguratie is gewijzigd. Herstart de app (Docker of Home Assistant App) om de nieuwe koppelingen te activeren.";
       $("#alertBanner").classList.remove("hidden");
     }
-    setTimeout(() => refreshAll(), 800);
+    renderSettings();
+    if (complete) {
+      setTimeout(async () => {
+        try { await api("plan/run", { method: "POST" }); await refreshAll(); } catch (error) { console.warn(error); }
+      }, 900);
+    }
   } catch (error) {
     $("#configSaveState").textContent = "Opslaan mislukt.";
     toast(error.message, "err", 6000);
-  } finally { button.disabled = false; }
+  } finally {
+    if (button) button.disabled = false;
+    if (wizardButton) wizardButton.disabled = false;
+  }
 }
 function initSettings() {
   $$("#settingsNav button").forEach((button) => button.addEventListener("click", () => showSettingsSection(button.dataset.settings)));
   $("#configForm").addEventListener("submit", saveConfig);
   $("#saveConfigBtn").addEventListener("click", saveConfig);
+  initWizard();
 }
 
 /* ------------------------------------------------------------------ */
@@ -1046,6 +1329,11 @@ async function boot() {
   state.lastRefresh = Date.now();
   try { renderSettings(); } catch (error) { console.error("Instellingen:", error); }
   route();
+  if (state.config && !state.config.setup_completed) {
+    location.hash = "instellingen";
+    showSettingsSection("tarief");
+    toast("Kies eerst je prijsbron en leverancier om de installatie af te ronden.", "ok", 6000);
+  }
   if (!state.pollTimer) state.pollTimer = setInterval(async () => {
     try {
       await loadStatus();

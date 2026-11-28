@@ -39,29 +39,50 @@ Omgevingsvariabelen (prefix `HEMS_`):
 De veiligheidslus gebruikt `fuse_a − safety_margin_a` als harde grens per fase. Bij
 `3×25 A` is dat standaard 24 A. De optimizer gebruikt dezelfde grens.
 
+## Eerste installatie: prijsbron-wizard
+
+Bij een nieuwe installatie en na een update van een oude EnergyZero/ENTSO-E-configuratie
+opent **Instellingen → Contract & tarief** met een wizard:
+
+1. **Prijsbron** — `epexprijzen.nl` (dynamisch) of `manual` (vast).
+2. **Leverancier** — bij epexprijzen.nl een van de 34 catalogusvermeldingen.
+3. **Interval** — 15 minuten of 1 uur; de standaardkeuze volgt de leverancier.
+4. **Controleren** — alle tariefvelden zijn vooraf ingevuld en blijven aanpasbaar.
+
+De wizard zet `setup_completed` op `true` zodra je opslaat. Zolang dat niet is gebeurd,
+maakt de optimizer geen plan en toont het dashboard een setup-melding. Een oude
+configuratie met EnergyZero of ENTSO-E wordt gemigreerd naar de nieuwe structuur, maar
+blijft `setup_completed: false` houden: je moet de bron dus expliciet bevestigen.
+
+De catalogus is een momentopname van epexprijzen.nl (gecontroleerd 2026-11-28) met
+leveranciersnaam, standaardinterval, vastrecht en de teruglevercomponent. De actuele
+importprijs komt altijd live uit de API. Controleer de teruglever- en vastrechtvelden
+tegen je eigen tariefkaart.
+
 ## Contract en tarief
 
 | Veld | Betekenis |
 |---|---|
-| `contract_type` | `dynamic_quarter`, `dynamic_hour`, `fixed`, `variable`. |
-| `price_source` | `epexprijzen`, `energyzero`, `entsoe`, `manual`. |
+| `contract_type` | `dynamic_quarter`, `dynamic_hour` (epexprijzen) of `fixed` (handmatig). |
+| `price_source` | `epexprijzen` of `manual`. |
 | `epexprijzen_provider` | Leveranciersslug voor epexprijzen.nl, bijvoorbeeld `energyzero`, `zonneplan`, `frank-energie`, `tibber`. |
 | `epexprijzen_api_url` | Basis-URL van de open API (standaard `https://epexprijzen.nl/api/v1`). |
 | `supplier_markup_eur_kwh` | Inkoopopslag excl. btw; wordt bij `epexprijzen` niet opgeteld omdat de API-opslag al in de all-in prijs zit. |
-| `purchase_fee_eur_kwh` | Extra inkoopkosten excl. btw. |
+| `purchase_fee_eur_kwh` | Extra inkoopkosten excl. btw (niet gebruikt bij epexprijzen). |
 | `export_fee_eur_kwh` | Vaste terugleververgoeding (excl. btw). |
 | `export_fee_pct_of_supply` | Optioneel percentage van het kale leveringstarief. |
 | `teruglever_kosten_eur_kwh` | Kosten die van de terugleververgoeding afgaan. |
-| `fixed_import_eur_kwh` / `fixed_export_eur_kwh` | All-in tarieven bij vast/variabel. |
+| `fixed_import_eur_kwh` / `fixed_export_eur_kwh` | All-in tarieven bij handmatig/vast. |
 | `tax_year` | `2026`, `2027` of `null` (automatisch per lokale datum). |
 | `saldering_enabled` | Saldering toepassen tot 1 januari 2027 00:00 lokaal. |
 | `enforce_export_minimum` | Wettelijke minimumondergrens toepassen. |
 | `saldering_applies_dynamic` | Saldering ook op dynamische contracten toepassen (meestal niet). |
 | `standing_charge_eur_day` | Optionele vaste dagvergoeding. |
-| `entsoe_token` | Token voor ENTSO-E. |
 
 De motor kiest de belastingtabel per lokaal jaar. Een override voor energiebelasting en
 btw is beschikbaar via `energy_tax_override_eur_kwh_incl_vat` en `vat_override_pct`.
+De top-level instelling `setup_completed` blokkeert de optimizer tot de wizard is
+afgerond.
 
 ### epexprijzen.nl als prijsbron
 
@@ -75,16 +96,15 @@ worden belasting en opslag niet dubbel opgeteld. De geconfigureerde
 de leveranciersopslag zit immers al in de API-prijs.
 
 De provider is configureerbaar; de meeste Nederlandse dynamische leveranciers hebben een
-eigen slug. Zonder geldige slug valt de app terug op EnergyZero en daarna op de statische
-terugvalprijs, met een waarschuwing in het dashboard.
+eigen slug. Zonder geldige slug valt de app terug op de statische terugvalprijs, met een
+waarschuwing in het dashboard. De keuze `manual` is alleen voor een vast contract en
+gebruikt de handmatig ingevoerde all-in tarieven.
 
-### Rekenvoorbeeld 2027
+### Prijsopbouw
 
-Marktprijs € 0,10/kWh, opslag € 0,02/kWh, energiebelasting € 0,1065/kWh incl. btw:
-
-```
-inkoop = (0,10 + 0,02 + 0,1065/1,21) × 1,21 = € 0,2517/kWh
-```
+Bij epexprijzen.nl is de importprijs de **all-in API-prijs**; de motor splitst die voor
+weergave in markt, leveranciersopslag, energiebelasting en btw. Bij `manual` zijn
+`fixed_import_eur_kwh` en `fixed_export_eur_kwh` de volledige consumentenprijzen.
 
 De uitsplitsing staat per kwartier in `components` (markt, opslag, inkoopkosten,
 energiebelasting, btw, terugleververgoeding, terugleverkosten, saldering).

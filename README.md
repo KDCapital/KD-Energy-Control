@@ -14,7 +14,7 @@ veiligheidslus van 1 seconde bewaakt de hoofdzekering, onafhankelijk van de solv
 
 | Laag | Wat het doet |
 |---|---|
-| **Prijzen** | epexprijzen.nl open API (standaard), EnergyZero- en ENTSO-E-koppeling, 15-minuten- en uurcontracten, 2026/2027-belastingtabellen, saldering t/m 2026, terugleververgoeding en terugleverkosten. |
+| **Prijzen** | epexprijzen.nl open API, 15-minuten- en uurcontracten, of handmatig vast; 2026/2027-belastingtabellen, saldering t/m 2026, terugleververgoeding en terugleverkosten. |
 | **MPC / MILP** | CVXPY + HiGHS met 96 kwartieren, batterij-SoC, EV-minimumstroom (binair), warmtepomp, zekeringgrens, curtailment en vier strategieën. Heuristische fallback als de solver faalt. |
 | **Veiligheid** | 1s Dynamic Load Balancing op P1-fasestromen, write-throttling tegen EEPROM-slijtage, dead-man's switch en veilige OCPP/SG-Ready-terugval. |
 | **Grootboek** | SQLite (optioneel PostgreSQL), kwartierallocatie naar net/zon/batterij, kosten per apparaat, dag- en maandrapportages. |
@@ -99,8 +99,8 @@ Dit is handig voor ontwikkeling of een private fork.
 | `demo` | Virtuele woning aan/uit. |
 | `auth_token` | Optionele toegangscode bovenop Ingress. |
 | `strategy` | `cost_minimization`, `max_self_consumption`, `peak_guard`, `comfort`. |
-| `contract_type`, `tax_year`, `supplier_markup`, `teruglever_kosten` | Contract en tarief. |
 | `grid_operator`, `fuse_a` | Netbeheerder en hoofdzekering. |
+| Prijsbron, leverancier en interval | Stel je in via de wizard in de webinterface, niet via App-opties. |
 | `battery_*` | Capaciteit, laadvermogen, netladen (met fiscale bevestiging). |
 | `ev_*` | Doel-SoC, vertrektijd, maximumstroom. |
 | `pv_*`, `latitude`, `longitude` | PV-model en locatie. |
@@ -148,8 +148,8 @@ een eigen container. Home Assistant blijft een optionele UI en apparatenbrug.
 De standaardprijsbron is de open API van **epexprijzen.nl**. Die levert per leverancier
 een all-in consumentenprijs inclusief btw, energiebelasting en leveranciersopslag. De
 tariefmotor splitst die prijs voor de weergave weer uit, zodat niets dubbel wordt geteld.
-Wil je EnergyZero of ENTSO-E gebruiken, kies dat dan in **Instellingen → Contract &
-tarief** of zet `price_source` in de configuratie.
+De installatie begint met een wizard: prijsbron → leverancier → kwartier/uur → controle.
+Handmatige invoer is alleen beschikbaar voor een vast contract.
 
 De tariefmotor rekent per kwartier met:
 
@@ -162,7 +162,7 @@ verkoop = marktprijs + terugleververgoeding − terugleverkosten
 * **2026:** energiebelasting stroom € 0,1108/kWh incl. btw, gas € 0,7268/m³ incl. btw.
 * **2027 (voorstel, stand november 2026):** € 0,1065/kWh en € 0,7457/m³ incl. btw.
 * **Saldering** stopt op 1 januari 2027 00:00 lokale tijd. Tot die grens krijgt
-  teruglevering bij vaste/variabele contracten de inkoopwaarde; daarna de
+  teruglevering bij vaste contracten de inkoopwaarde; daarna de
   terugleververgoeding (met wettelijke minimumondergrens voor vaste contracten).
 * **Terugleverkosten** worden van de verkoopprijs afgetrokken; de optimizer ziet zo het
   werkelijke netto verschil.
@@ -279,6 +279,10 @@ Deze versie is een productiewaardige **verticale slice**, geen afgerond consumen
 
 Zie [`docs/OPERATIONS.md`](docs/OPERATIONS.md) voor back-up, logging, herstart en
 probleemoplossing.
+
+## Changelog
+
+Zie [CHANGELOG.md](CHANGELOG.md) voor de wijzigingen per versie.
 
 ## Licentie
 

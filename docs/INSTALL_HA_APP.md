@@ -60,7 +60,15 @@ plaats van een niet-bestaande registry-image te pullen.
 
 ### Eerste configuratie
 
-De App start in demo/simulatiemodus. Ga naar **Instellingen → Apparaten & adapters** om:
+De App opent na de eerste start automatisch de **prijsbron-wizard** onder
+**Instellingen → Contract & tarief**:
+
+1. kies **epexprijzen.nl** of **handmatig vast**;
+2. kies de leverancier (34 epexprijzen.nl-vermeldingen) of vul je vaste tarief in;
+3. kies 15 minuten of 1 uur;
+4. controleer de vooraf ingevulde tariefvelden en sla op.
+
+Daarna ga je naar **Instellingen → Apparaten & adapters** om:
 
 * de simulator uit te zetten;
 * DSMR P1, OCPP, Modbus of de Home Assistant-bridge te activeren;
@@ -108,8 +116,8 @@ Dit is optioneel; zonder image bouwt Home Assistant lokaal.
 | `demo` | Virtuele woning aan/uit. |
 | `auth_token` | Optionele toegangscode bovenop Ingress. |
 | `strategy` | `cost_minimization`, `max_self_consumption`, `peak_guard`, `comfort`. |
-| `contract_type`, `tax_year`, `supplier_markup`, `teruglever_kosten` | Contract en tarief. |
 | `grid_operator`, `fuse_a` | Netbeheerder en hoofdzekering. |
+| Prijsbron en leverancier | Via de wizard in de webinterface. |
 | `battery_*` | Capaciteit, laadvermogen, netladen (met fiscale bevestiging). |
 | `ev_*` | Doel-SoC, vertrektijd, maximumstroom. |
 | `pv_*`, `latitude`, `longitude` | PV-model en locatie. |

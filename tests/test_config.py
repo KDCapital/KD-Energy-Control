@@ -33,7 +33,7 @@ def test_ha_options_override_and_disable_simulator(tmp_path: Path) -> None:
     path.write_text(json.dumps(options), encoding="utf-8")
     config = apply_ha_options(DEFAULT_CONFIG, path)
     assert config.optimizer.strategy.value == "peak_guard"
-    assert config.tariffs.tax_year == 2027
+    assert config.tariffs.tax_year is None  # tariefkeuzes lopen via de wizard
     assert config.grid.operator == "enexis"
     assert config.grid.fuse_a == 35
     assert config.battery.capacity_kwh == pytest.approx(15.5)
@@ -64,3 +64,25 @@ def test_config_roundtrip() -> None:
     config = config_from_dict(data)
     assert config.site.name == DEFAULT_CONFIG.site.name
     assert len(config.adapters) == len(DEFAULT_CONFIG.adapters)
+
+
+def test_manual_source_forces_fixed_contract() -> None:
+    data = DEFAULT_CONFIG.model_dump(mode="json")
+    data["tariffs"]["price_source"] = "manual"
+    data["tariffs"]["contract_type"] = "dynamic_quarter"
+    config = config_from_dict(data)
+    assert config.tariffs.contract_type.value == "fixed"
+    assert config.tariffs.price_source.value == "manual"
+
+
+def test_legacy_energy_sources_are_migrated_and_require_setup() -> None:
+    data = DEFAULT_CONFIG.model_dump(mode="json")
+    data["tariffs"]["price_source"] = "energyzero"
+    data["tariffs"]["price_api_url"] = "https://example.invalid"
+    data["tariffs"]["entsoe_token"] = "oud"
+    config = config_from_dict(data)
+    assert config.tariffs.price_source.value == "epexprijzen"
+    assert config.setup_completed is False
+    dumped = config.tariffs.model_dump()
+    assert "price_api_url" not in dumped
+    assert "entsoe_token" not in dumped

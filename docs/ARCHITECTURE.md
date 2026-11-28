@@ -61,7 +61,7 @@ fixed_export   = max(fixed_export, minimum_pct * kale_leveringsprijs) - teruglev
 ```
 
 Tijdens de salderingsperiode (tot 1 januari 2027 00:00 lokaal) is de verkoopwaarde voor
-vaste/variabele contracten gelijk aan de inkoopwaarde. Daarna geldt de
+vaste contracten gelijk aan de inkoopwaarde. Daarna geldt de
 terugleververgoeding. De wettelijke minimumondergrens van 50% van het kale
 leveringstarief is configureerbaar (`enforce_export_minimum`).
 

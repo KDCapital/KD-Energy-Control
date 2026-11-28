@@ -1,5 +1,5 @@
 name: KD Energy Control
-version: "1.0.2"
+version: "1.1.0"
 slug: kd_energy_control
 description: Modulair Nederlands Home Energy Management System met MPC/MILP, kwartierprijzen, batterij- en EV-sturing, grootboek en EV-declaratie.
 url: https://github.com/boronz/KD-Energy-Control
@@ -23,14 +23,8 @@ options:
   log_level: info
   auth_token: ""
   strategy: cost_minimization
-  contract_type: dynamic_quarter
   grid_operator: liander
   fuse_a: 25
-  tax_year: 2027
-  price_source: epexprijzen
-  epexprijzen_provider: energyzero
-  supplier_markup: 0.0
-  teruglever_kosten: 0.0
   battery_capacity_kwh: 10.0
   battery_max_charge_w: 5000
   battery_allow_grid_charge: false
@@ -51,14 +45,8 @@ schema:
   log_level: list(debug|info|warning|error)
   auth_token: password
   strategy: list(cost_minimization|max_self_consumption|peak_guard|comfort)
-  contract_type: list(dynamic_quarter|dynamic_hour|fixed|variable)
   grid_operator: list(liander|enexis|stedin|custom)
   fuse_a: int(5,200)
-  tax_year: int(2026,2027)
-  price_source: list(epexprijzen|energyzero|entsoe|manual)
-  epexprijzen_provider: str
-  supplier_markup: float(-0.5,1.0)
-  teruglever_kosten: float(0.0,1.0)
   battery_capacity_kwh: float(0.0,200.0)
   battery_max_charge_w: int(0,50000)
   battery_allow_grid_charge: bool

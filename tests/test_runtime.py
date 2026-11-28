@@ -24,6 +24,7 @@ async def test_runtime_produces_plan_with_simulator(tmp_path) -> None:
     store = LedgerStore(Database(settings.resolved_database_url))
     config = DEFAULT_CONFIG.model_copy(deep=True)
     config.optimizer.dry_run = True
+    config.setup_completed = True
     config.optimizer.time_limit_s = 10.0
     runtime = HemsRuntime(settings, config, store)
     await runtime.adapters.start_all()
@@ -94,3 +95,17 @@ def test_safety_controller_reduces_ev_current(tmp_path) -> None:
     assert commands
     assert commands[0].asset_id == "ev_charger"
     assert commands[0].value is not None and commands[0].value < 16.0
+
+
+@pytest.mark.asyncio
+async def test_optimizer_is_blocked_until_setup_completed(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'gate.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    config = DEFAULT_CONFIG.model_copy(deep=True)
+    config.setup_completed = False
+    runtime = HemsRuntime(settings, config, store)
+    result = await runtime.run_optimizer()
+    assert result is None
+    assert runtime.optimizer_status.feasible is False
+    assert "Setup" in runtime.optimizer_status.error
+    assert runtime.status().setup_required is True

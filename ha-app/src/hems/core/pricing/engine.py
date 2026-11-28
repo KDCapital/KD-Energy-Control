@@ -258,7 +258,15 @@ class TariffEngine:
         known = [item.eur_kwh_excl_vat for item in market]
         fallback = fallback_market_eur_kwh
         if fallback is None:
-            fallback = median(known) if known else max(0.0, self.config.tariffs.fixed_import_eur_kwh / 1.21)
+            if known:
+                fallback = median(known)
+            else:
+                table = self.tax_table(start)
+                fallback = max(
+                    0.0,
+                    self.config.tariffs.fixed_import_eur_kwh / table.vat_factor
+                    - table.energy_tax_electricity_excl_vat,
+                )
         if not market:
             raise PriceProviderError("geen marktprijzen beschikbaar")
 
@@ -343,16 +351,12 @@ class PriceService:
         self.engine = TariffEngine(config, self.tz)
 
     async def get_prices(self, start: datetime, end: datetime) -> PriceSeries:
-        from .providers import (
-            EnergyZeroProvider,
-            EntsoeProvider,
-            EpexPrijzenProvider,
-            PriceProviderError,
-            StaticProvider,
-        )
+        from .providers import EpexPrijzenProvider, PriceProviderError, StaticProvider
 
         warnings: list[str] = []
         market: list[MarketPrice] = []
+        source: PriceSource | None = None
+
         if self.config.tariffs.price_source == PriceSource.EPEXPRIJZEN:
             interval = (
                 "hourly"
@@ -367,41 +371,31 @@ class PriceService:
                 ).fetch(start, end, self.tz)
             except PriceProviderError as exc:
                 warnings.append(f"epexprijzen.nl mislukt: {exc}")
-            if not market:
-                # Gecontroleerde terugval op EnergyZero als de open API tijdelijk
-                # niet bereikbaar is.
-                try:
-                    market = await EnergyZeroProvider(self.config.tariffs.price_api_url).fetch(start, end, self.tz)
-                    warnings.append("Teruggevallen op EnergyZero voor deze prijscyclus.")
-                except PriceProviderError as exc:
-                    warnings.append(f"EnergyZero-terugval mislukt: {exc}")
-        elif self.config.tariffs.price_source == PriceSource.ENERGYZERO:
-            try:
-                market = await EnergyZeroProvider(self.config.tariffs.price_api_url).fetch(start, end, self.tz)
-            except PriceProviderError as exc:
-                warnings.append(f"EnergyZero mislukt: {exc}")
-        elif self.config.tariffs.price_source == PriceSource.ENTSOE:
-            try:
-                market = await EntsoeProvider(
-                    self.config.tariffs.entsoe_token, self.config.tariffs.entsoe_area
-                ).fetch(start, end, self.tz)
-            except PriceProviderError as exc:
-                warnings.append(f"ENTSO-E mislukt: {exc}")
-
-        if not market and self.config.tariffs.entsoe_token:
-            try:
-                market = await EntsoeProvider(
-                    self.config.tariffs.entsoe_token, self.config.tariffs.entsoe_area
-                ).fetch(start, end, self.tz)
-            except PriceProviderError as exc:
-                warnings.append(f"ENTSO-E mislukt: {exc}")
+        elif self.config.tariffs.price_source == PriceSource.MANUAL:
+            # Bij een handmatig vast contract zijn de vaste all-in tarieven
+            # leidend; de marktwaarde dient alleen als tijdlijn voor het
+            # grootboek en de grafiek.
+            table = self.engine.tax_table(start)
+            fallback_market = max(
+                0.0,
+                self.config.tariffs.fixed_import_eur_kwh / table.vat_factor
+                - table.energy_tax_electricity_excl_vat,
+            )
+            market = await StaticProvider(fallback_market).fetch(start, end, self.tz)
+            source = PriceSource.MANUAL
+            warnings.append("Handmatig vast tarief actief; er wordt geen dynamische marktprijs gebruikt.")
 
         if not market:
-            fallback_market = max(0.0, self.config.tariffs.fixed_import_eur_kwh / 1.21)
+            table = self.engine.tax_table(start)
+            fallback_market = max(
+                0.0,
+                self.config.tariffs.fixed_import_eur_kwh / table.vat_factor
+                - table.energy_tax_electricity_excl_vat,
+            )
             market = await StaticProvider(fallback_market).fetch(start, end, self.tz)
             warnings.append("Geen marktprijzen beschikbaar; statische terugvalprijs gebruikt.")
 
-        series = self.engine.build(market, start, end)
+        series = self.engine.build(market, start, end, source=source)
         series.warnings = warnings + series.warnings
         return series
 
