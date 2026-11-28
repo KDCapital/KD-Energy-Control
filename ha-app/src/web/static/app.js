@@ -1279,7 +1279,7 @@ function renderDiagnostics(data) {
   if (data.plugin === "deye") {
     html += `<h4>Deye-testen</h4>
       <button class="secondary-btn" type="button" id="diagHeartbeatTest">Heartbeat-test (2 min, 0 W)</button>
-      <button class="secondary-btn" type="button" id="diagBatteryChargeTest">Batterij-laadtest (−300 W, 15 s)</button>
+      <button class="secondary-btn" type="button" id="diagChargeSweep">Setpoint-sweep (0/300/600/1000/0 W)</button>
       <button class="danger-btn" type="button" id="diagRemoteStop">Remote Mode uitschakelen</button>
       <pre class="diag-json" id="diagRemoteResult">Nog niet gestart.</pre>`;
     const register = state.diagnosticsRegister;
@@ -1293,7 +1293,7 @@ function renderDiagnostics(data) {
   body.innerHTML = html;
   $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
   $("#diagHeartbeatTest")?.addEventListener("click", startRemoteHeartbeatTest);
-  $("#diagBatteryChargeTest")?.addEventListener("click", startRemoteBatteryChargeTest);
+  $("#diagChargeSweep")?.addEventListener("click", startRemoteChargeSweep);
   $("#diagRemoteStop")?.addEventListener("click", stopRemoteMode);
   const auto = $("#diagAuto");
   if (auto) {
@@ -1347,14 +1347,14 @@ async function startRemoteHeartbeatTest() {
   }
 }
 
-async function startRemoteBatteryChargeTest() {
+async function startRemoteChargeSweep() {
   if (!state.diagnosticsAdapter) return;
-  if (!confirm("Batterij-laadtest starten? Er wordt 15 seconden ongeveer 300 W laden gevraagd via mode 5 (Power+SOC). Remote Mode wordt daarna uitgeschakeld.")) return;
+  if (!confirm("Setpoint-sweep starten? Ongeveer 50 seconden: 0, 300, 600, 1000 en 0 W. Remote Mode wordt daarna uitgeschakeld.")) return;
   const box = $("#diagRemoteResult");
   if (box) box.textContent = "Starten…";
   try {
-    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-battery-charge-test`, {
-      method: "POST", body: { power_w: 300, duration_s: 15 },
+    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-charge-sweep`, {
+      method: "POST", body: { segment_s: 10 },
     });
     await pollRemoteModeTest();
   } catch (error) {

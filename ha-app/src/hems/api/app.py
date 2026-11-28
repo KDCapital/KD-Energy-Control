@@ -108,10 +108,8 @@ class PairRequest(BaseModel):
     api_version: str = "2"
 
 
-class BatteryChargeTestRequest(BaseModel):
-    power_w: float = Field(default=300, ge=1, le=300)
-    target_soc_pct: float | None = Field(default=None, ge=25, le=100)
-    duration_s: float = Field(default=5, ge=5, le=15)
+class ChargeSweepRequest(BaseModel):
+    segment_s: float = Field(default=10, ge=5, le=15)
 
 
 class RegisterReadRequest(BaseModel):
@@ -688,19 +686,19 @@ def create_app(
             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
         return data
 
-    @app.post("/api/diagnostics/{adapter_id}/remote-battery-charge-test")
-    async def start_remote_battery_charge_test(
+    @app.post("/api/diagnostics/{adapter_id}/remote-charge-sweep")
+    async def start_remote_charge_sweep(
         adapter_id: str,
-        body: BatteryChargeTestRequest,
+        body: ChargeSweepRequest,
     ) -> dict[str, Any]:
         adapter = runtime.adapters.adapters.get(adapter_id)
         if adapter is None:
             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
-        start_test = getattr(adapter, "start_remote_battery_charge_test", None)
+        start_test = getattr(adapter, "start_remote_charge_sweep", None)
         if start_test is None:
-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen batterij-laadtest")
-        result = await start_test(body.power_w, body.target_soc_pct, body.duration_s)
-        store.audit("diagnostics", "remote_battery_charge_test_started", {"adapter_id": adapter_id, "result": result})
+            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen setpoint-sweep")
+        result = await start_test(body.segment_s)
+        store.audit("diagnostics", "charge_sweep_started", {"adapter_id": adapter_id, "result": result})
         return result
 
     @app.post("/api/diagnostics/{adapter_id}/remote-stop")

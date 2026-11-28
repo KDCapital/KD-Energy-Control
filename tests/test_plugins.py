@@ -806,3 +806,14 @@ async def test_deye_battery_charge_mode5_negative_setpoint() -> None:
     assert (1109, -25) in transport.writes
     assert (1110, 860) in transport.writes
     await adapter.stop_remote_mode()
+
+
+def test_deye_charge_sweep_setpoints() -> None:
+    adapter = DeyeAdapter(
+        AdapterConfig(id="deye", type="deye", enabled=True, options={"profile": "deye-sun-12k-sg05lp3-eu-sm2"}),
+        [],
+    )
+    assert adapter._sweep_setpoint(0) == 0
+    assert adapter._sweep_setpoint(300) == -25
+    assert adapter._sweep_setpoint(600) == -50
+    assert adapter._sweep_setpoint(1000) == -83

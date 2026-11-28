@@ -1060,6 +1060,143 @@ class DeyeAdapter(Adapter):
                 if address in originals:
                     await self._transport.write_holding(address, originals[address])
 
+    async def start_remote_charge_sweep(
+        self,
+        segment_s: float = 10.0,
+    ) -> dict[str, Any]:
+        if self._remote_test_task is not None and not self._remote_test_task.done():
+            return dict(self._remote_test or {"status": "running"})
+        segment_s = min(15.0, max(5.0, float(segment_s)))
+        soc = self._values.get("battery_soc")
+        if soc is not None and float(soc) < 25.0:
+            return {"status": "refused", "message": "Batterij-SOC te laag voor setpoint-sweep"}
+        if soc is not None and float(soc) > 96.0:
+            return {"status": "refused", "message": "Batterij is te vol voor setpoint-sweep"}
+        target_soc_pct = min(100.0, float(soc if soc is not None else 50.0) + 2.0)
+        original_1105 = 2
+        original_1108 = 0
+        original_1110 = 0
+        original_130 = 0
+        original_172 = 0
+        try:
+            async with self._io_lock:
+                original_1105 = await self._read_remote_register(1105)
+                original_1108 = await self._read_remote_register(1108)
+                original_1110 = await self._read_remote_register(1110)
+                original_130 = await self._read_remote_register(130)
+                original_172 = await self._read_remote_register(172)
+        except Exception:
+            pass
+        self._remote_test = {
+            "status": "running",
+            "test": "charge_sweep",
+            "started_at": datetime.now(UTC).isoformat(),
+            "watchdog_s": 60,
+            "segment_s": segment_s,
+            "segments_requested_w": [0, 300, 600, 1000, 0],
+            "battery_mode": 5,
+            "target_soc_pct": target_soc_pct,
+            "target_soc_register": round(target_soc_pct * 10),
+            "original_1105": original_1105,
+            "original_1108": original_1108,
+            "original_1110": original_1110,
+            "original_130": original_130,
+            "original_172": original_172,
+            "soc_before": soc,
+            "heartbeats": 0,
+            "segments": [],
+            "message": "Setpoint-sweep gestart",
+        }
+        state = self._remote_test
+        ok = await self._enable_remote_for_test(
+            state,
+            setpoint=0,
+            battery_mode=5,
+            target_soc=round(target_soc_pct * 10),
+            grid_charge=True,
+        )
+        if not ok:
+            await self._restore_battery_charge_settings(state)
+            return dict(state)
+        try:
+            async with self._io_lock:
+                await self._transport.write_holding(172, 3)
+        except Exception as exc:
+            state.update(status="failed", message=f"Setpoint-sweep charge-enable mislukt: {exc}")
+            await self._disable_remote()
+            await self._restore_battery_charge_settings(state)
+            return dict(state)
+        self._remote_test_task = asyncio.create_task(
+            self._finish_remote_charge_sweep(state, segment_s),
+            name=f"deye-remote-charge-sweep-{self.adapter_id}",
+        )
+        return dict(state)
+
+    def _sweep_setpoint(self, power_w: float) -> int:
+        if abs(power_w) < 1:
+            return 0
+        value = round(-float(power_w) * 1000.0 / self.rated_power_w)
+        return max(-1200, min(1200, value))
+
+    async def _finish_remote_charge_sweep(self, state: dict[str, Any], segment_s: float) -> None:
+        segments: list[dict[str, Any]] = []
+        try:
+            for power_w in (0, 300, 600, 1000, 0):
+                setpoint = self._sweep_setpoint(float(power_w))
+                async with self._io_lock:
+                    await self._transport.write_holding(1109, setpoint)
+                settle_s = min(4.0, segment_s / 2)
+                await asyncio.sleep(settle_s)
+                samples: list[float] = []
+                end = asyncio.get_running_loop().time() + max(1.0, segment_s - settle_s)
+                while asyncio.get_running_loop().time() < end:
+                    value = await self._read_battery_power()
+                    if value is not None:
+                        samples.append(value)
+                    await asyncio.sleep(0.5)
+                steady = samples[-3:]
+                segments.append({
+                    "requested_w": power_w,
+                    "setpoint_register": setpoint,
+                    "samples_w": samples,
+                    "steady_state_w": sum(steady) / len(steady) if steady else None,
+                    "max_w": max(samples) if samples else None,
+                    "min_w": min(samples) if samples else None,
+                })
+                state["segments"] = list(segments)
+            if self._remote_heartbeat_task is not None:
+                self._remote_heartbeat_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await self._remote_heartbeat_task
+                self._remote_heartbeat_task = None
+            async with self._io_lock:
+                await self._transport.write_holding(1109, 0)
+            disable = await self._disable_remote()
+            await self._restore_battery_charge_settings(state)
+            charged = any(
+                segment.get("steady_state_w") is not None
+                and float(segment["steady_state_w"]) > 50
+                for segment in segments
+            )
+            state.update(
+                status="passed" if disable.get("ok") else "failed",
+                segments=segments,
+                charge_observed=charged,
+                battery_power_after_w=await self._read_battery_power(),
+                final_1100=disable.get("enabled"),
+                remote_disabled=bool(disable.get("ok")),
+                disable_errors=disable.get("errors", []),
+                message=(
+                    "Setpoint-sweep afgerond; laden waargenomen"
+                    if charged and disable.get("ok")
+                    else "Setpoint-sweep afgerond; geen betrouwbaar laden waargenomen"
+                ),
+            )
+        except Exception as exc:
+            state.update(status="failed", message=f"Setpoint-sweep mislukt: {exc}")
+            await self._disable_remote()
+            await self._restore_battery_charge_settings(state)
+
     async def start_remote_battery_charge_test(
         self,
         power_w: float = 300.0,

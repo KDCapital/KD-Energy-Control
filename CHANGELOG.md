@@ -3,6 +3,21 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.16.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Setpoint-sweep** in mode 5: 0, 300, 600, 1000 en 0 W, elk ongeveer
+  10 seconden. Per segment worden samples, steady-state, minimum en maximum
+  opgeslagen.
+- API: `POST /api/diagnostics/{adapter_id}/remote-charge-sweep`.
+
+### Veiligheid
+
+- Alleen bij SOC 25–96%, target-SOC +2%.
+- Na de sweep worden setpoint, target-SOC, charge-enable, mode, Remote Mode en
+  watchdog hersteld.
+
 ## [1.15.2] — 2026-11-28
 
 ### Opgelost
