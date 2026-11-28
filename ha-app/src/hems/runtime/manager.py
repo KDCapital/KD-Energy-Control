@@ -85,6 +85,9 @@ class AdapterManager:
             return []
         return await self.start_all()
 
+    def diagnostics(self) -> dict[str, dict[str, object]]:
+        return {adapter_id: adapter.diagnostics() for adapter_id, adapter in self.adapters.items()}
+
     async def stop_all(self) -> None:
         for adapter in self.adapters.values():
             try:

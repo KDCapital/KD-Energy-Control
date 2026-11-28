@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.6.0">
-  <script src="static/app.js?v=1.6.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.7.0">
+  <script src="static/app.js?v=1.7.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -530,6 +530,13 @@
               </div>
             </div>
 
+            <div id="deviceEmptyState" class="empty-state hidden">
+              <strong>Nog geen apparaten</strong>
+              <span>De app heeft nu alleen een prijsdashboard. Voeg je apparaat toe via de wizard hierboven.</span>
+            </div>
+
+            <div id="adapterForms" class="adapter-forms"></div>
+
             <details class="advanced-config">
               <summary>Netwerkapparaten en geavanceerde adapters</summary>
             <div class="discovery-panel">
@@ -548,12 +555,6 @@
               </div>
             </div>
 
-            <div id="deviceEmptyState" class="empty-state hidden">
-              <strong>Nog geen apparaten</strong>
-              <span>De app heeft nu alleen een prijsdashboard. Voeg je HomeWizard P1-meter toe via <b>Apparaat toevoegen</b>; batterij, PV en EV volgen later.</span>
-            </div>
-
-            <div id="adapterForms" class="adapter-forms"></div>
             </details>
           </section>
 
@@ -582,6 +583,21 @@
     <span>KD Energy Control v<span id="appVersion">1.0.0</span> · lokaal, modulair, UTC-first</span>
     <span id="footerDb">—</span>
   </footer>
+</div>
+
+<div class="modal-backdrop hidden" id="diagnosticsModal" role="dialog" aria-modal="true" aria-labelledby="diagTitle">
+  <div class="modal diagnostics-modal">
+    <div class="modal-head">
+      <div><span class="eyebrow">Diagnostiek</span><h2 id="diagTitle">Apparaat</h2></div>
+      <button class="icon-btn" type="button" id="diagClose" aria-label="Sluiten">×</button>
+    </div>
+    <div id="diagSummary" class="diag-summary"></div>
+    <div class="diag-actions">
+      <button class="secondary-btn" type="button" id="diagRefresh">Vernieuwen</button>
+      <button class="secondary-btn" type="button" id="diagCopy">Kopieer JSON</button>
+    </div>
+    <div id="diagBody"></div>
+  </div>
 </div>
 
 <div class="modal-backdrop hidden" id="loginModal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">

@@ -65,6 +65,7 @@ class HomeWizardP1Adapter(Adapter):
         self._measurement: HomeWizardMeasurement | None = None
         self._last_ok: datetime | None = None
         self._last_error = ""
+        self._last_raw: dict[str, Any] = {}
         self._consecutive_errors = 0
         self._device_info: dict[str, Any] = {}
 
@@ -105,6 +106,7 @@ class HomeWizardP1Adapter(Adapter):
             started = asyncio.get_running_loop().time()
             try:
                 payload = await self._client.measurement()
+                self._last_raw = dict(payload)
                 if self.api_version == "1":
                     payload = normalize_v1_measurement(payload)
                 measurement = parse_measurement(payload)
@@ -236,3 +238,25 @@ class HomeWizardP1Adapter(Adapter):
             applied=False,
             message="HomeWizard P1 is een meetapparaat en kan niet worden aangestuurd",
         )
+
+
+    def diagnostics(self) -> dict[str, Any]:
+        data = super().diagnostics()
+        data.update(
+            {
+                "plugin": "homewizard_p1",
+                "api_version": self.api_version,
+                "host": self.host,
+                "port": self.port,
+                "serial": self.serial,
+                "last_read_at": self._last_ok.isoformat() if self._last_ok else None,
+                "raw": self._last_raw,
+                "decoded": {
+                    "power_w": self._measurement.power_w if self._measurement else None,
+                    "import_kwh": self._measurement.import_total() if self._measurement else None,
+                    "export_kwh": self._measurement.export_total() if self._measurement else None,
+                    "gas_m3": self._measurement.gas_m3() if self._measurement else None,
+                },
+            }
+        )
+        return data

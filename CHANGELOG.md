@@ -3,6 +3,19 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.7.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Ruwe-data-inspecteur** per adapter: knop **Ruwe data** op de adapterkaart.
+- `GET /api/diagnostics` en `GET /api/diagnostics/{adapter_id}` met een veilige,
+  geredigeerde technische momentopname.
+- Deye toont registeradressen, ruwe registers, gedecodeerde waarden, transport en
+  profiel; HomeWizard toont de ruwe meetpayload en API-versie.
+- De inspecteur ververst automatisch elke 3 seconden en heeft een kopieerknop
+  voor de volledige JSON.
+- Tokens, wachtwoorden en API-keys worden nooit in diagnostiek getoond.
+
 ## [1.6.0] — 2026-11-28
 
 ### Toegevoegd

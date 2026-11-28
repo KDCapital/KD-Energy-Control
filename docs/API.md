@@ -47,6 +47,13 @@ waarschuwing in de status.
 | GET | `/api/plan/history?limit=20` | Planmetadata. |
 | POST | `/api/plan/run` | Voert direct een MPC-cyclus uit. |
 
+## Diagnostiek
+
+| Methode | Pad | Omschrijving |
+|---|---|---|
+| GET | `/api/diagnostics` | Veilige technische momentopname van alle actieve adapters. |
+| GET | `/api/diagnostics/{adapter_id}` | Ruwe registers/payload en gedecodeerde waarden per adapter. Tokens worden geredigeerd. |
+
 ## Plugins en discovery
 
 | Methode | Pad | Omschrijving |

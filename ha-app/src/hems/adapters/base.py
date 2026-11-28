@@ -190,6 +190,22 @@ class Adapter(ABC):
     def warnings(self) -> list[str]:
         return list(self._warnings)
 
+    def diagnostics(self) -> dict[str, Any]:
+        """Veilige technische momentopname voor de UI.
+
+        Plugins mogen dit uitbreiden met ruwe meetwaarden. Geheimen en tokens
+        worden nooit via dit kanaal getoond.
+        """
+        return {
+            "adapter_id": self.adapter_id,
+            "type": self.type,
+            "health": self.health().value,
+            "health_message": self.health_message,
+            "started": self.started,
+            "warnings": self.warnings[-10:],
+            "options": redact_value(self.options),
+        }
+
     def _emit(
         self,
         kind: str,
@@ -296,3 +312,16 @@ class Adapter(ABC):
             return int(options.get(key, default))
         except (TypeError, ValueError):
             return default
+
+
+def redact_value(value: Any) -> Any:
+    """Verwijder tokens en wachtwoorden uit diagnostiek."""
+    secret_keys = {"token", "password", "api_key", "apikey", "secret", "access_token"}
+    if isinstance(value, dict):
+        return {
+            str(key): "***" if str(key).lower() in secret_keys else redact_value(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [redact_value(item) for item in value]
+    return value

@@ -1227,6 +1227,7 @@ function renderAdapterForms() {
         <div><strong>${esc(adapter.id)}</strong><br><span>${esc(adapter.type)}</span></div>
         <div class="adapter-card-actions">
           <label class="check-line"><input type="checkbox" data-adapter="${esc(adapter.id)}" data-adapter-enabled="1" ${adapter.enabled ? "checked" : ""}><span>Actief</span></label>
+          <button class="secondary-btn" type="button" data-diagnostics="${esc(adapter.id)}">Ruwe data</button>
           <button class="danger-btn" type="button" data-delete-adapter="${esc(adapter.id)}">Verwijderen</button>
         </div>
       </div>
@@ -1236,9 +1237,65 @@ function renderAdapterForms() {
   $$("#adapterForms [data-delete-adapter]").forEach((button) => {
     button.addEventListener("click", () => deleteAdapter(button.dataset.deleteAdapter));
   });
+  $$("#adapterForms [data-diagnostics]").forEach((button) => {
+    button.addEventListener("click", () => openDiagnostics(button.dataset.diagnostics));
+  });
   $$("#adapterForms [data-delete-asset]").forEach((button) => {
     button.addEventListener("click", () => deleteAsset(button.dataset.deleteAsset));
   });
+}
+
+let diagnosticsTimer = null;
+let diagnosticsData = null;
+
+function renderDiagnostics(data) {
+  diagnosticsData = data;
+  $("#diagTitle").textContent = `${data.adapter_id || "Adapter"} · ${data.type || ""}`;
+  $("#diagSummary").innerHTML = `
+    <div><span>Health</span><strong>${esc(data.health || "—")}</strong></div>
+    <div><span>Laatste meting</span><strong>${esc(data.last_read_at || "—")}</strong></div>
+    <div><span>Melding</span><strong>${esc(data.health_message || "—")}</strong></div>
+  `;
+  const body = $("#diagBody");
+  let html = "";
+  if (Array.isArray(data.points) && data.points.length) {
+    html += `<table class="diag-table"><thead><tr><th>Key</th><th>Adres</th><th>Rauw</th><th>Waarde</th><th>Eenheid</th></tr></thead><tbody>`;
+    html += data.points.map((point) => `<tr><td><strong>${esc(point.key)}</strong></td><td>${esc(point.address)}</td><td>${esc(JSON.stringify(point.raw))}</td><td>${esc(num(point.value, 3))}</td><td>${esc(point.unit || "")}</td></tr>`).join("");
+    html += `</tbody></table>`;
+  }
+  if (data.raw && typeof data.raw === "object" && Object.keys(data.raw).length) {
+    html += `<h4>Ruwe payload</h4><pre class="diag-json">${esc(JSON.stringify(data.raw, null, 2))}</pre>`;
+  }
+  if (data.decoded && typeof data.decoded === "object") {
+    html += `<h4>Gedecodeerd</h4><pre class="diag-json">${esc(JSON.stringify(data.decoded, null, 2))}</pre>`;
+  }
+  html += `<details><summary>Volledige diagnostiek</summary><pre class="diag-json">${esc(JSON.stringify(data, null, 2))}</pre></details>`;
+  body.innerHTML = html;
+}
+
+async function refreshDiagnostics() {
+  if (!state.diagnosticsAdapter) return;
+  try {
+    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}`);
+    if (state.diagnosticsAdapter) renderDiagnostics(data);
+  } catch (error) { toast(error.message, "err", 5000); }
+}
+
+async function openDiagnostics(adapterId) {
+  state.diagnosticsAdapter = adapterId;
+  $("#diagnosticsModal").classList.remove("hidden");
+  $("#diagTitle").textContent = adapterId;
+  $("#diagBody").innerHTML = `<p class="muted">Laden…</p>`;
+  await refreshDiagnostics();
+  if (diagnosticsTimer) clearInterval(diagnosticsTimer);
+  diagnosticsTimer = setInterval(refreshDiagnostics, 3000);
+}
+
+function closeDiagnostics() {
+  state.diagnosticsAdapter = "";
+  $("#diagnosticsModal").classList.add("hidden");
+  if (diagnosticsTimer) clearInterval(diagnosticsTimer);
+  diagnosticsTimer = null;
 }
 
 async function deleteAdapter(adapterId) {
@@ -1801,6 +1858,13 @@ function initSettings() {
     }
     const back = event.target.closest("[data-device-back]");
     if (back) { state.setup.step = back.dataset.deviceBack; renderDeviceWizard(); }
+  });
+  $("#diagClose")?.addEventListener("click", closeDiagnostics);
+  $("#diagRefresh")?.addEventListener("click", refreshDiagnostics);
+  $("#diagCopy")?.addEventListener("click", async () => {
+    if (!diagnosticsData) return;
+    try { await navigator.clipboard.writeText(JSON.stringify(diagnosticsData, null, 2)); toast("Diagnostiek gekopieerd.", "ok"); }
+    catch (error) { toast(error.message, "err"); }
   });
   $("#devicePreviewBtn")?.addEventListener("click", previewDevice);
   $("#deviceSaveBtn")?.addEventListener("click", saveDevice);

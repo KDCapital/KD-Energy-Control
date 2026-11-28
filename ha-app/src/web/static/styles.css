@@ -562,3 +562,18 @@ canvas { width: 100%; display: block; }
   .device-type-grid { grid-template-columns: 1fr 1fr; }
   .connection-grid, .device-preview .preview-values { grid-template-columns: 1fr; }
 }
+
+.diagnostics-modal { max-width: 920px !important; width: min(92vw, 920px) !important; max-height: 86vh; overflow: auto; }
+.modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.modal-head h2 { margin: 0; }
+.diag-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0; }
+.diag-summary div { background: var(--panel-2); border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; }
+.diag-summary span { display: block; color: var(--muted-2); font-size: 9px; text-transform: uppercase; letter-spacing: 1px; }
+.diag-summary strong { font-size: 12px; }
+.diag-actions { display: flex; gap: 8px; margin-bottom: 12px; }
+.diag-actions button { padding: 7px 10px; font-size: 11px; }
+.diag-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.diag-table th, .diag-table td { border-bottom: 1px solid var(--line); padding: 6px 7px; text-align: left; }
+.diag-table th { color: var(--muted-2); font-size: 9px; text-transform: uppercase; letter-spacing: 1px; }
+.diag-json { max-height: 340px; overflow: auto; background: #07101e; border: 1px solid var(--line); border-radius: 10px; padding: 11px; font-size: 10.5px; line-height: 1.45; white-space: pre-wrap; }
+@media (max-width: 760px) { .diag-summary { grid-template-columns: 1fr; } }

@@ -51,6 +51,7 @@ class DeyeAdapter(Adapter):
         self._task: asyncio.Task[None] | None = None
         self._stop = asyncio.Event()
         self._values: dict[str, float] = {}
+        self._raw_values: dict[str, list[int]] = {}
         self._last_ok: datetime | None = None
         self._last_warnings: list[str] = []
 
@@ -88,10 +89,13 @@ class DeyeAdapter(Adapter):
         while not self._stop.is_set():
             try:
                 values: dict[str, float] = {}
+                raw_values: dict[str, list[int]] = {}
                 for point in self.profile.points:
                     registers = await self._transport.read_holding(point.address, point.count)
+                    raw_values[point.key] = list(registers)
                     values[point.key] = self.profile.decode(point.key, registers)
                 self._values = values
+                self._raw_values = raw_values
                 self._last_ok = datetime.now(UTC)
                 self._last_warnings = []
                 self._set_health(DeviceHealth.ONLINE, f"Deye {self.profile.model} online")
@@ -206,3 +210,36 @@ class DeyeAdapter(Adapter):
             applied=False,
             message="Deye-profiel is read-only; schrijven is nog niet ingeschakeld",
         )
+
+
+    def diagnostics(self) -> dict[str, Any]:
+        data = super().diagnostics()
+        data.update(
+            {
+                "plugin": "deye",
+                "profile": self.profile.id,
+                "model": self.profile.model,
+                "transport": self.transport_name,
+                "host": self.host,
+                "port": self.port,
+                "last_read_at": self._last_ok.isoformat() if self._last_ok else None,
+                "read_only": True,
+                "ct_as_grid_meter": self.ct_as_grid_meter,
+                "decoded": dict(self._values),
+                "points": [
+                    {
+                        "key": point.key,
+                        "address": point.address,
+                        "count": point.count,
+                        "data_type": point.data_type,
+                        "scale": point.scale,
+                        "unit": point.unit,
+                        "role": point.role,
+                        "raw": self._raw_values.get(point.key, []),
+                        "value": self._values.get(point.key),
+                    }
+                    for point in self.profile.points
+                ],
+            }
+        )
+        return data

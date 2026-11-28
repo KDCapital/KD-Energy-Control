@@ -592,6 +592,20 @@ def create_app(
         return {"ok": True, "asset_id": asset_id, "restart_required": restart, "config": _model(config)}
 
     # ------------------------------------------------------------------
+    # Diagnostiek: veilige ruwe data per adapter
+    # ------------------------------------------------------------------
+    @app.get("/api/diagnostics")
+    async def diagnostics() -> dict[str, Any]:
+        return {"adapters": runtime.adapters.diagnostics()}
+
+    @app.get("/api/diagnostics/{adapter_id}")
+    async def diagnostic(adapter_id: str) -> dict[str, Any]:
+        data = runtime.adapters.diagnostics().get(adapter_id)
+        if data is None:
+            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+        return data
+
+    # ------------------------------------------------------------------
     # Generieke device-setupwizard
     # ------------------------------------------------------------------
     @app.get("/api/setup/categories")

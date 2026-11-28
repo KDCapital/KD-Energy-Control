@@ -205,6 +205,13 @@ wizard:
 De wizard gebruikt dezelfde pluginmetadata als de discovery. Na opslaan wordt de
 adapter live geladen; een herstart is niet nodig.
 
+## Diagnostiek
+
+Op elke adapterkaart staat **Ruwe data**. Dit opent een live inspecteur met
+adapterhealth, laatste meting, ruwe registers/payload, gedecodeerde waarden en de
+volledige JSON. De plugin levert deze data via `Adapter.diagnostics()`; de kern
+redigeert tokens en wachtwoorden.
+
 ## Nieuwe plugin toevoegen
 
 1. Maak `hems/plugins/<naam>/`.

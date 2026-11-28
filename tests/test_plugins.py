@@ -353,6 +353,7 @@ def test_deye_profile_and_read_only_states() -> None:
     battery = AssetConfig(id="battery", name="Battery", kind=AssetKind.BATTERY, adapter="deye", limits=AssetLimits(phases=1))
     adapter = DeyeAdapter(adapter_config, [pv, battery])
     adapter._values = {"pv1_power": 1000, "pv2_power": 500, "battery_power": 800, "battery_soc": 76, "battery_voltage": 51.2}
+    adapter._raw_values = {"battery_soc": [76], "pv1_power": [1000]}
     import asyncio
     from datetime import datetime
 
@@ -366,6 +367,9 @@ def test_deye_profile_and_read_only_states() -> None:
     assert pv_state.power_w == 1500
     assert battery_state.power_w == 800
     assert battery_state.soc_pct == 76
+    diagnostics = adapter.diagnostics()
+    assert diagnostics["plugin"] == "deye"
+    assert any(point["raw"] == [76] for point in diagnostics["points"])
 
 
 def test_setup_categories_and_models(tmp_path) -> None:
@@ -473,3 +477,28 @@ def test_deye_ct_has_priority_over_p1() -> None:
 
     assert DeyeAdapter.meter_priority > HomeWizardP1Adapter.meter_priority
     assert HomeWizardP1Adapter.meter_priority > 0
+
+
+def test_homewizard_diagnostics_redacts_token() -> None:
+    adapter_config = AdapterConfig(
+        id="hw", type="homewizard_p1", enabled=True,
+        options={"host": "192.0.2.10", "token": "super-secret", "serial": "ABC"},
+    )
+    asset = AssetConfig(id="grid", name="P1", kind=AssetKind.GRID_METER, adapter="hw", limits=AssetLimits(phases=3))
+    adapter = HomeWizardP1Adapter(adapter_config, [asset])
+    adapter._last_raw = {"power_w": 123, "energy_import_kwh": 4.5}
+    diagnostics = adapter.diagnostics()
+    assert diagnostics["options"]["token"] == "***"
+    assert diagnostics["raw"]["power_w"] == 123
+
+
+def test_diagnostics_api_redacts_and_returns_404(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'diag.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    runtime = HemsRuntime(settings, APP_DEFAULT_CONFIG.model_copy(deep=True), store)
+    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
+    with client:
+        response = client.get("/api/diagnostics")
+        assert response.status_code == 200
+        assert response.json()["adapters"] == {}
+        assert client.get("/api/diagnostics/onbekend").status_code == 404
