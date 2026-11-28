@@ -109,6 +109,10 @@ Voor v2 is een eenmalige koppeling nodig.
 4. Kies de kaart met **API 1** en klik **Voeg toe als slimme meter**.
 5. Herstart de App.
 
+Als de v1-kaart niet verschijnt (bijvoorbeeld door een VLAN of mDNS-filter),
+vul je bij **Apparaat toevoegen** het IP-adres in, kies je **v1** en klik je op
+**Koppel / voeg toe**. Je krijgt dan een v1-kaart die je kunt toevoegen.
+
 v1 is HTTP zonder token en alleen bedoeld voor je vertrouwde lokale netwerk.
 Gebruik op termijn v2.
 

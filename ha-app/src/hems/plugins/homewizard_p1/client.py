@@ -88,6 +88,42 @@ def certificate_names(der: bytes) -> list[str]:
     return result
 
 
+def known_hostnames(serial: str) -> list[str]:
+    serial = serial.strip().lower()
+    if not serial:
+        return []
+    return [
+        f"appliance/p1dongle/{serial}",
+        f"appliance/HWE-P1/{serial}",
+        f"appliance/p1meter/{serial}",
+        f"appliance/{serial}",
+    ]
+
+
+async def probe_verified_hostname(
+    host: str,
+    port: int,
+    hostname: str,
+    timeout_s: float = 3.0,
+) -> bool:
+    """Test of *hostname* met de HomeWizard-CA geldig is."""
+    context = _ssl_context(True)
+    writer: asyncio.StreamWriter | None = None
+    try:
+        _reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, port, ssl=context, server_hostname=hostname),
+            timeout=timeout_s,
+        )
+        return True
+    except (OSError, TimeoutError, ssl.SSLError):
+        return False
+    finally:
+        if writer is not None:
+            writer.close()
+            with contextlib.suppress(Exception):
+                await writer.wait_closed()
+
+
 async def discover_tls_hostname(
     host: str,
     port: int,
@@ -104,37 +140,46 @@ async def discover_tls_hostname(
     context = ssl.create_default_context()
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
-    writer: asyncio.StreamWriter | None = None
-    try:
-        _reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(host, port, ssl=context, server_hostname=host),
-            timeout=timeout_s,
-        )
-        assert writer is not None
-        ssl_object = writer.get_extra_info("ssl_object")
-        der = ssl_object.getpeercert(binary_form=True) if ssl_object else None
-        if not der:
-            return "", []
-    except (OSError, TimeoutError, ssl.SSLError):
-        return "", []
-    finally:
-        if writer is not None:
-            writer.close()
-            with contextlib.suppress(Exception):
-                await writer.wait_closed()
-    names = certificate_names(der)
-    candidates = [name for name in names if name.lower().startswith("appliance/")]
-    if expected_serial:
-        serial_key = expected_serial.strip().lower()
-        matches = [name for name in candidates if name.lower().endswith(f"/{serial_key}")]
-        if matches:
-            return matches[0], names
-        if candidates:
-            raise HomeWizardError(
-                f"Certificaat bevat geen hostnaam voor serienummer {expected_serial}: {', '.join(candidates)}"
+    serial_key = expected_serial.strip().lower()
+    sni_options = [host, *known_hostnames(expected_serial)]
+    all_names: list[str] = []
+    candidates: list[str] = []
+    for sni in sni_options:
+        writer: asyncio.StreamWriter | None = None
+        try:
+            _reader, writer = await asyncio.wait_for(
+                asyncio.open_connection(host, port, ssl=context, server_hostname=sni),
+                timeout=timeout_s,
             )
-        return "", names
-    return (candidates[0] if candidates else ""), names
+            assert writer is not None
+            ssl_object = writer.get_extra_info("ssl_object")
+            der = ssl_object.getpeercert(binary_form=True) if ssl_object else None
+        except (OSError, TimeoutError, ssl.SSLError):
+            continue
+        finally:
+            if writer is not None:
+                writer.close()
+                with contextlib.suppress(Exception):
+                    await writer.wait_closed()
+        if not der:
+            continue
+        names = certificate_names(der)
+        for name in names:
+            if name not in all_names:
+                all_names.append(name)
+            if name.lower().startswith("appliance/") and name not in candidates:
+                candidates.append(name)
+        if serial_key:
+            matches = [name for name in candidates if name.lower().endswith(f"/{serial_key}")]
+            if matches:
+                return matches[0], all_names
+        elif candidates:
+            return candidates[0], all_names
+    if serial_key and candidates:
+        raise HomeWizardError(
+            f"Certificaat bevat geen hostnaam voor serienummer {expected_serial}: {', '.join(candidates)}"
+        )
+    return (candidates[0] if candidates else ""), all_names
 
 
 class HomeWizardClient:
@@ -197,9 +242,15 @@ class HomeWizardClient:
             self._hostname = discovered
             if not self.serial:
                 self.serial = discovered.rsplit("/", 1)[-1]
-        elif self.serial:
-            # Geen certificaatnaam gevonden; laat de bekende naam proberen en
-            # rapporteer de mismatch via de normale TLS-fout.
+            return
+        if self.serial:
+            # Geen certificaatnaam kunnen lezen (bijvoorbeeld door SNI-filtering):
+            # probeer de bekende HomeWizard-namen met volledige CA-validatie.
+            for candidate in known_hostnames(self.serial):
+                if await probe_verified_hostname(self.host, self.port, candidate, self.timeout_s):
+                    self._hostname = candidate
+                    return
+            # Laat de bekende naam proberen en rapporteer de mismatch via TLS.
             self._hostname = tls_hostname(self.serial, self.product_type)
 
     @property

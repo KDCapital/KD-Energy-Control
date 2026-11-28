@@ -1471,7 +1471,28 @@ async function performPair(device) {
 async function pairManualDevice() {
   const host = $("#discoveryHost")?.value?.trim();
   if (!host) { toast("Vul eerst een IP-adres in.", "err"); return; }
-  let device = state.discovery.devices.find((item) => item.host === host);
+  const apiVersion = $("#discoveryApiVersion")?.value || "2";
+  if (apiVersion === "1") {
+    const device = {
+      plugin_id: "homewizard_p1",
+      device_id: host,
+      host,
+      port: 80,
+      name: "HomeWizard P1 (v1)",
+      product: "P1 Meter",
+      serial: "",
+      api_version: "1",
+      auth_required: false,
+      metadata: { source: "handmatig IP · v1", path: "/api/v1" },
+    };
+    const index = state.discovery.devices.findIndex((item) => item.host === host);
+    if (index >= 0) state.discovery.devices[index] = device;
+    else state.discovery.devices.unshift(device);
+    renderDiscovery();
+    toast("v1-apparaat klaargezet. Controleer of Lokale API in de HomeWizard-app aan staat en voeg het toe.", "ok", 6000);
+    return;
+  }
+  let device = state.discovery.devices.find((item) => item.host === host && item.api_version !== "1");
   if (!device) {
     device = {
       plugin_id: "homewizard_p1",

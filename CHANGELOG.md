@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.4.1] — 2026-11-28
+
+### Toegevoegd
+
+- Handmatige v1-toevoeging: kies bij **Apparaat toevoegen** een IP-adres en
+  **API v1**; er is geen token of mDNS-detectie nodig.
+- v2-certificaatdetectie probeert nu ook de bekende HomeWizard-hostnamen met
+  volledige CA-validatie als de eerste certificaatleesactie geen bruikbare naam
+  oplevert.
+
+### Gewijzigd
+
+- De handleiding beschrijft zowel de v1- als v2-koppelroute.
+
 ## [1.4.0] — 2026-11-28
 
 ### Toegevoegd

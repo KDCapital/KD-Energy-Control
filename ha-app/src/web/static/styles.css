@@ -516,7 +516,7 @@ canvas { width: 100%; display: block; }
 /* ---------- device discovery ---------- */
 .discovery-panel { border: 1px solid var(--line-strong); border-radius: 16px; background: var(--panel-2); padding: 16px; margin-bottom: 16px; }
 .discovery-panel h3 { margin: 0; font-size: 15px; }
-.discovery-manual { display: grid; grid-template-columns: 1.5fr auto 1fr; gap: 10px; align-items: end; margin-bottom: 14px; }
+.discovery-manual { display: grid; grid-template-columns: 1.5fr auto auto 1fr; gap: 10px; align-items: end; margin-bottom: 14px; }
 .discovery-manual label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
 .discovery-manual input { padding: 9px 10px; font-size: 12px; }
 .discovery-results { display: grid; gap: 9px; }

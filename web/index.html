@@ -482,7 +482,8 @@
               </div>
               <div class="discovery-manual">
                 <label><span>Handmatig IP-adres</span><input type="text" id="discoveryHost" placeholder="192.168.1.50"></label>
-                <button class="secondary-btn" type="button" id="discoveryPairBtn">Koppel op IP</button>
+                <label><span>API-versie</span><select id="discoveryApiVersion"><option value="2">v2 · HTTPS + token</option><option value="1">v1 · lokaal, geen token</option></select></label>
+                <button class="secondary-btn" type="button" id="discoveryPairBtn">Koppel / voeg toe</button>
                 <label><span>Subnet scannen (optioneel)</span><input type="text" id="discoverySubnet" placeholder="192.168.1.0/24"></label>
               </div>
               <div id="discoveryResults" class="discovery-results">
