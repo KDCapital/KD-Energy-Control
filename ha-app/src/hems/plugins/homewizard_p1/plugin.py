@@ -81,8 +81,8 @@ class HomeWizardP1Plugin(DevicePlugin):
             "host": device.host,
             "port": device.port,
             "serial": device.serial,
-            "product_type": device.metadata.get("product_type", "p1dongle"),
-            "tls_hostname": device.metadata.get("tls_hostname", ""),
+            "product_type": "p1dongle",
+            "tls_hostname": f"appliance/p1dongle/{device.serial}" if device.serial else "",
             "verify_tls": True,
             "poll_interval_s": 1.0,
         }

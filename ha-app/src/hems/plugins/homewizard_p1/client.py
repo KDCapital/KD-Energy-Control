@@ -25,9 +25,23 @@ class HomeWizardAuthError(HomeWizardError):
     pass
 
 
+# HomeWizard gebruikt in het certificaat andere productnamen dan de API:
+# de P1 Meter heet daar altijd "p1dongle", ook als /api "HWE-P1" teruggeeft.
+CERT_PRODUCT_TYPES = {
+    "p1dongle": "p1dongle",
+    "hwe-p1": "p1dongle",
+    "p1": "p1dongle",
+    "p1meter": "p1dongle",
+}
+
+
+def cert_product_type(product_type: str = "p1dongle") -> str:
+    return CERT_PRODUCT_TYPES.get((product_type or "").strip().lower(), "p1dongle")
+
+
 def tls_hostname(serial: str, product_type: str = "p1dongle") -> str:
     serial = serial.strip().lower()
-    return f"appliance/{product_type or 'p1dongle'}/{serial}" if serial else ""
+    return f"appliance/{cert_product_type(product_type)}/{serial}" if serial else ""
 
 
 def _ssl_context(verify: bool, cafile: Path | None = None) -> ssl.SSLContext:

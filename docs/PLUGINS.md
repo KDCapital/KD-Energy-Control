@@ -100,9 +100,11 @@ wordt bewust niet ondersteund.
 6. Klik **Voeg toe als slimme meter** en herstart de App.
 
 De plugin gebruikt de HomeWizard CA om het certificaat op hostnaam
-`appliance/p1dongle/<serial>` te valideren. Bij een handmatig IP is de serial nog
-onbekend; alleen de eenmalige koppeling accepteert dan het self-signed certificaat.
-Daarna wordt de serial vastgelegd en is certificaatvalidatie actief.
+`appliance/p1dongle/<serial>` te valideren. De API noemt de P1 Meter `HWE-P1`,
+maar het certificaat gebruikt de legacy productnaam `p1dongle`; de plugin
+normaliseert dit altijd. Bij een handmatig IP is de serial nog onbekend; alleen de
+eenmalige koppeling accepteert dan het self-signed certificaat. Daarna wordt de
+serial vastgelegd en is certificaatvalidatie actief.
 
 ### Gegevens
 

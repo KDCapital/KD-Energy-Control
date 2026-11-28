@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.3.1] — 2026-11-28
+
+### Opgelost
+
+- HomeWizard P1 gebruikte de API-productnaam `HWE-P1` als TLS-hostnaam, terwijl
+  het certificaat `appliance/p1dongle/<serial>` gebruikt. De plugin normaliseert
+  nu altijd naar `p1dongle`, inclusief bestaande configuraties en de
+  koppelingsflow. Dit verhelpt de fout `Hostname mismatch` / `CERTIFICATE_VERIFY_FAILED`
+  bij het uitlezen van de P1-meter.
+
 ## [1.3.0] — 2026-11-28
 
 ### Gewijzigd

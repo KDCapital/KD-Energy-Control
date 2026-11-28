@@ -174,3 +174,25 @@ def test_homewizard_pairing_flow_without_network(monkeypatch) -> None:
     assert paired.token == "paired-token"
     assert paired.device is not None
     assert paired.device.serial == "AABBCCDDEEFF"
+
+
+def test_homewizard_certificate_hostname_uses_p1dongle() -> None:
+    from hems.plugins.homewizard_p1.client import tls_hostname
+
+    assert tls_hostname("5c2faf49137a", "HWE-P1") == "appliance/p1dongle/5c2faf49137a"
+    assert tls_hostname("5c2faf49137a", "p1dongle") == "appliance/p1dongle/5c2faf49137a"
+
+
+def test_homewizard_mdns_p1_uses_certificate_product_name() -> None:
+    class ApiP1Info(_FakeInfo):
+        properties = {
+            b"product_type": b"HWE-P1",
+            b"product_name": b"P1 Meter",
+            b"serial": b"5c2faf49137a",
+            b"id": b"appliance/HWE-P1/5c2faf49137a",
+            b"api_version": b"2.3.0",
+        }
+
+    device = _device_from_props(ApiP1Info())
+    assert device is not None
+    assert device.metadata["tls_hostname"] == "appliance/p1dongle/5c2faf49137a"

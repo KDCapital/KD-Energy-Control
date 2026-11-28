@@ -61,7 +61,7 @@ def _device_from_props(info: Any) -> DiscoveredDevice | None:
         metadata={
             "product_type": product_type or "p1dongle",
             "mdns_id": identifier,
-            "tls_hostname": identifier or f"appliance/{product_type or 'p1dongle'}/{serial}",
+            "tls_hostname": f"appliance/p1dongle/{serial}",
             "source": "mdns",
         },
     )
@@ -236,7 +236,7 @@ class HomeWizardDiscovery:
                 serial_value = info.serial or serial_value
                 product_name = info.product_name or product_name
                 api_version = info.api_version or api_version
-                hostname = f"appliance/{info.product_type or 'p1dongle'}/{serial_value}"
+                hostname = f"appliance/p1dongle/{serial_value}"
             except HomeWizardError:
                 hostname = f"appliance/p1dongle/{serial_value}" if serial_value else ""
             device = DiscoveredDevice(

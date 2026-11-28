@@ -597,6 +597,8 @@ def create_app(
         while any(adapter.id == adapter_id for adapter in config.adapters):
             adapter_id = f"hw_{suffix}_{index}"
             index += 1
+        if body.plugin_id == "homewizard_p1" and body.serial:
+            body.tls_hostname = f"appliance/p1dongle/{body.serial.lower()}"
         options = plugin.options_for(device)
         options.update(
             {

@@ -12,6 +12,7 @@ from hems.config import (
     capacity_tariff_for,
     config_from_dict,
     load_config,
+    normalize_homewizard_config,
     strip_simulated_devices,
     tax_table_for,
 )
@@ -127,3 +128,24 @@ def test_load_config_upgrade_strips_simulator(tmp_path: Path) -> None:
     assert config.assets == []
     assert config.battery.enabled is False
     assert config.ev.enabled is False
+
+
+def test_homewizard_tls_hostname_is_normalized() -> None:
+    data = APP_DEFAULT_CONFIG.model_dump(mode="json")
+    data["adapters"].append(
+        {
+            "id": "hw",
+            "type": "homewizard_p1",
+            "enabled": True,
+            "options": {
+                "host": "192.0.2.10",
+                "serial": "5C2FAF49137A",
+                "product_type": "HWE-P1",
+                "tls_hostname": "appliance/HWE-P1/5C2FAF49137A",
+            },
+        }
+    )
+    config = normalize_homewizard_config(config_from_dict(data))
+    adapter = next(item for item in config.adapters if item.id == "hw")
+    assert adapter.options["product_type"] == "p1dongle"
+    assert adapter.options["tls_hostname"] == "appliance/p1dongle/5c2faf49137a"

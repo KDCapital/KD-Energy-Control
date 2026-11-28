@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 
 
 # ---------------------------------------------------------------------------
@@ -720,6 +720,31 @@ def strip_simulated_devices(config: HemsConfig) -> HemsConfig:
     return HemsConfig.model_validate(data)
 
 
+def normalize_homewizard_config(config: HemsConfig) -> HemsConfig:
+    """Corrigeer de TLS-hostnaam van bestaande HomeWizard-configuraties.
+
+    HomeWizard noemt de P1 Meter in de API ``HWE-P1``, maar in het certificaat
+    ``p1dongle``. Een oude configuratie kan daardoor een ongeldige
+    ``tls_hostname`` bevatten; normaliseer die zonder de token aan te raken.
+    """
+    data = config.model_dump(mode="json")
+    changed = False
+    for adapter in data.get("adapters", []):
+        if adapter.get("type") != "homewizard_p1":
+            continue
+        options = adapter.setdefault("options", {})
+        serial = str(options.get("serial", "")).strip().lower()
+        if options.get("product_type") != "p1dongle":
+            options["product_type"] = "p1dongle"
+            changed = True
+        if serial:
+            expected = f"appliance/p1dongle/{serial}"
+            if options.get("tls_hostname") != expected:
+                options["tls_hostname"] = expected
+                changed = True
+    return HemsConfig.model_validate(data) if changed else config
+
+
 def load_config(path: Path | None = None) -> HemsConfig:
     config_path = path or Settings().resolved_config_file
     if not config_path.exists():
@@ -728,7 +753,7 @@ def load_config(path: Path | None = None) -> HemsConfig:
         raw = json.loads(config_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return APP_DEFAULT_CONFIG.model_copy(deep=True)
-    return strip_simulated_devices(config_from_dict(raw))
+    return normalize_homewizard_config(strip_simulated_devices(config_from_dict(raw)))
 
 
 def save_config(config: HemsConfig, path: Path | None = None) -> None:

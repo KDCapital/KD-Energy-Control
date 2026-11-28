@@ -37,8 +37,12 @@ class HomeWizardP1Adapter(Adapter):
         self.port = self._option_int(opts, "port", 443)
         self.token = str(opts.get("token", "")).strip()
         self.serial = str(opts.get("serial", "")).strip()
-        self.product_type = str(opts.get("product_type", "p1dongle")).strip() or "p1dongle"
+        self.product_type = "p1dongle"
         self.tls_hostname = str(opts.get("tls_hostname", "")).strip()
+        if self.serial:
+            expected = f"appliance/p1dongle/{self.serial.lower()}"
+            if not self.tls_hostname.startswith("appliance/p1dongle/"):
+                self.tls_hostname = expected
         self.poll_interval_s = max(0.5, self._option_float(opts, "poll_interval_s", 1.0))
         self.timeout_s = max(0.5, self._option_float(opts, "timeout_s", 2.5))
         self.stale_after_s = max(2.0, self._option_float(opts, "stale_after_s", 5.0))
