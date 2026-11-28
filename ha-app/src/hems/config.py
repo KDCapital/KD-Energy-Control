@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 
 # ---------------------------------------------------------------------------
@@ -554,7 +554,7 @@ def _default_assets() -> list[AssetConfig]:
     ]
 
 
-def _default_config() -> HemsConfig:
+def _default_config(include_simulator: bool = True) -> HemsConfig:
     return HemsConfig(
         site=SiteConfig(name="Mijn woning"),
         grid=GridConfig(operator="liander", connection="3x25", phases=3, fuse_a=25.0),
@@ -568,23 +568,30 @@ def _default_config() -> HemsConfig:
             fixed_import_eur_kwh=0.30,
             fixed_export_eur_kwh=0.05,
         ),
-        battery=BatteryConfig(enabled=True, capacity_kwh=10.0),
-        ev=EvConfig(enabled=True),
+        battery=BatteryConfig(enabled=include_simulator, capacity_kwh=10.0),
+        ev=EvConfig(enabled=include_simulator),
         heat_pump=HeatPumpConfig(enabled=False),
         optimizer=OptimizerConfig(),
-        adapters=[
-            AdapterConfig(
-                id="sim",
-                type="simulator",
-                enabled=True,
-                options={
-                    "seed": 42,
-                    "pv_kwp": 4.0,
-                    "battery_kwh": 10.0,
-                    "ev_connected_hours": [17, 18, 19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5, 6],
-                    "household_base_w": 350.0,
-                },
-            ),
+        ui=UiConfig(show_demo_banner=include_simulator),
+        adapters=(
+            [
+                AdapterConfig(
+                    id="sim",
+                    type="simulator",
+                    enabled=True,
+                    options={
+                        "seed": 42,
+                        "pv_kwp": 4.0,
+                        "battery_kwh": 10.0,
+                        "ev_connected_hours": [17, 18, 19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5, 6],
+                        "household_base_w": 350.0,
+                    },
+                )
+            ]
+            if include_simulator
+            else []
+        )
+        + [
             AdapterConfig(
                 id="dsmr",
                 type="dsmr_p1",
@@ -634,11 +641,14 @@ def _default_config() -> HemsConfig:
                 },
             ),
         ],
-        assets=_default_assets(),
+        assets=_default_assets() if include_simulator else [],
     )
 
 
-DEFAULT_CONFIG = _default_config()
+# Test-/democonfiguratie met de simulator. De applicatie gebruikt bij een
+# nieuwe installatie APP_DEFAULT_CONFIG (zonder simulatiedevices).
+DEFAULT_CONFIG = _default_config(include_simulator=True)
+APP_DEFAULT_CONFIG = _default_config(include_simulator=False)
 
 
 # ---------------------------------------------------------------------------
@@ -657,7 +667,7 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
 
 
 def config_from_dict(data: dict[str, Any]) -> HemsConfig:
-    base = DEFAULT_CONFIG.model_dump(mode="json")
+    base = APP_DEFAULT_CONFIG.model_dump(mode="json")
     merged = _deep_merge(base, data)
 
     # Migratie van de oude EnergyZero/ENTSO-E-configuraties. De bronkeuze wordt
@@ -677,15 +687,48 @@ def config_from_dict(data: dict[str, Any]) -> HemsConfig:
     return HemsConfig.model_validate(merged)
 
 
+def strip_simulated_devices(config: HemsConfig) -> HemsConfig:
+    """Verwijder eenmalig simulator-adapter en alle bijbehorende assets.
+
+    De simulator blijft als plugin voor tests bestaan, maar hoort niet in een
+    productieconfiguratie. Echte adapters en assets blijven ongemoeid. Als er
+    geen batterij-, EV- of warmtepompasset overblijft, wordt de bijbehorende
+    configuratie uitgezet zodat de UI geen spookapparaten toont.
+    """
+    data = config.model_dump(mode="json")
+    sim_ids = {
+        str(adapter.get("id"))
+        for adapter in data.get("adapters", [])
+        if adapter.get("type") == "simulator"
+    }
+    if not sim_ids and not any(asset.get("adapter") == "sim" for asset in data.get("assets", [])):
+        return config
+    data["adapters"] = [adapter for adapter in data.get("adapters", []) if adapter.get("type") != "simulator"]
+    data["assets"] = [
+        asset
+        for asset in data.get("assets", [])
+        if asset.get("adapter") not in sim_ids and asset.get("adapter") != "sim"
+    ]
+    assets = data.get("assets", [])
+    if not any(asset.get("kind") == AssetKind.BATTERY.value for asset in assets):
+        data.setdefault("battery", {})["enabled"] = False
+    if not any(asset.get("kind") == AssetKind.EV_CHARGER.value for asset in assets):
+        data.setdefault("ev", {})["enabled"] = False
+    if not any(asset.get("kind") == AssetKind.HEAT_PUMP.value for asset in assets):
+        data.setdefault("heat_pump", {})["enabled"] = False
+    data.setdefault("ui", {})["show_demo_banner"] = False
+    return HemsConfig.model_validate(data)
+
+
 def load_config(path: Path | None = None) -> HemsConfig:
     config_path = path or Settings().resolved_config_file
     if not config_path.exists():
-        return DEFAULT_CONFIG.model_copy(deep=True)
+        return APP_DEFAULT_CONFIG.model_copy(deep=True)
     try:
         raw = json.loads(config_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        return DEFAULT_CONFIG.model_copy(deep=True)
-    return config_from_dict(raw)
+        return APP_DEFAULT_CONFIG.model_copy(deep=True)
+    return strip_simulated_devices(config_from_dict(raw))
 
 
 def save_config(config: HemsConfig, path: Path | None = None) -> None:

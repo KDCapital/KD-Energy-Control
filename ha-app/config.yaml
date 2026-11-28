@@ -1,5 +1,5 @@
 name: KD Energy Control
-version: "1.2.0"
+version: "1.3.0"
 slug: kd_energy_control
 description: Modulair Nederlands Home Energy Management System met MPC/MILP, kwartierprijzen, batterij- en EV-sturing, grootboek en EV-declaratie.
 url: https://github.com/boronz/KD-Energy-Control
@@ -19,7 +19,6 @@ ports:
 ports_description:
   9000/tcp: OCPP 1.6J Central System (laadpaal)
 options:
-  demo: true
   log_level: info
   auth_token: ""
   strategy: cost_minimization
@@ -41,7 +40,6 @@ options:
   ere_rate: 0.0
   dry_run: false
 schema:
-  demo: bool
   log_level: list(debug|info|warning|error)
   auth_token: password
   strategy: list(cost_minimization|max_self_consumption|peak_guard|comfort)

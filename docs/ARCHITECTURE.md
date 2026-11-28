@@ -7,7 +7,7 @@ optimizer vastloopt, en de tariefmotor moet los testbaar blijven van netwerk en 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
 │ 1. Edge control (adapters + runtime)                                         │
-│    DSMR P1 · OCPP 1.6J · Modbus TCP · HA REST · SG-Ready · simulator         │
+│    DSMR P1 · OCPP 1.6J · Modbus TCP · HA REST · SG-Ready · HomeWizard         │
 │    veiligheidslus 1 s  ·  MPC-lus 5–15 min  ·  dead-man  ·  write-throttling  │
 ├──────────────────────────────────────────────────────────────────────────────┤
 │ 2. Optimalisatie (core/optimizer)                                            │

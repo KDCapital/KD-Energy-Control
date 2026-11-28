@@ -3,6 +3,23 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.3.0] — 2026-11-28
+
+### Gewijzigd
+
+- De productieconfiguratie start **zonder simulatiedevices**: alleen een lege
+  woning, prijsdashboard en de uitnodiging om de HomeWizard P1 te koppelen.
+- De simulator is nu een **test-only plugin**. Hij blijft voor automated tests en
+  lokale ontwikkeling bestaan, maar wordt niet meer in de standaardconfiguratie
+  of discovery-UI gebruikt.
+- Bij een upgrade worden een bestaande simulator-adapter en alle bijbehorende
+  assets (demo-grid, PV, batterij, EV, warmtepomp) automatisch verwijderd. Echte
+  adapters en assets blijven staan.
+- Zonder apparaten staat de runtime in **dry-run** en toont het dashboard een
+  duidelijke “nog geen apparaat gekoppeld”-status.
+- De HA App-optie `demo` is verwijderd; prijsbron en apparaten worden via de UI
+  ingesteld.
+
 ## [1.2.0] — 2026-11-28
 
 ### Toegevoegd

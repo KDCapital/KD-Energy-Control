@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from fastapi.testclient import TestClient
 
 from hems.api.app import create_app
-from hems.config import DEFAULT_CONFIG, AdapterConfig, Settings
+from hems.config import APP_DEFAULT_CONFIG, AdapterConfig, Settings
 from hems.core.domain import AssetConfig, AssetKind, AssetLimits, Capability
 from hems.core.ledger import LedgerStore
 from hems.core.timeutil import UTC
@@ -114,7 +114,7 @@ def test_homewizard_mdns_props_to_discovered_device() -> None:
 def test_discovery_add_endpoint_creates_adapter_and_asset(tmp_path) -> None:
     settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'discovery.db'}")
     store = LedgerStore(Database(settings.resolved_database_url))
-    config = DEFAULT_CONFIG.model_copy(deep=True)
+    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
     config.setup_completed = True
     runtime = HemsRuntime(settings, config, store)
     client = TestClient(create_app(runtime, settings, store, start_runtime=False))

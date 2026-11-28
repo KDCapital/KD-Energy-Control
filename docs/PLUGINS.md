@@ -71,7 +71,8 @@ POST /api/discovery/add       {"plugin_id":"homewizard_p1", ..., "token":"..."}
 Discovery voegt **nooit** automatisch een meter toe. De gebruiker bevestigt de
 kaart in de UI. Zo kan een bestaande DSMR-meter niet stilzwijgend worden
 vervangen. Als de bestaande gridmeter de simulator is, neemt de nieuwe plugin de
-bestaande `grid`-asset over; de simulator blijft voor PV/accu/EV beschikbaar.
+bestaande `grid`-asset over. In de testconfiguratie blijft de simulator voor
+PV/accu/EV beschikbaar; de productieconfiguratie bevat geen simulator.
 
 ### Netwerk in Docker en Home Assistant
 

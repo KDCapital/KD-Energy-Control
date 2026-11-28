@@ -71,10 +71,9 @@ De App opent na de eerste start automatisch de **prijsbron-wizard** onder
 Daarna ga je naar **Instellingen → Apparaten & adapters** om een slimme meter te
 koppelen. HomeWizard P1 wordt via mDNS gevonden; in een bridged App werkt multicast
 soms niet, gebruik dan het handmatige IP-adres of een `/24`-subnet-scan. De meter
-vraagt eenmalig om op de fysieke knop te drukken voor de API v2-token. Zet daarna
-de simulator uit en activeer DSMR P1, OCPP, Modbus of de Home Assistant-bridge waar
-nodig. Koppel bij **Apparaattoewijzing** elk apparaat aan de juiste adapter en
-herstart de App.
+vraagt eenmalig om op de fysieke knop te drukken voor de API v2-token. Activeer
+daarna DSMR P1, OCPP, Modbus of de Home Assistant-bridge waar nodig. Koppel bij
+**Apparaattoewijzing** elk apparaat aan de juiste adapter en herstart de App.
 
 Zie [`PLUGINS.md`](PLUGINS.md) voor de pluginarchitectuur en het toevoegen van
 HomeWizard P1.
@@ -117,7 +116,6 @@ Dit is optioneel; zonder image bouwt Home Assistant lokaal.
 
 | Optie | Betekenis |
 |---|---|
-| `demo` | Virtuele woning aan/uit. |
 | `auth_token` | Optionele toegangscode bovenop Ingress. |
 | `strategy` | `cost_minimization`, `max_self_consumption`, `peak_guard`, `comfort`. |
 | `grid_operator`, `fuse_a` | Netbeheerder en hoofdzekering. |
@@ -167,7 +165,7 @@ nodig.
 | Installatie stopt bij pullen | Er staat nog een `image:` in `config.yaml`; verwijder die regel. |
 | Build faalt op `COPY src/...` | `ha-app/src` ontbreekt; voer `scripts/sync_ha_app_src.sh` uit en push opnieuw. |
 | Build duurt lang | Eerste build van wetenschappelijke wheels; latere builds zijn sneller. |
-| Geen gegevens | Demo staat uit en er is geen echte adapter actief. |
+| Geen gegevens | Er is nog geen echt apparaat gekoppeld; voeg de P1-meter toe via discovery. |
 | OCPP-laadpaal verbindt niet | Controleer `ws://<host>:9000/ocpp/<id>`, subprotocol `ocpp1.6` en firewall. |
 | Wijziging niet actief | Adapterwijzigingen vereisen een herstart; tarief/strategie niet. |
 

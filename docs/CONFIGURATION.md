@@ -15,7 +15,7 @@ Omgevingsvariabelen (prefix `HEMS_`):
 | `HEMS_AUTH_TOKEN` | leeg | Verplichte toegangscode als gezet. |
 | `HEMS_TRUST_INGRESS` | `true` | Vertrouw HA Ingress-headers. |
 | `HEMS_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. |
-| `HEMS_DEMO` | leeg | Forceer simulator aan/uit (`true`/`false`). |
+| `HEMS_DEMO` | leeg | Alleen voor tests: forceer simulator aan/uit. Productie start zonder simulator. |
 | `HEMS_OPTIONS_FILE` | leeg (HA App: `/data/options.json`) | HA App-opties. |
 
 ## Woning en net
@@ -195,7 +195,8 @@ huishoudprofiel. Zonder netwerk gebruikt de PV-module een clear-sky-model.
 ## Adapters
 
 Elke adapter heeft `id`, `type`, `enabled` en `options`. Assets verwijzen met `adapter`
-naar die id. Standaard staan alle assets op de simulator.
+naar die id. Een nieuwe productie-installatie start zonder assets; je voegt de
+HomeWizard P1 toe via discovery. De simulator bestaat alleen voor tests.
 
 ### DSMR P1 (`dsmr_p1`)
 
@@ -313,8 +314,8 @@ terugkoppeling; verifieer de tabel met de warmtepomphandleiding.
 ### Simulator (`simulator`)
 
 `seed`, `speed`, `pv_kwp`, `battery_kwh`, `household_base_w`, `cloud_cover`, `latitude`,
-`longitude`. Standaard actief en bedoeld voor demo en tests. Zet hem uit voordat u
-productie-adapters activeert, anders kan de simulator een tweede meter/asset leveren.
+`longitude`. Alleen voor automated tests en lokale ontwikkeling; niet actief in de
+productieconfiguratie en niet zichtbaar in de discovery-UI.
 
 ## Configuratie valideren
 

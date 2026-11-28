@@ -19,7 +19,7 @@ veiligheidslus van 1 seconde bewaakt de hoofdzekering, onafhankelijk van de solv
 | **Veiligheid** | 1s Dynamic Load Balancing op P1-fasestromen, write-throttling tegen EEPROM-slijtage, dead-man's switch en veilige OCPP/SG-Ready-terugval. |
 | **Grootboek** | SQLite (optioneel PostgreSQL), kwartierallocatie naar net/zon/batterij, kosten per apparaat, dag- en maandrapportages. |
 | **EV & ERE** | OCPP 1.6J-sessies met MID-meterstanden, integrale kostprijs, ERE-verrekening en CSV/PDF-declaratie. |
-| **Hardware** | HomeWizard P1 (lokale API v2), DSMR 5.0 P1 (serieel of TCP), OCPP 1.6J Central System, Modbus TCP (SunSpec/generiek), Home Assistant REST-bridge, SG-Ready en simulator. |
+| **Hardware** | HomeWizard P1 (lokale API v2), DSMR 5.0 P1 (serieel of TCP), OCPP 1.6J Central System, Modbus TCP (SunSpec/generiek), Home Assistant REST-bridge en SG-Ready. De simulator is alleen voor tests. |
 | **Plugins** | Alle apparaatkoppelingen zijn pluginmodules met manifest, discovery en eigen map; toevoegen/verwijderen is een map toevoegen/verwijderen. |
 | **Inbedding** | Eén container met webinterface, `docker compose`, en dezelfde image als Home Assistant App met Ingress. |
 
@@ -32,12 +32,10 @@ cp .env.example .env          # optioneel: stel HEMS_AUTH_TOKEN in
 docker compose up -d --build
 ```
 
-Open <http://localhost:8099>. De app start standaard in **demo/simulatiemodus** met een
-virtuele woning, accu, EV en warmtepomp. Zo kunt u de planning, het grootboek en de
-declaratie testen zonder hardware.
-
-Zet demo uit zodra echte adapters zijn geconfigureerd (Instellingen → Apparaten & adapters
-of de HA App-optie `demo: false`).
+Open <http://localhost:8099>. De app start zonder apparaten: eerst doorloop je de
+prijsbron-wizard, daarna voeg je je HomeWizard P1-meter toe via **Apparaten &
+adapters → Apparaat toevoegen**. Zonder meter blijft de app een prijs- en
+monitoringdashboard; de simulator is alleen voor tests beschikbaar.
 
 ```bash
 docker compose logs -f hems
@@ -97,7 +95,6 @@ Dit is handig voor ontwikkeling of een private fork.
 
 | Optie | Betekenis |
 |---|---|
-| `demo` | Virtuele woning aan/uit. |
 | `auth_token` | Optionele toegangscode bovenop Ingress. |
 | `strategy` | `cost_minimization`, `max_self_consumption`, `peak_guard`, `comfort`. |
 | `grid_operator`, `fuse_a` | Netbeheerder en hoofdzekering. |
@@ -127,7 +124,7 @@ ze bij de volgende start opnieuw toegepast.
 │  OCPP 1.6J ─────►  MPC-lus 15 min     ───►  forecasting (PV, baseload)        │
 │  Modbus TCP ────►  dead-man/watchdog  ───►  optimizer (CVXPY/HiGHS + fallback)│
 │  HA bridge ─────►  command gate       ───►  ledger (SQLite/Postgres)          │
-│  simulator ─────►  grootboeklus       ───►  EV/MID/ERE + CSV/PDF              │
+│  plugins ───────►  grootboeklus       ───►  EV/MID/ERE + CSV/PDF              │
 │                                                                               │
 │  FastAPI · Nederlandstalige webinterface · /api · /ws/status                  │
 └───────────────────────────────────────────────────────────────────────────────┘

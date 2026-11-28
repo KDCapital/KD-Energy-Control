@@ -162,7 +162,7 @@ class HemsRuntime:
     def mode(self) -> Literal["live", "dry_run", "simulation"]:
         if self.demo:
             return "simulation"
-        if self.config.optimizer.dry_run:
+        if not self.config.assets or self.config.optimizer.dry_run:
             return "dry_run"
         return "live"
 
@@ -384,6 +384,15 @@ class HemsRuntime:
                 next_run=now + timedelta(seconds=self.config.optimizer.interval_s),
                 strategy=self.config.optimizer.strategy,
                 error="Setup nog niet voltooid; doorloop de prijsbron-wizard.",
+                feasible=False,
+            )
+            return None
+        if not self.config.assets:
+            self.optimizer_status = OptimizerStatus(
+                last_run=now,
+                next_run=now + timedelta(seconds=self.config.optimizer.interval_s),
+                strategy=self.config.optimizer.strategy,
+                error="Geen apparaten geconfigureerd; voeg je P1-meter toe.",
                 feasible=False,
             )
             return None

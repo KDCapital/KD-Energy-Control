@@ -5,7 +5,16 @@ from pathlib import Path
 
 import pytest
 
-from hems.config import DEFAULT_CONFIG, apply_ha_options, capacity_tariff_for, config_from_dict, tax_table_for
+from hems.config import (
+    APP_DEFAULT_CONFIG,
+    DEFAULT_CONFIG,
+    apply_ha_options,
+    capacity_tariff_for,
+    config_from_dict,
+    load_config,
+    strip_simulated_devices,
+    tax_table_for,
+)
 from hems.core.domain import AssetConfig, AssetKind, AssetLimits
 
 
@@ -86,3 +95,35 @@ def test_legacy_energy_sources_are_migrated_and_require_setup() -> None:
     dumped = config.tariffs.model_dump()
     assert "price_api_url" not in dumped
     assert "entsoe_token" not in dumped
+
+
+def test_production_default_has_no_simulated_devices() -> None:
+    assert APP_DEFAULT_CONFIG.assets == []
+    assert not any(adapter.type == "simulator" for adapter in APP_DEFAULT_CONFIG.adapters)
+    assert APP_DEFAULT_CONFIG.battery.enabled is False
+    assert APP_DEFAULT_CONFIG.ev.enabled is False
+
+
+def test_strip_simulated_devices_removes_demo_assets(tmp_path: Path) -> None:
+    stripped = strip_simulated_devices(DEFAULT_CONFIG)
+    assert not any(adapter.type == "simulator" for adapter in stripped.adapters)
+    assert stripped.assets == []
+    assert all(asset.adapter != "sim" for asset in stripped.assets)
+    assert stripped.battery.enabled is False
+    assert stripped.ev.enabled is False
+
+
+def test_load_config_first_start_is_empty(tmp_path: Path) -> None:
+    config = load_config(tmp_path / "bestaat-niet.json")
+    assert config.assets == []
+    assert not any(adapter.type == "simulator" for adapter in config.adapters)
+
+
+def test_load_config_upgrade_strips_simulator(tmp_path: Path) -> None:
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(DEFAULT_CONFIG.model_dump(mode="json")), encoding="utf-8")
+    config = load_config(path)
+    assert not any(adapter.type == "simulator" for adapter in config.adapters)
+    assert config.assets == []
+    assert config.battery.enabled is False
+    assert config.ev.enabled is False

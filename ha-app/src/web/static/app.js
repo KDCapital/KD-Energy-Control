@@ -333,7 +333,16 @@ function renderStatus(status) {
 
   const warnings = status.warnings || [];
   $("#warningList").innerHTML = warnings.slice(0, 5).map((warning) => `<div class="warning-item">${esc(warning)}</div>`).join("");
-  if (status.setup_required && !state.alertDismissed) {
+  const noDevices = Boolean(state.config?.setup_completed) && !(state.config.assets || []).length;
+  [$("#runPlanBtn"), $("#runPlanBtn2")].forEach((button) => {
+    if (!button) return;
+    button.disabled = noDevices;
+    button.title = noDevices ? "Voeg eerst een apparaat toe" : "";
+  });
+  if (noDevices && !state.alertDismissed) {
+    $("#alertText").textContent = "Nog geen apparaat gekoppeld. Voeg je HomeWizard P1-meter toe via Instellingen → Apparaten & adapters.";
+    $("#alertBanner").classList.remove("hidden");
+  } else if (status.setup_required && !state.alertDismissed) {
     $("#alertText").textContent = "De installatie is nog niet afgerond. Kies je prijsbron en leverancier in Instellingen → Contract & tarief.";
     $("#alertBanner").classList.remove("hidden");
   } else if (warnings.length && !state.alertDismissed) {
@@ -1197,6 +1206,7 @@ const ADAPTER_FIELDS = {
 function renderAdapterForms() {
   const container = $("#adapterForms");
   if (!state.config) return;
+  $("#deviceEmptyState")?.classList.toggle("hidden", Boolean(state.config.assets?.length));
   container.innerHTML = (state.config.adapters || []).map((adapter) => {
     const fields = ADAPTER_FIELDS[adapter.type] || [];
     const inputs = fields.map((field) => {

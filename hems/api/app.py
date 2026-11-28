@@ -245,7 +245,7 @@ def create_app(
             version=VERSION,
             uptime_s=round((datetime.now(UTC) - runtime.started_at).total_seconds(), 1),
             database=database_ok,
-            optimizer=not status.setup_required and runtime.optimizer_status.feasible,
+            optimizer=not status.setup_required and bool(runtime.config.assets) and runtime.optimizer_status.feasible,
             adapters=runtime.adapters.health_map(),
         )
         data = payload.model_dump(mode="json")
