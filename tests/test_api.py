@@ -1,0 +1,80 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from hems.api.app import create_app
+from hems.config import DEFAULT_CONFIG, Settings
+from hems.core.ledger import LedgerStore
+from hems.runtime.engine import HemsRuntime
+from hems.storage.database import Database
+
+
+def make_client(tmp_path: Path, token: str = "") -> tuple[TestClient, HemsRuntime, LedgerStore]:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'api.db'}", auth_token=token)
+    store = LedgerStore(Database(settings.resolved_database_url))
+    config = DEFAULT_CONFIG.model_copy(deep=True)
+    config.optimizer.dry_run = True
+    runtime = HemsRuntime(settings, config, store)
+    app = create_app(runtime, settings, store, start_runtime=False)
+    return TestClient(app), runtime, store
+
+
+def test_public_health_and_static_ui(tmp_path) -> None:
+    client, _, _ = make_client(tmp_path)
+    with client:
+        health = client.get("/api/health")
+        assert health.status_code == 200
+        assert health.json()["version"] == "1.0.0"
+        assert health.json()["database"] is True
+        index = client.get("/")
+        assert index.status_code == 200
+        assert "KD Energy" in index.text
+        assert client.get("/static/app.js").status_code == 200
+        assert client.get("/manifest.webmanifest").status_code == 200
+
+
+def test_token_auth_protects_api_but_not_health(tmp_path) -> None:
+    client, _, _ = make_client(tmp_path, token="geheim")
+    with client:
+        assert client.get("/api/health").status_code == 200
+        assert client.get("/api/status").status_code == 401
+        assert client.post("/api/auth/login", json={"token": "fout"}).status_code == 401
+        assert client.post("/api/auth/login", json={"token": "geheim"}).status_code == 200
+        assert client.get("/api/status").status_code == 200
+
+
+def test_config_roundtrip_and_meta(tmp_path) -> None:
+    client, runtime, _ = make_client(tmp_path)
+    with client:
+        data = client.get("/api/config").json()
+        assert data["config"]["grid"]["fuse_a"] == 25.0
+        config = data["config"]
+        config["grid"]["fuse_a"] = 35
+        config["optimizer"]["strategy"] = "max_self_consumption"
+        response = client.put("/api/config", json=config)
+        assert response.status_code == 200
+        assert response.json()["config"]["grid"]["fuse_a"] == 35
+        assert runtime.config.grid.fuse_a == 35
+        meta = client.get("/api/meta").json()
+        assert "tax_tables" in meta
+        assert meta["strategies"]
+
+
+def test_devices_ledger_and_declaration_exports(tmp_path) -> None:
+    client, _, _ = make_client(tmp_path)
+    with client:
+        devices = client.get("/api/devices").json()["devices"]
+        assert len(devices) == 5
+        summary = client.get("/api/ledger/summary?period=today").json()
+        assert summary["standing_charges_eur"] > 0
+        assert summary["grid_import_kwh"] == 0.0
+        csv_response = client.get("/api/ev/declaration.csv?period=2026-11")
+        assert csv_response.status_code == 200
+        assert csv_response.content.startswith(b"\xef\xbb\xbf")
+        pdf_response = client.get("/api/ev/declaration.pdf?period=2026-11")
+        assert pdf_response.status_code == 200
+        assert pdf_response.content.startswith(b"%PDF")
+        assert client.get("/api/ev/declaration?period=ongeldig").status_code == 422
+        assert client.get("/api/backtest?days=1").status_code == 200

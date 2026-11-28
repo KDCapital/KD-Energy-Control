@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+import pytest
+
+from hems.config import DEFAULT_CONFIG, Settings
+from hems.core.domain import (
+    ForecastPoint,
+    ForecastSeries,
+    MeterReading,
+    PriceSlot,
+)
+from hems.core.forecasting.service import ForecastBundle
+from hems.core.ledger import LedgerStore
+from hems.core.timeutil import UTC
+from hems.runtime.engine import HemsRuntime
+from hems.storage.database import Database
+
+
+@pytest.mark.asyncio
+async def test_runtime_produces_plan_with_simulator(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'runtime.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    config = DEFAULT_CONFIG.model_copy(deep=True)
+    config.optimizer.dry_run = True
+    config.optimizer.time_limit_s = 10.0
+    runtime = HemsRuntime(settings, config, store)
+    await runtime.adapters.start_all()
+    try:
+        await runtime.refresh_house(force=True)
+        slots = runtime._horizon_slots(datetime.now(UTC))
+        runtime.prices = __import__("hems.core.domain", fromlist=["PriceSeries"]).PriceSeries(
+            slots=[
+                PriceSlot(
+                    start=slot.start,
+                    end=slot.end,
+                    import_eur_kwh=0.30 if slot.start.hour < 12 else 0.10,
+                    export_eur_kwh=0.05,
+                )
+                for slot in slots
+            ]
+        )
+        runtime.refresh_forecast = _fake_forecast  # type: ignore[method-assign]
+        plan = await runtime.run_optimizer()
+        assert plan is not None
+        assert len(plan.slots) >= 96
+        assert plan.solver == "cvxpy-HIGHS"
+        assert plan.feasible is True
+        assert plan.slots[0].start == slots[0].start
+        assert store.latest_plan() is not None
+        assert runtime.optimizer_status.last_run is not None
+    finally:
+        await runtime.adapters.stop_all()
+
+
+async def _fake_forecast(slots):
+    count = len(slots)
+    starts = [slot.start for slot in slots]
+    pv = [0.0] * count
+    base = [400.0] * count
+    pv_series = ForecastSeries(kind="pv", points=[ForecastPoint(ts=start, value=0.0) for start in starts], source="test")
+    base_series = ForecastSeries(kind="baseload", points=[ForecastPoint(ts=start, value=400.0) for start in starts], source="test")
+    return ForecastBundle(
+        slots=starts,
+        pv_w=pv,
+        baseload_w=base,
+        temperature_c=[10.0] * count,
+        pv_series=pv_series,
+        baseload_series=base_series,
+        weather_source="test",
+    )
+
+
+def test_safety_controller_reduces_ev_current(tmp_path) -> None:
+    from hems.core.domain import EvState
+    from hems.runtime.safety import SafetyController
+
+    config = DEFAULT_CONFIG.model_copy(deep=True)
+    config.grid.fuse_a = 25
+    controller = SafetyController(config)
+    now = datetime.now(UTC)
+    meter = MeterReading(
+        ts=now,
+        power_import_w=8000.0,
+        current_l1_a=30.0,
+        current_l2_a=20.0,
+        current_l3_a=20.0,
+        phases=3,
+    )
+    ev = EvState(asset_id="ev_charger", connected=True, current_a=16.0, phases=3, soc_pct=50)
+    status, commands = controller.evaluate(meter, ev, None, now=now)
+    assert status.dlb_active is True
+    assert commands
+    assert commands[0].asset_id == "ev_charger"
+    assert commands[0].value is not None and commands[0].value < 16.0

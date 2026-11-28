@@ -1,0 +1,130 @@
+# REST- en WebSocket-API
+
+Basispad: `/api` (relatief gebruiken onder Home Assistant Ingress). Alle antwoorden zijn
+JSON, behalve de CSV/PDF-exports. Tijdstempels zijn UTC in ISO-8601 met `Z`.
+
+## Authenticatie
+
+Zonder `HEMS_AUTH_TOKEN` is de API open. Met een token:
+
+* `Authorization: Bearer <token>`, of
+* `X-HEMS-Token: <token>`, of
+* cookie na `POST /api/auth/login`.
+
+Binnen Home Assistant Ingress vertrouwt de app de Supervisor-headers
+(`X-Ingress-Path`/`X-Hass-Source`) wanneer `HEMS_TRUST_INGRESS=true` (standaard).
+Publiceer de webinterface niet rechtstreeks op internet zonder token en firewall.
+
+| Methode | Pad | Omschrijving |
+|---|---|---|
+| GET | `/api/auth/status` | Of auth nodig is en of de request geautoriseerd is. |
+| POST | `/api/auth/login` | Body `{"token": "..."}`; zet HttpOnly-cookie. |
+| POST | `/api/auth/logout` | Verwijdert de cookie. |
+
+## Status en configuratie
+
+| Methode | Pad | Omschrijving |
+|---|---|---|
+| GET | `/api/health` | Health, versie, uptime, database, adapters, auth-required. Publiek. |
+| GET | `/api/status` | Volledige `RuntimeStatus`: huis, optimizer, safety, watchdog, warnings. |
+| GET | `/api/config` | `{config, restart_required, mode}`. |
+| PUT | `/api/config` | Volledige `HemsConfig`; valideert en slaat op. |
+| GET | `/api/meta` | Strategieën, belastingtabellen, netbeheerders, versie. |
+| PUT | `/api/strategy` | Body `{"strategy": "..."}`; past alleen de strategie aan. |
+
+`restart_required` is `true` als adapter- of asset-koppelingen zijn gewijzigd. De app
+blijft draaien met de oude koppelingen tot een herstart.
+
+## Prijzen, voorspelling en plan
+
+| Methode | Pad | Omschrijving |
+|---|---|---|
+| GET | `/api/prices?hours=48` | Prijsreeks, huidige prijs, aantal negatieve kwartieren. |
+| GET | `/api/forecast` | PV-, baseload- en temperatuurvoorspelling (indien beschikbaar). |
+| GET | `/api/plan` | Laatste plan en optimizerstatus. |
+| GET | `/api/plan/history?limit=20` | Planmetadata. |
+| POST | `/api/plan/run` | Voert direct een MPC-cyclus uit. |
+
+## Apparaten
+
+| Methode | Pad | Omschrijving |
+|---|---|---|
+| GET | `/api/devices` | Assets, laatste toestand, adapterhealth, schrijfbaarheid. |
+| POST | `/api/devices/{asset_id}/command` | Handmatig commando. |
+
+Commandobody:
+
+```json
+{
+  "action": "set_current",
+  "value": 10.0,
+  "reason": "Handmatige test",
+  "force": true
+}
+```
+
+Toegestane acties: `set_power`, `set_current`, `set_on_off`, `set_charging_profile`,
+`set_soc_target`, `set_phase_mode`, `curtail`, `sg_ready`, `noop`. De adapter bepaalt of
+de actie fysiek wordt toegepast.
+
+## Grootboek en kosten
+
+| Methode | Pad | Omschrijving |
+|---|---|---|
+| GET | `/api/ledger/summary?period=today` | `CostSummary` met per-apparaatallocatie en capaciteitstarief. |
+| GET | `/api/ledger/intervals?start=...&end=...` | Energie-intervallen en allocaties. |
+| GET | `/api/ledger/daily?days=30` | Dagreeksen voor grafieken. |
+| GET | `/api/commands?limit=30` | Recente besturingscommando's met resultaat. |
+
+Periodeformaten: `today`, `yesterday`, `week`, `month`, `30d`, `YYYY-MM`,
+`YYYY-MM-DD` of `YYYY-MM-DD..YYYY-MM-DD`.
+
+## EV en declaratie
+
+| Methode | Pad | Omschrijving |
+|---|---|---|
+| GET | `/api/ev/sessions?limit=50` | Recente laadsessies. |
+| GET | `/api/ev/sessions/{id}` | Sessie plus alle MeterValues. |
+| POST | `/api/ev/sessions/{id}/finalize` | Herberekent kostprijs en ERE. |
+| GET | `/api/ev/declaration?period=YYYY-MM&employee=...&vehicle=...` | Declaratiemodel. |
+| GET | `/api/ev/declaration.csv?...` | CSV met UTF-8 BOM, puntkomma en Nederlandse decimalen. |
+| GET | `/api/ev/declaration.pdf?...` | PDF-overzicht. |
+
+Extra queryparameters: `apply_ere=true|false`, `market_doorlevering=true|false`.
+
+De PDF/CSV bevatten de integrale kostprijs, ERE als apart veld en een toelichting op de
+fiscale kaders. Zij zijn administratieve ondersteuning, geen fiscaal advies.
+
+## Benchmark en veiligheid
+
+| Methode | Pad | Omschrijving |
+|---|---|---|
+| GET | `/api/backtest?days=7` | Perfect-optimization benchmark op historische data. |
+| POST | `/api/safety/safe` | Zet alle schrijfbare assets in veilige standen. |
+
+## WebSocket
+
+`WS /ws/status` stuurt elke 2 seconden de volledige `RuntimeStatus`. Authenticatie via
+cookie, `?token=...` of Ingress-headers. De webinterface gebruikt vooralsnog polling;
+de WebSocket is beschikbaar voor eigen integraties.
+
+## Foutcodes
+
+| Code | Betekenis |
+|---|---|
+| 400 | Ongeldige periode of parameter. |
+| 401 | Authenticatie vereist of onjuist. |
+| 404 | Onbekend apparaat of sessie. |
+| 422 | Pydantic-validatiefout op de configuratie. |
+| 500 | Interne fout (bijvoorbeeld database niet schrijfbaar). |
+
+## Voorbeelden
+
+```bash
+curl -s http://localhost:8099/api/status | jq '.house.meter.net_power_w'
+curl -s -X POST http://localhost:8099/api/plan/run | jq '.plan.objective_eur'
+curl -s -X PUT http://localhost:8099/api/strategy \
+  -H 'Content-Type: application/json' \
+  -d '{"strategy":"max_self_consumption"}'
+curl -s "http://localhost:8099/api/ev/declaration?period=2026-11" | jq '.integral_cost_eur'
+```

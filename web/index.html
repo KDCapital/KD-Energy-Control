@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="nl" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="description" content="KD Energy Control — modulair Home Energy Management System voor de Nederlandse energiemarkt.">
+  <title>KD Energy Control</title>
+  <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="static/styles.css">
+  <script src="static/app.js" defer></script>
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <a class="brand" href="#overzicht" aria-label="KD Energy Control">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M13 2 4.5 13.2h6.1L10 22l9-12.2h-6.2L13 2Z" fill="currentColor"/></svg>
+      </span>
+      <span class="brand-text"><strong>KD Energy</strong><small>Control</small></span>
+    </a>
+    <nav class="main-nav" aria-label="Hoofdnavigatie">
+      <button class="nav-btn active" data-tab="overzicht">Overzicht</button>
+      <button class="nav-btn" data-tab="planning">Planning</button>
+      <button class="nav-btn" data-tab="kosten">Kosten</button>
+      <button class="nav-btn" data-tab="laden">Laden &amp; declaratie</button>
+      <button class="nav-btn" data-tab="instellingen">Instellingen</button>
+    </nav>
+    <div class="topbar-tools">
+      <span class="mode-chip" id="modeChip"><span class="dot"></span><span id="modeLabel">Verbinden…</span></span>
+      <button class="icon-btn" id="themeToggle" title="Thema wisselen" aria-label="Thema wisselen">
+        <svg viewBox="0 0 24 24" class="icon-sun"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 24 24" class="icon-moon"><path d="M20.5 14.4A8.5 8.5 0 0 1 9.6 3.5a8.5 8.5 0 1 0 10.9 10.9Z" fill="currentColor"/></svg>
+      </button>
+      <button class="icon-btn" id="refreshBtn" title="Verversen" aria-label="Verversen">
+        <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="banner hidden" id="alertBanner" role="status">
+    <span class="banner-icon">!</span>
+    <div id="alertText"></div>
+    <button class="banner-close" id="alertClose" aria-label="Melding sluiten">×</button>
+  </div>
+
+  <main class="content">
+    <!-- ================= OVERZICHT ================= -->
+    <section class="tab-page active" id="tab-overzicht">
+      <div class="page-head">
+        <div>
+          <p class="eyebrow" id="todayLabel">Vandaag</p>
+          <h1 id="greeting">Uw energie, elke kwartier opnieuw bekeken.</h1>
+          <p class="lede" id="siteSubtitle">Live inzicht en slimme sturing voor uw woning.</p>
+        </div>
+        <div class="head-actions">
+          <label class="select-wrap">
+            <span>Strategie</span>
+            <select id="strategySelect" aria-label="Strategie">
+              <option value="cost_minimization">Kostenminimalisatie</option>
+              <option value="max_self_consumption">Maximale zelfconsumptie</option>
+              <option value="peak_guard">Piekbewaking</option>
+              <option value="comfort">Comfort &amp; vertrektijd</option>
+            </select>
+          </label>
+          <button class="primary-btn" id="runPlanBtn">Nu optimaliseren</button>
+        </div>
+      </div>
+
+      <div class="live-strip">
+        <div class="live-item"><span class="live-label">Laatste meting</span><strong id="lastUpdate">—</strong></div>
+        <div class="live-item"><span class="live-label">Solver</span><strong id="solverInfo">—</strong></div>
+        <div class="live-item"><span class="live-label">Plan</span><strong id="planInfo">—</strong></div>
+        <div class="live-item grow">
+          <span class="live-label">Hoofdzekering <span id="fuseText">3×25 A</span></span>
+          <div class="fuse-bar"><span id="fuseFill"></span></div>
+          <span class="fuse-caption" id="fuseCaption">—</span>
+        </div>
+      </div>
+
+      <div class="energy-grid">
+        <article class="energy-card solar">
+          <div class="card-top"><span class="card-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span><span class="card-label">Zon</span></div>
+          <strong class="card-value"><span id="pvNow">—</span><small>W</small></strong>
+          <p class="card-sub" id="pvSub">—</p>
+          <div class="mini-track"><span id="pvBar"></span></div>
+        </article>
+
+        <article class="energy-card grid">
+          <div class="card-top"><span class="card-icon"><svg viewBox="0 0 24 24"><path d="M6 3v18M18 3v18M6 8h12M6 16h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><span class="card-label">Net</span></div>
+          <strong class="card-value"><span id="gridNow">—</span><small>W</small></strong>
+          <p class="card-sub" id="gridSub">—</p>
+          <div class="phase-row" id="phaseRow"></div>
+        </article>
+
+        <article class="energy-card battery">
+          <div class="card-top"><span class="card-icon"><svg viewBox="0 0 24 24"><rect x="2.5" y="7" width="17" height="10" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M21.5 10.5v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path id="batteryFillIcon" d="M5 9.4h7v5.2H5z" fill="currentColor" opacity=".85"/></svg></span><span class="card-label">Batterij</span></div>
+          <strong class="card-value"><span id="batterySoc">—</span><small>%</small></strong>
+          <p class="card-sub" id="batterySub">—</p>
+          <div class="mini-track"><span id="batteryBar"></span></div>
+        </article>
+
+        <article class="energy-card ev">
+          <div class="card-top"><span class="card-icon"><svg viewBox="0 0 24 24"><path d="M5 17V7.5A2.5 2.5 0 0 1 7.5 5h6A2.5 2.5 0 0 1 16 7.5V17M4 17h13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="m11 8-2 4h2l-1 3 3-4h-2l1-3Z" fill="currentColor"/><path d="M16 9h2.2a2 2 0 0 1 2 2v5.5a1.5 1.5 0 0 1-3 0V13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span class="card-label">EV</span></div>
+          <strong class="card-value" id="evNow">—<small>W</small></strong>
+          <p class="card-sub" id="evSub">—</p>
+          <div class="mini-track"><span id="evBar"></span></div>
+        </article>
+
+        <article class="energy-card heat">
+          <div class="card-top"><span class="card-icon"><svg viewBox="0 0 24 24"><path d="M12 21c3.3 0 6-2.5 6-5.7 0-2.4-1.5-4.6-3.1-6.3C13.5 7.5 12.5 5 12.5 3c0 0-1 2.2-2.6 4.2C8 9.4 6 11.9 6 15.3 6 18.5 8.7 21 12 21Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 18c1.2 0 2.2-1 2.2-2.2 0-1.2-1-2.3-2.2-3.3-1.2 1-2.2 2.1-2.2 3.3C9.8 17 10.8 18 12 18Z" fill="currentColor" opacity=".8"/></svg></span><span class="card-label">Warmtepomp</span></div>
+          <strong class="card-value" id="hpNow">—<small>W</small></strong>
+          <p class="card-sub" id="hpSub">—</p>
+          <div class="mini-track"><span id="hpBar"></span></div>
+        </article>
+
+        <article class="energy-card price">
+          <div class="card-top"><span class="card-icon"><svg viewBox="0 0 24 24"><path d="M4 18V9M9.3 18V5M14.7 18v-6M20 18V7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="card-label">Nu betalen</span></div>
+          <strong class="card-value"><span id="priceNow">—</span><small>ct/kWh</small></strong>
+          <p class="card-sub" id="priceSub">—</p>
+          <div class="price-split" id="priceSplit"></div>
+        </article>
+      </div>
+
+      <div class="chart-grid">
+        <article class="panel chart-panel">
+          <div class="panel-head">
+            <div><h2>Kwartierprijzen</h2><p id="priceChartSub">Inkoopprijs inclusief belastingen en btw</p></div>
+            <div class="legend"><span class="legend-dot green"></span>goedkoop <span class="legend-dot red"></span>duur <span class="legend-dot purple"></span>negatief</div>
+          </div>
+          <div class="chart-wrap"><canvas id="priceChart" height="260" aria-label="Kwartierprijzen"></canvas><div class="chart-tooltip hidden" id="priceTooltip"></div></div>
+        </article>
+
+        <article class="panel chart-panel">
+          <div class="panel-head">
+            <div><h2>Vermogensplan</h2><p>Eerste 24 uur · net, batterij en EV</p></div>
+            <div class="legend"><span class="legend-dot blue"></span>net <span class="legend-dot green"></span>EV <span class="legend-dot amber"></span>batterij</div>
+          </div>
+          <div class="chart-wrap"><canvas id="planChart" height="260" aria-label="Vermogensplan"></canvas></div>
+        </article>
+      </div>
+
+      <div class="split-grid">
+        <article class="panel">
+          <div class="panel-head"><div><h2>Komende kwartieren</h2><p>Wat de optimizer nu van plan is</p></div><a class="text-link" href="#planning">Volledige planning →</a></div>
+          <div class="table-wrap">
+            <table class="data-table compact" id="upcomingTable">
+              <thead><tr><th>Tijd</th><th>Prijs</th><th>Zon</th><th>EV</th><th>Batterij</th><th>Net</th></tr></thead>
+              <tbody><tr><td colspan="6" class="empty">Nog geen plan beschikbaar.</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head"><div><h2>Systeemstatus</h2><p>Veiligheid, adapters en watchdog</p></div><span class="status-pill" id="overallStatus">—</span></div>
+          <ul class="status-list" id="statusList">
+            <li><span>Veiligheidslus</span><strong id="safetyState">—</strong></li>
+            <li><span>Hoofdzekering</span><strong id="fuseState">—</strong></li>
+            <li><span>Watchdog</span><strong id="watchdogState">—</strong></li>
+            <li><span>Adapterkoppelingen</span><strong id="adapterState">—</strong></li>
+            <li><span>Grootboek</span><strong id="ledgerState">—</strong></li>
+          </ul>
+          <div class="warning-list" id="warningList"></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ================= PLANNING ================= -->
+    <section class="tab-page" id="tab-planning">
+      <div class="page-head">
+        <div><p class="eyebrow">Model Predictive Control</p><h1>Plan voor de komende 24 uur</h1><p class="lede">Elke 5–15 minuten een nieuw MILP-optimum; alleen de eerste tijdstap wordt uitgevoerd.</p></div>
+        <div class="head-actions"><button class="primary-btn" id="runPlanBtn2">Opnieuw oplossen</button></div>
+      </div>
+      <div class="strategy-grid" id="strategyGrid">
+        <button class="strategy-card" data-strategy="cost_minimization"><strong>Kostenminimalisatie</strong><span>Minimaliseert netto euro's over alle kwartieren, inclusief accu-slijtage.</span></button>
+        <button class="strategy-card" data-strategy="max_self_consumption"><strong>Maximale zelfconsumptie</strong><span>Houdt eigen zon achter de meter; verlaagt teruglevering.</span></button>
+        <button class="strategy-card" data-strategy="peak_guard"><strong>Piekbewaking</strong><span>Spreidt lasten en blijft onder de hoofdzekering.</span></button>
+        <button class="strategy-card" data-strategy="comfort"><strong>Comfort</strong><span>Harde vertrektijd en temperatuurband; economie is ondergeschikt.</span></button>
+      </div>
+      <div class="metric-row">
+        <div class="metric"><span>Verwachte kosten</span><strong id="planCost">—</strong></div>
+        <div class="metric"><span>Oplosser</span><strong id="planSolver">—</strong></div>
+        <div class="metric"><span>Rekentijd</span><strong id="planSolveTime">—</strong></div>
+        <div class="metric"><span>Volgende run</span><strong id="planNext">—</strong></div>
+      </div>
+      <article class="panel chart-panel">
+        <div class="panel-head"><div><h2>Net-, batterij- en EV-vermogen</h2><p>Positief = verbruik/laden, negatief = opwek/ontladen</p></div><div class="legend"><span class="legend-dot blue"></span>net <span class="legend-dot amber"></span>batterij <span class="legend-dot green"></span>EV</div></div>
+        <div class="chart-wrap"><canvas id="fullPlanChart" height="320"></canvas></div>
+      </article>
+      <article class="panel">
+        <div class="panel-head"><div><h2>Kwartierdetails</h2><p>Volledige horizon met herkomst en reden</p></div><span class="muted" id="planSlotCount">—</span></div>
+        <div class="table-wrap tall">
+          <table class="data-table" id="planTable">
+            <thead><tr><th>Tijd</th><th>Prijs in</th><th>Prijs uit</th><th>Zon</th><th>Baseload</th><th>EV</th><th>Warmtepomp</th><th>Batterij</th><th>Net</th><th>SoC</th><th>Reden</th></tr></thead>
+            <tbody><tr><td colspan="11" class="empty">Nog geen plan beschikbaar.</td></tr></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <!-- ================= KOSTEN ================= -->
+    <section class="tab-page" id="tab-kosten">
+      <div class="page-head">
+        <div><p class="eyebrow">Tijdreeksgrootboek</p><h1>Kosten per apparaat en per dag</h1><p class="lede">Elke kWh wordt toegerekend aan net, zon of batterij. De som sluit aan op de meter.</p></div>
+        <div class="head-actions">
+          <label class="select-wrap"><span>Periode</span><select id="costPeriod"><option value="today">Vandaag</option><option value="week">7 dagen</option><option value="month">Deze maand</option><option value="30d">30 dagen</option></select></label>
+          <button class="secondary-btn" id="backtestBtn">Benchmark berekenen</button>
+        </div>
+      </div>
+      <div class="metric-row five">
+        <div class="metric"><span>Totaal inclusief vast</span><strong id="costTotal">—</strong></div>
+        <div class="metric"><span>Netafname</span><strong id="costImport">—</strong></div>
+        <div class="metric"><span>Teruggeleverd</span><strong id="costExport">—</strong></div>
+        <div class="metric"><span>Eigen zon</span><strong id="costSolar">—</strong></div>
+        <div class="metric"><span>Vaste kosten</span><strong id="costStanding">—</strong></div>
+      </div>
+      <div class="split-grid">
+        <article class="panel chart-panel">
+          <div class="panel-head"><div><h2>Kosten per dag</h2><p>Netto energiekosten uit het grootboek</p></div></div>
+          <div class="chart-wrap"><canvas id="costChart" height="250"></canvas></div>
+        </article>
+        <article class="panel">
+          <div class="panel-head"><div><h2>Per apparaat</h2><p>Toerekening op basis van herkomst</p></div></div>
+          <div class="table-wrap">
+            <table class="data-table compact" id="assetCostTable">
+              <thead><tr><th>Apparaat</th><th>kWh</th><th>Kosten</th></tr></thead>
+              <tbody><tr><td colspan="3" class="empty">Nog geen data.</td></tr></tbody>
+            </table>
+          </div>
+          <div class="reconcile-note" id="reconcileNote"></div>
+        </article>
+      </div>
+      <article class="panel" id="backtestPanel">
+        <div class="panel-head"><div><h2>Perfect-optimization benchmark</h2><p>Wat was haalbaar geweest met volledige voorkennis?</p></div><span class="status-pill" id="backtestStatus">Niet berekend</span></div>
+        <div id="backtestBody" class="muted">Klik op “Benchmark berekenen” om de afgelopen 7 dagen te herspelen.</div>
+      </article>
+      <article class="panel">
+        <div class="panel-head"><div><h2>Huidig tarief</h2><p>Opbouw van de marginale kwartierprijs</p></div><span class="muted" id="tariffTime">—</span></div>
+        <div class="tariff-breakdown" id="tariffBreakdown"><span class="muted">Nog geen prijsinformatie.</span></div>
+      </article>
+    </section>
+
+    <!-- ================= LADEN ================= -->
+    <section class="tab-page" id="tab-laden">
+      <div class="page-head">
+        <div><p class="eyebrow">EV &amp; MID</p><h1>Laadsessies en zakelijke declaratie</h1><p class="lede">MID-meterstanden, integrale kostprijs en ERE-verrekening volgens de Nederlandse fiscale kaders.</p></div>
+        <div class="head-actions"><button class="secondary-btn" id="evRefreshBtn">Sessies verversen</button></div>
+      </div>
+      <div class="split-grid wide-left">
+        <article class="panel">
+          <div class="panel-head"><div><h2>Laadsessies</h2><p>Klik op een sessie voor meterwaarden en kostenspecificatie</p></div><span class="muted" id="sessionCount">—</span></div>
+          <div class="table-wrap">
+            <table class="data-table" id="sessionTable">
+              <thead><tr><th>Start</th><th>Voertuig</th><th>Tag</th><th>kWh</th><th>Kostprijs</th><th>ERE</th><th>Netto</th><th>MID</th></tr></thead>
+              <tbody><tr><td colspan="8" class="empty">Nog geen laadsessies.</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+        <article class="panel" id="sessionDetail">
+          <div class="panel-head"><div><h2>Details</h2><p>Meterstanden en kostenspecificatie</p></div></div>
+          <div class="muted" id="sessionDetailBody">Selecteer een sessie.</div>
+        </article>
+      </div>
+      <article class="panel">
+        <div class="panel-head"><div><h2>Declaratie genereren</h2><p>Maandoverzicht met integrale kostprijs en ERE als apart veld</p></div></div>
+        <form class="form-grid" id="declarationForm">
+          <label><span>Periode</span><input type="month" id="declarationPeriod" required></label>
+          <label><span>Werknemer</span><input type="text" id="declarationEmployee" placeholder="Naam"></label>
+          <label><span>Voertuig</span><input type="text" id="declarationVehicle" placeholder="Kenteken / omschrijving"></label>
+          <label class="check-line"><input type="checkbox" id="declarationEre" checked><span>ERE-vergoeding in mindering brengen</span></label>
+          <label class="check-line"><input type="checkbox" id="declarationMarket"><span>Zakelijke doorleveringsafspraak tegen marktprijs</span></label>
+          <div class="form-actions"><button type="submit" class="primary-btn">Toon declaratie</button><button type="button" class="secondary-btn" id="downloadCsv">CSV</button><button type="button" class="secondary-btn" id="downloadPdf">PDF</button></div>
+        </form>
+        <div id="declarationBody" class="declaration-body muted">Nog geen declaratie opgevraagd.</div>
+      </article>
+      <article class="panel legal-note">
+        <h2>Fiscale aandachtspunten</h2>
+        <p>Vergoed als werkgever alleen de werkelijke integrale kostprijs als intermediaire kosten, of maak een marktconforme doorleveringsafspraak. Een vast forfait of CBS-gemiddelde is niet automatisch onbelast. ERE-uitkeringen zijn geen loon, maar verlagen bij integrale kostenvergoeding wel de kostprijs — behalve bij een doorleveringsafspraak. Bewaar per sessie de MID-meterstanden en OCPP MeterValues.</p>
+      </article>
+    </section>
+
+    <!-- ================= INSTELLINGEN ================= -->
+    <section class="tab-page" id="tab-instellingen">
+      <div class="page-head">
+        <div><p class="eyebrow">Configuratie</p><h1>Installatie en contract</h1><p class="lede">Wijzigingen worden lokaal opgeslagen. Adapterwijzigingen vragen een herstart van de app.</p></div>
+        <div class="head-actions"><button class="primary-btn" id="saveConfigBtn">Opslaan</button></div>
+      </div>
+      <div class="settings-layout">
+        <nav class="settings-nav" id="settingsNav">
+          <button class="active" data-settings="algemeen">Algemeen &amp; net</button>
+          <button data-settings="tarief">Contract &amp; tarief</button>
+          <button data-settings="batterij">Batterij</button>
+          <button data-settings="ev">EV-laden</button>
+          <button data-settings="optimizer">Optimizer</button>
+          <button data-settings="voorspelling">Voorspelling</button>
+          <button data-settings="adapters">Apparaten &amp; adapters</button>
+          <button data-settings="declaratie">ERE &amp; declaratie</button>
+        </nav>
+        <form class="settings-form" id="configForm">
+          <section class="settings-section active" data-section="algemeen">
+            <h2>Woning en netaansluiting</h2>
+            <div class="form-grid">
+              <label><span>Naam woning</span><input type="text" data-config="site.name"></label>
+              <label><span>Netbeheerder</span><select data-config="grid.operator"><option value="liander">Liander</option><option value="enexis">Enexis</option><option value="stedin">Stedin</option><option value="custom">Anders</option></select></label>
+              <label><span>Aansluiting</span><input type="text" data-config="grid.connection"></label>
+              <label><span>Fasen</span><select data-config="grid.phases"><option value="1">1-fase</option><option value="3">3-fase</option></select></label>
+              <label><span>Hoofdzekering (A)</span><input type="number" step="1" data-config="grid.fuse_a"></label>
+              <label><span>Veiligheidsmarge (A)</span><input type="number" step="0.5" data-config="grid.safety_margin_a"></label>
+              <label class="check-line"><input type="checkbox" data-config="optimizer.dry_run"><span>Dry-run (alleen plannen, niet schakelen)</span></label>
+              <label class="check-line"><input type="checkbox" data-config="optimizer.allow_curtailment"><span>Curtailment van zonnepanelen toestaan</span></label>
+            </div>
+          </section>
+
+          <section class="settings-section" data-section="tarief">
+            <h2>Contract en Nederlandse tarieven</h2>
+            <div class="form-grid">
+              <label><span>Contracttype</span><select data-config="tariffs.contract_type"><option value="dynamic_quarter">Dynamisch per kwartier</option><option value="dynamic_hour">Dynamisch per uur</option><option value="fixed">Vast</option><option value="variable">Variabel</option></select></label>
+              <label><span>Leverancier</span><input type="text" data-config="tariffs.supplier"></label>
+              <label><span>Prijsbron</span><select data-config="tariffs.price_source"><option value="energyzero">EnergyZero</option><option value="entsoe">ENTSO-E</option><option value="manual">Handmatig / statisch</option></select></label>
+              <label><span>Inkoopopslag (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.supplier_markup_eur_kwh"></label>
+              <label><span>Inkoopkosten (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.purchase_fee_eur_kwh"></label>
+              <label><span>Terugleververgoeding (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.export_fee_eur_kwh"></label>
+              <label><span>Terugleverkosten (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.teruglever_kosten_eur_kwh"></label>
+              <label><span>Vast tarief import (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.fixed_import_eur_kwh"></label>
+              <label><span>Vast tarief export (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.fixed_export_eur_kwh"></label>
+              <label><span>Belastingjaar</span><select data-config="tariffs.tax_year"><option value="">Automatisch</option><option value="2026">2026</option><option value="2027">2027</option></select></label>
+              <label class="check-line"><input type="checkbox" data-config="tariffs.saldering_enabled"><span>Salderingsregeling toepassen (alleen t/m 2026)</span></label>
+              <label class="check-line"><input type="checkbox" data-config="tariffs.enforce_export_minimum"><span>Wettelijke minimum terugleververgoeding toepassen</span></label>
+              <label><span>ENTSO-E token</span><input type="password" data-config="tariffs.entsoe_token" autocomplete="off"></label>
+            </div>
+            <p class="form-note">Energiebelasting 2026: € 0,1108/kWh incl. btw; voorstel 2027: € 0,1065/kWh. De motor kiest de tabel op basis van de lokale datum, tenzij u hierboven een jaar kiest.</p>
+          </section>
+
+          <section class="settings-section" data-section="batterij">
+            <h2>Thuisbatterij</h2>
+            <div class="form-grid">
+              <label class="check-line"><input type="checkbox" data-config="battery.enabled"><span>Batterij aansturen</span></label>
+              <label><span>Capaciteit (kWh)</span><input type="number" step="0.1" data-config="battery.capacity_kwh"></label>
+              <label><span>Max. laden (W)</span><input type="number" step="100" data-config="battery.max_charge_w"></label>
+              <label><span>Max. ontladen (W)</span><input type="number" step="100" data-config="battery.max_discharge_w"></label>
+              <label><span>Rendement (0–1)</span><input type="number" step="0.01" data-config="battery.efficiency"></label>
+              <label><span>Min. SoC (%)</span><input type="number" step="1" data-config="battery.min_soc_pct"></label>
+              <label><span>Max. SoC (%)</span><input type="number" step="1" data-config="battery.max_soc_pct"></label>
+              <label><span>Reserve-SoC (%)</span><input type="number" step="1" data-config="battery.reserve_soc_pct"></label>
+              <label><span>Degradatiekosten (€/kWh)</span><input type="number" step="0.001" data-config="battery.degradation_cost_eur_kwh"></label>
+              <label class="check-line"><input type="checkbox" data-config="battery.allow_grid_charge"><span>Netladen toestaan</span></label>
+              <label class="check-line"><input type="checkbox" data-config="battery.grid_charge_tax_ack"><span>Ik heb de fiscale implicaties van netladen gecontroleerd</span></label>
+            </div>
+            <p class="form-note">Net-naar-net arbitrage is zonder vrijstelling fiscaal ongunstig: energiebelasting en btw zijn niet terugvorderbaar. De optimizer laadt alleen van het net als beide vinkjes aan staan.</p>
+          </section>
+
+          <section class="settings-section" data-section="ev">
+            <h2>EV-laadpaal</h2>
+            <div class="form-grid">
+              <label class="check-line"><input type="checkbox" data-config="ev.enabled"><span>EV-laden aansturen</span></label>
+              <label><span>Min. laadstroom (A)</span><input type="number" step="1" data-config="ev.min_current_a"></label>
+              <label><span>Max. laadstroom (A)</span><input type="number" step="1" data-config="ev.max_current_a"></label>
+              <label><span>Fasen</span><select data-config="ev.phases"><option value="1">1-fase</option><option value="3">3-fase</option></select></label>
+              <label><span>Accucapaciteit auto (kWh)</span><input type="number" step="0.1" data-config="ev.battery_capacity_kwh"></label>
+              <label><span>Doel-SoC (%)</span><input type="number" step="1" data-config="ev.target_soc_pct"></label>
+              <label><span>Vertrektijd</span><input type="time" data-config="ev.departure_time"></label>
+              <label class="check-line"><input type="checkbox" data-config="ev.deadline_hard"><span>Vertrektijd is een harde eis</span></label>
+              <label><span>Laadrendement</span><input type="number" step="0.01" data-config="ev.charge_efficiency"></label>
+              <label><span>Voertuig</span><input type="text" data-config="ev.vehicle"></label>
+              <label><span>RFID / tag</span><input type="text" data-config="ev.tag"></label>
+            </div>
+          </section>
+
+          <section class="settings-section" data-section="optimizer">
+            <h2>MPC en MILP</h2>
+            <div class="form-grid">
+              <label><span>Standaardstrategie</span><select data-config="optimizer.strategy"><option value="cost_minimization">Kostenminimalisatie</option><option value="max_self_consumption">Maximale zelfconsumptie</option><option value="peak_guard">Piekbewaking</option><option value="comfort">Comfort</option></select></label>
+              <label><span>Interval (seconden)</span><input type="number" step="60" min="60" max="3600" data-config="optimizer.interval_s"></label>
+              <label><span>Horizon (uur)</span><input type="number" step="1" min="4" max="72" data-config="optimizer.horizon_h"></label>
+              <label><span>Solver-tijdslimiet (s)</span><input type="number" step="1" data-config="optimizer.time_limit_s"></label>
+              <label><span>MIP-gap</span><input type="number" step="0.001" data-config="optimizer.mip_gap"></label>
+              <label><span>Zelfconsumptiebonus (€/kWh)</span><input type="number" step="0.001" data-config="optimizer.self_consumption_weight_eur_kwh"></label>
+              <label><span>Piekboete (€/kW)</span><input type="number" step="0.1" data-config="optimizer.peak_penalty_eur_kw"></label>
+              <label class="check-line"><input type="checkbox" data-config="optimizer.use_milp"><span>MILP gebruiken (anders heuristiek)</span></label>
+              <label class="check-line"><input type="checkbox" data-config="optimizer.dry_run"><span>Dry-run</span></label>
+            </div>
+          </section>
+
+          <section class="settings-section" data-section="voorspelling">
+            <h2>Zon, weer en baseload</h2>
+            <div class="form-grid">
+              <label><span>PV-bron</span><select data-config="forecast.pv_provider"><option value="open_meteo">Open-Meteo + PVLib</option><option value="forecast_solar">Forecast.Solar</option><option value="solcast">Solcast</option><option value="knmi">KNMI (via Open-Meteo)</option><option value="manual">Handmatig</option></select></label>
+              <label><span>Weerbron</span><select data-config="forecast.weather_provider"><option value="open_meteo">Open-Meteo</option><option value="knmi">KNMI</option><option value="manual">Geen (clear-sky)</option></select></label>
+              <label><span>PV-piekvermogen (kWp)</span><input type="number" step="0.1" data-config="forecast.pv_kwp"></label>
+              <label><span>Dakhelling (°)</span><input type="number" step="1" data-config="forecast.tilt_deg"></label>
+              <label><span>Oriëntatie (°, 180 = zuid)</span><input type="number" step="1" data-config="forecast.azimuth_deg"></label>
+              <label><span>Breedtegraad</span><input type="number" step="0.0001" data-config="forecast.latitude"></label>
+              <label><span>Lengtegraad</span><input type="number" step="0.0001" data-config="forecast.longitude"></label>
+              <label><span>Systeemverlies (%)</span><input type="number" step="1" data-config="forecast.system_loss_pct"></label>
+              <label><span>Solcast API-sleutel</span><input type="password" data-config="forecast.solcast_api_key" autocomplete="off"></label>
+              <label><span>Solcast site-id</span><input type="text" data-config="forecast.solcast_site_id"></label>
+            </div>
+          </section>
+
+          <section class="settings-section" data-section="adapters">
+            <h2>Apparaten en adapters</h2>
+            <p class="form-note">Kritieke koppelingen (P1, OCPP, Modbus) horen direct op deze container. De Home Assistant-bridge is optioneel. Na wijzigingen is een herstart nodig.</p>
+            <div id="adapterForms" class="adapter-forms"></div>
+          </section>
+
+          <section class="settings-section" data-section="declaratie">
+            <h2>ERE en declaratie</h2>
+            <div class="form-grid">
+              <label class="check-line"><input type="checkbox" data-config="ere.enabled"><span>ERE-vergoeding registreren</span></label>
+              <label><span>ERE-tarief (€/kWh)</span><input type="number" step="0.001" data-config="ere.rate_eur_kwh"></label>
+              <label><span>Inboekdienst / provider</span><input type="text" data-config="ere.provider"></label>
+              <label class="check-line"><input type="checkbox" data-config="ere.require_mid_meter"><span>Alleen met geïntegreerde MID-meter</span></label>
+              <label><span>Vaste kosten per kWh (€)</span><input type="number" step="0.001" data-config="ledger.fixed_cost_per_kwh"></label>
+              <label><span>Toerekeningsregel</span><select data-config="ledger.allocation_rule"><option value="proportional">Proportioneel</option><option value="priority">Prioriteitsreeks</option></select></label>
+            </div>
+          </section>
+
+          <div class="settings-savebar">
+            <span id="configSaveState" class="muted">Wijzigingen worden pas na opslaan actief.</span>
+            <button type="submit" class="primary-btn">Configuratie opslaan</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>KD Energy Control v<span id="appVersion">1.0.0</span> · lokaal, modulair, UTC-first</span>
+    <span id="footerDb">—</span>
+  </footer>
+</div>
+
+<div class="modal-backdrop hidden" id="loginModal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+  <div class="modal">
+    <div class="brand-mark large"><svg viewBox="0 0 24 24"><path d="M13 2 4.5 13.2h6.1L10 22l9-12.2h-6.2L13 2Z" fill="currentColor"/></svg></div>
+    <h2 id="loginTitle">Toegang tot KD Energy Control</h2>
+    <p>Voer de toegangscode in die bij de installatie is ingesteld.</p>
+    <form id="loginForm">
+      <input type="password" id="loginToken" placeholder="Toegangscode" autocomplete="current-password" required>
+      <button class="primary-btn" type="submit">Ontgrendelen</button>
+    </form>
+    <p class="login-error hidden" id="loginError">Onjuiste toegangscode.</p>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+</body>
+</html>

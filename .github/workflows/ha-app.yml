@@ -1,0 +1,29 @@
+name: ha-app
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stage App
+        run: scripts/stage_ha_app.sh dist/kd_energy_control
+      - name: Controleer staging
+        run: |
+          test -f dist/kd_energy_control/config.yaml
+          test -f dist/kd_energy_control/Dockerfile
+          test -f dist/kd_energy_control/hems/__main__.py
+          test -f dist/kd_energy_control/web/index.html
+          ! grep -q '^image:' dist/kd_energy_control/config.yaml
+          echo "HA App-staging OK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kd-energy-control-ha-app
+          path: dist/kd_energy_control

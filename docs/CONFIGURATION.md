@@ -1,0 +1,285 @@
+# Configuratie
+
+De configuratie staat in `/data/config.json` (Docker: `./data/config.json`) en is via de
+webinterface onder **Instellingen** te wijzigen. De configuratie wordt bij elke wijziging
+gevalideerd met Pydantic. Adapter- of assetwijzigingen vragen een herstart; tarief-,
+strategie- en optimizerwijzigingen werken direct.
+
+Omgevingsvariabelen (prefix `HEMS_`):
+
+| Variabele | Standaard | Betekenis |
+|---|---|---|
+| `HEMS_DATA_DIR` | `./data` (image: `/data`) | Config, database, logs, exports. |
+| `HEMS_DATABASE_URL` | `sqlite:///<data>/hems.db` | SQLite of `postgresql://...`. |
+| `HEMS_HOST` / `HEMS_PORT` | `0.0.0.0` / `8099` | Webinterface. |
+| `HEMS_AUTH_TOKEN` | leeg | Verplichte toegangscode als gezet. |
+| `HEMS_TRUST_INGRESS` | `true` | Vertrouw HA Ingress-headers. |
+| `HEMS_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. |
+| `HEMS_DEMO` | leeg | Forceer simulator aan/uit (`true`/`false`). |
+| `HEMS_OPTIONS_FILE` | leeg (HA App: `/data/options.json`) | HA App-opties. |
+
+## Woning en net
+
+```json
+{
+  "site": {"name": "Mijn woning", "timezone": "Europe/Amsterdam"},
+  "grid": {
+    "operator": "liander",
+    "connection": "3x25",
+    "phases": 3,
+    "fuse_a": 25,
+    "voltage_v": 230,
+    "safety_margin_a": 1.0,
+    "max_import_w": null,
+    "max_export_w": null
+  }
+}
+```
+
+De veiligheidslus gebruikt `fuse_a − safety_margin_a` als harde grens per fase. Bij
+`3×25 A` is dat standaard 24 A. De optimizer gebruikt dezelfde grens.
+
+## Contract en tarief
+
+| Veld | Betekenis |
+|---|---|
+| `contract_type` | `dynamic_quarter`, `dynamic_hour`, `fixed`, `variable`. |
+| `price_source` | `energyzero`, `entsoe`, `manual`. |
+| `supplier_markup_eur_kwh` | Inkoopopslag excl. btw. |
+| `purchase_fee_eur_kwh` | Extra inkoopkosten excl. btw. |
+| `export_fee_eur_kwh` | Vaste terugleververgoeding (excl. btw). |
+| `export_fee_pct_of_supply` | Optioneel percentage van het kale leveringstarief. |
+| `teruglever_kosten_eur_kwh` | Kosten die van de terugleververgoeding afgaan. |
+| `fixed_import_eur_kwh` / `fixed_export_eur_kwh` | All-in tarieven bij vast/variabel. |
+| `tax_year` | `2026`, `2027` of `null` (automatisch per lokale datum). |
+| `saldering_enabled` | Saldering toepassen tot 1 januari 2027 00:00 lokaal. |
+| `enforce_export_minimum` | Wettelijke minimumondergrens toepassen. |
+| `saldering_applies_dynamic` | Saldering ook op dynamische contracten toepassen (meestal niet). |
+| `standing_charge_eur_day` | Optionele vaste dagvergoeding. |
+| `entsoe_token` | Token voor ENTSO-E. |
+
+De motor kiest de belastingtabel per lokaal jaar. Een override voor energiebelasting en
+btw is beschikbaar via `energy_tax_override_eur_kwh_incl_vat` en `vat_override_pct`.
+
+### Rekenvoorbeeld 2027
+
+Marktprijs € 0,10/kWh, opslag € 0,02/kWh, energiebelasting € 0,1065/kWh incl. btw:
+
+```
+inkoop = (0,10 + 0,02 + 0,1065/1,21) × 1,21 = € 0,2517/kWh
+```
+
+De uitsplitsing staat per kwartier in `components` (markt, opslag, inkoopkosten,
+energiebelasting, btw, terugleververgoeding, terugleverkosten, saldering).
+
+## Batterij
+
+```json
+{
+  "battery": {
+    "enabled": true,
+    "asset_id": "battery",
+    "capacity_kwh": 10.0,
+    "max_charge_w": 5000,
+    "max_discharge_w": 5000,
+    "efficiency": 0.95,
+    "min_soc_pct": 5,
+    "max_soc_pct": 100,
+    "reserve_soc_pct": 10,
+    "degradation_cost_eur_kwh": 0.02,
+    "allow_grid_charge": false,
+    "grid_charge_tax_ack": false
+  }
+}
+```
+
+Netladen gebeurt alleen als **beide** vlaggen waar zijn. Zonder vrijstelling zijn
+energiebelasting en btw op net-naar-net handel niet terugvorderbaar; de optimizer rekent
+die kosten dus gewoon mee.
+
+## EV
+
+| Veld | Betekenis |
+|---|---|
+| `min_current_a` / `max_current_a` | Fysieke laadgrenzen; minimum is doorgaans 6 A. |
+| `phases` | 1 of 3. |
+| `battery_capacity_kwh` | Accucapaciteit voor SoC-berekening. |
+| `target_soc_pct` | Gewenste SoC bij vertrek. |
+| `departure_time` | `HH:MM` lokaal; de volgende voorkomens worden gebruikt. |
+| `deadline_hard` | Harde energie-eis vóór vertrek. |
+| `charge_efficiency` | Laadverlies. |
+| `vehicle` / `tag` | Koppeling met RFID/voertuig voor de declaratie. |
+| `default_mode` | `price`, `solar` of `off` (informatief). |
+
+De optimizer kan niet onder 6 A laden: bij 3 fase is dat ongeveer 4,14 kW, bij 1 fase
+1,38 kW. Daarom is de laadvariabele binair boven die drempel.
+
+## Warmtepomp
+
+`heat_pump.enabled`, `max_power_w`, `min_power_w`, `min_run_slots`, `min_off_slots`,
+`buffer_volume_l`, `building_thermal_capacity_kwh_per_k`, `building_heat_loss_w_per_k`,
+`cop`, `comfort_band_c`. De huidige modellering dekt ruimteverwarming; tapwater wordt niet
+onderbroken.
+
+## Optimizer
+
+| Veld | Betekenis |
+|---|---|
+| `interval_s` | MPC-cyclus, 60–3600 s; standaard 900. |
+| `horizon_h` | 4–72 uur; standaard 24. |
+| `strategy` | `cost_minimization`, `max_self_consumption`, `peak_guard`, `comfort`. |
+| `time_limit_s` | Solver-tijdslimiet. |
+| `mip_gap` | Toegestane relatieve MIP-gap. |
+| `use_milp` | `false` forceert de heuristiek. |
+| `self_consumption_weight_eur_kwh` | Extra waarde voor eigen verbruik. |
+| `peak_penalty_eur_kw` | Piekboete. |
+| `allow_curtailment` | PV-curtailment toestaan. |
+| `dry_run` | Alleen plannen, niet schakelen. |
+
+## Voorspelling
+
+`pv_provider`: `open_meteo` (PVLib + Open-Meteo), `forecast_solar`, `solcast`, `knmi`
+(valt terug op Open-Meteo) of `manual`. `weather_provider`: `open_meteo`, `knmi` of
+`manual` (clear-sky). Verder: `latitude`, `longitude`, `pv_kwp`, `tilt_deg`,
+`azimuth_deg`, `system_loss_pct`, `solcast_api_key`, `solcast_site_id`.
+
+De baseload wordt met een lichtgewicht `HistGradientBoostingRegressor` op historische
+kwartieren voorspeld. Bij minder dan 64 datapunten gebruikt de app een vast
+huishoudprofiel. Zonder netwerk gebruikt de PV-module een clear-sky-model.
+
+## Adapters
+
+Elke adapter heeft `id`, `type`, `enabled` en `options`. Assets verwijzen met `adapter`
+naar die id. Standaard staan alle assets op de simulator.
+
+### DSMR P1 (`dsmr_p1`)
+
+```json
+{
+  "id": "dsmr",
+  "type": "dsmr_p1",
+  "enabled": true,
+  "options": {
+    "mode": "tcp",
+    "host": "192.168.1.50",
+    "port": 8089,
+    "serial_port": "/dev/ttyUSB0",
+    "baudrate": 115200,
+    "strict_crc": true,
+    "phases": 3
+  }
+}
+```
+
+`mode` is `tcp` of `serial`. P1-over-IP is aanbevolen in een container; USB-serieel
+vereist een device-mapping.
+
+### OCPP (`ocpp`)
+
+```json
+{
+  "id": "ocpp",
+  "type": "ocpp",
+  "enabled": true,
+  "options": {
+    "host": "0.0.0.0",
+    "port": 9000,
+    "charge_point_id": "",
+    "default_profile_a": 6,
+    "max_current_a": 16,
+    "min_current_a": 6,
+    "phases": 3,
+    "connector_id": 1
+  }
+}
+```
+
+De laadpaal verbindt met `ws://<hems-host>:9000/ocpp/<charge-point-id>` en subprotocol
+`ocpp1.6`. Zet in de laadpaal een veilig lokaal laadprofiel als terugval. De app stuurt
+bij boot een `TxDefaultProfile` van `default_profile_a` ampère.
+
+### Modbus (`modbus`)
+
+```json
+{
+  "id": "modbus",
+  "type": "modbus",
+  "enabled": true,
+  "options": {
+    "host": "192.168.1.60",
+    "port": 502,
+    "unit_id": 1,
+    "register_map": "generic",
+    "interval_s": 5,
+    "write_throttle_s": 30,
+    "write_hysteresis": 25,
+    "max_writes_per_hour": 120,
+    "read_points": [
+      {"name": "battery_power", "asset_id": "battery", "address": 40000, "count": 2, "data_type": "int32", "scale": 1.0, "unit": "W"}
+    ],
+    "write_points": [
+      {"name": "battery_setpoint", "asset_id": "battery", "address": 40002, "count": 2, "data_type": "int32", "scale": 1.0, "unit": "W"}
+    ]
+  }
+}
+```
+
+`register_map` kan `sunspec` zijn met `sunspec_power_address`, `sunspec_soc_address` en
+schaalopties, of `generic` met eigen punten. Zonder registers start de adapter wel, maar
+levert geen waarden. Vul altijd de fabrikantregisters in; de app raadt ze niet.
+
+### Home Assistant-bridge (`ha_bridge`)
+
+```json
+{
+  "id": "ha",
+  "type": "ha_bridge",
+  "enabled": true,
+  "options": {
+    "url": "http://homeassistant.local:8123",
+    "token": "<langlevend token>",
+    "min_interval_s": 2,
+    "entities": {
+      "grid_power": "sensor.p1_meter_power",
+      "grid_import_energy": "sensor.p1_import",
+      "grid_export_energy": "sensor.p1_export",
+      "pv_power": "sensor.solar_power",
+      "battery_power": "sensor.battery_power",
+      "battery_soc": "sensor.battery_soc",
+      "ev_power": "sensor.ev_power",
+      "ev_connected": "binary_sensor.ev_connected",
+      "hp_power": "sensor.heat_pump_power",
+      "hp_on": "switch.heat_pump"
+    }
+  }
+}
+```
+
+`services` kan per actie een HA-service en entiteit vastleggen. Zonder mapping leidt de
+adapter `number.set_value`, `input_number.set_value` of `switch.turn_on/off` af uit de
+entiteit-id.
+
+### SG-Ready (`sg_ready`)
+
+Optioneel, voor warmtepompen met twee potentiaalvrije relais. De adapter vertaalt
+`sg_ready` 1–4 naar de relaiswaarheidstabel. Dit is een zwakke koppeling zonder
+terugkoppeling; verifieer de tabel met de warmtepomphandleiding.
+
+### Simulator (`simulator`)
+
+`seed`, `speed`, `pv_kwp`, `battery_kwh`, `household_base_w`, `cloud_cover`, `latitude`,
+`longitude`. Standaard actief en bedoeld voor demo en tests. Zet hem uit voordat u
+productie-adapters activeert, anders kan de simulator een tweede meter/asset leveren.
+
+## Configuratie valideren
+
+De API retourneert bij een fout een 422 met Pydantic-details. Veelvoorkomende fouten:
+
+* een asset verwijst naar een niet-bestaande adapter-id;
+* dubbele asset- of adapter-id;
+* een hoofdzekering buiten 5–200 A;
+* een vertrektijd die niet `HH:MM` is;
+* een onbekende netbeheerder.
+
+Na opslaan van adapterwijzigingen toont de interface een herstartbanner. Een
+tariefwijziging of strategiewissel werkt zonder herstart.

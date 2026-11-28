@@ -1,0 +1,41 @@
+services:
+  hems:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: kd-energy-control:1.0.0
+    container_name: kd-energy-control
+    restart: unless-stopped
+    init: true
+    ports:
+      - "8099:8099"   # webinterface
+      - "9000:9000"   # OCPP 1.6J Central System
+    environment:
+      HEMS_DATA_DIR: /data
+      HEMS_DATABASE_URL: sqlite:////data/hems.db
+      HEMS_LOG_LEVEL: ${HEMS_LOG_LEVEL:-INFO}
+      HEMS_AUTH_TOKEN: ${HEMS_AUTH_TOKEN:-}
+      # HEMS_TRUST_INGRESS: "true"
+    volumes:
+      - ./data:/data
+    # USB-P1-lezer (kies één):
+    # devices:
+    #   - /dev/ttyUSB0:/dev/ttyUSB0
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8099/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  # Optioneel: PostgreSQL in plaats van SQLite. Zet dan in ./data/config.json
+  # of via HEMS_DATABASE_URL: postgresql://hems:hems@postgres:5432/hems
+  # postgres:
+  #   image: postgres:17-alpine
+  #   restart: unless-stopped
+  #   environment:
+  #     POSTGRES_DB: hems
+  #     POSTGRES_USER: hems
+  #     POSTGRES_PASSWORD: hems
+  #   volumes:
+  #     - ./data/postgres:/var/lib/postgresql/data

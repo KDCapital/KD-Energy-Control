@@ -1,0 +1,12 @@
+{
+  "name": "KD Energy Control",
+  "short_name": "KD Energy",
+  "description": "Home Energy Management System voor de Nederlandse energiemarkt",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#070d18",
+  "theme_color": "#0b1424",
+  "icons": [
+    { "src": "static/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
