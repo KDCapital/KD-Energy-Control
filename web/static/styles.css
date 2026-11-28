@@ -535,3 +535,8 @@ canvas { width: 100%; display: block; }
 .empty-state { display: flex; flex-direction: column; gap: 4px; border: 1px dashed var(--line-strong); border-radius: 12px; padding: 16px; margin-bottom: 16px; background: var(--panel-solid); }
 .empty-state strong { font-size: 14px; }
 .empty-state span { color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+.adapter-card-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.danger-btn { border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line)); border-radius: 9px; background: color-mix(in srgb, var(--danger) 10%, var(--panel-solid)); color: var(--danger); padding: 7px 10px; font-size: 11px; font-weight: 700; transition: 150ms ease; }
+.danger-btn:hover { background: color-mix(in srgb, var(--danger) 18%, var(--panel-solid)); border-color: var(--danger); }
+@media (max-width: 760px) { .adapter-card-actions { justify-content: flex-start; } }

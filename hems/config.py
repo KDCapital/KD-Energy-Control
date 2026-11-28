@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 
 
 # ---------------------------------------------------------------------------
@@ -590,57 +590,7 @@ def _default_config(include_simulator: bool = True) -> HemsConfig:
             ]
             if include_simulator
             else []
-        )
-        + [
-            AdapterConfig(
-                id="dsmr",
-                type="dsmr_p1",
-                enabled=False,
-                options={"mode": "tcp", "host": "", "port": 8089, "serial_port": "/dev/ttyUSB0", "baudrate": 115200},
-            ),
-            AdapterConfig(
-                id="ocpp",
-                type="ocpp",
-                enabled=False,
-                options={
-                    "host": "0.0.0.0",
-                    "port": 9000,
-                    "charge_point_id": "",
-                    "default_profile_a": 6,
-                    "max_current_a": 16,
-                    "phases": 3,
-                },
-            ),
-            AdapterConfig(
-                id="modbus",
-                type="modbus",
-                enabled=False,
-                options={
-                    "host": "",
-                    "port": 502,
-                    "unit_id": 1,
-                    "register_map": "sunspec",
-                    "battery_capacity_kwh": 10.0,
-                    "max_charge_w": 5000,
-                    "max_discharge_w": 5000,
-                },
-            ),
-            AdapterConfig(
-                id="ha",
-                type="ha_bridge",
-                enabled=False,
-                options={
-                    "url": "http://homeassistant.local:8123",
-                    "token": "",
-                    "entities": {
-                        "grid_power": "sensor.p1_meter_power",
-                        "pv_power": "sensor.solar_power",
-                        "battery_soc": "sensor.battery_soc",
-                        "ev_power": "sensor.ev_power",
-                    },
-                },
-            ),
-        ],
+        ),
         assets=_default_assets() if include_simulator else [],
     )
 
@@ -696,19 +646,28 @@ def strip_simulated_devices(config: HemsConfig) -> HemsConfig:
     configuratie uitgezet zodat de UI geen spookapparaten toont.
     """
     data = config.model_dump(mode="json")
-    sim_ids = {
-        str(adapter.get("id"))
-        for adapter in data.get("adapters", [])
-        if adapter.get("type") == "simulator"
-    }
-    if not sim_ids and not any(asset.get("adapter") == "sim" for asset in data.get("assets", [])):
+    assets = data.get("assets", [])
+    used_adapters = {str(asset.get("adapter")) for asset in assets}
+    # De simulator is altijd test-only. De oude lege DSMR/OCPP/Modbus/HA/SG-
+    # placeholders worden alleen opgeruimd als ze uitgeschakeld zijn en geen
+    # assets beheren; een echt geconfigureerde adapter blijft dus staan.
+    placeholder_types = {"dsmr_p1", "ocpp", "modbus", "ha_bridge", "sg_ready"}
+    removed_ids: set[str] = set()
+    kept_adapters: list[dict] = []
+    for adapter in data.get("adapters", []):
+        adapter_id = str(adapter.get("id"))
+        adapter_type = str(adapter.get("type"))
+        if adapter_type == "simulator":
+            removed_ids.add(adapter_id)
+            continue
+        if adapter_type in placeholder_types and not adapter.get("enabled") and adapter_id not in used_adapters:
+            removed_ids.add(adapter_id)
+            continue
+        kept_adapters.append(adapter)
+    if not removed_ids:
         return config
-    data["adapters"] = [adapter for adapter in data.get("adapters", []) if adapter.get("type") != "simulator"]
-    data["assets"] = [
-        asset
-        for asset in data.get("assets", [])
-        if asset.get("adapter") not in sim_ids and asset.get("adapter") != "sim"
-    ]
+    data["adapters"] = kept_adapters
+    data["assets"] = [asset for asset in assets if str(asset.get("adapter")) not in removed_ids]
     assets = data.get("assets", [])
     if not any(asset.get("kind") == AssetKind.BATTERY.value for asset in assets):
         data.setdefault("battery", {})["enabled"] = False

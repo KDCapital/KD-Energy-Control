@@ -122,6 +122,17 @@ class AddDiscoveredDeviceRequest(BaseModel):
     api_version: str = "2"
 
 
+def _disable_unconfigured_devices(config: HemsConfig) -> None:
+    """Schakel een device-configuratie uit als er geen asset meer voor is."""
+    kinds = {asset.kind for asset in config.assets}
+    if AssetKind.BATTERY not in kinds:
+        config.battery.enabled = False
+    if AssetKind.EV_CHARGER not in kinds:
+        config.ev.enabled = False
+    if AssetKind.HEAT_PUMP not in kinds:
+        config.heat_pump.enabled = False
+
+
 def _model(value: Any) -> Any:
     if hasattr(value, "model_dump"):
         return value.model_dump(mode="json")
@@ -527,6 +538,37 @@ def create_app(
             media_type="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="laaddeclaratie-{period}.pdf"'},
         )
+
+    # ------------------------------------------------------------------
+    # Adapters en apparaten verwijderen
+    # ------------------------------------------------------------------
+    @app.delete("/api/adapters/{adapter_id}")
+    async def delete_adapter(adapter_id: str) -> dict[str, Any]:
+        config = runtime.config.model_copy(deep=True)
+        adapter = next((item for item in config.adapters if item.id == adapter_id), None)
+        if adapter is None:
+            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+        removed_assets = [asset for asset in config.assets if asset.adapter == adapter_id]
+        config.adapters = [item for item in config.adapters if item.id != adapter_id]
+        config.assets = [asset for asset in config.assets if asset.adapter != adapter_id]
+        _disable_unconfigured_devices(config)
+        save_config(config, settings.resolved_config_file)
+        restart = runtime.update_config(config)
+        store.audit("ui", "adapter_deleted", {"adapter_id": adapter_id, "assets": [asset.id for asset in removed_assets]})
+        return {"ok": True, "adapter_id": adapter_id, "removed_assets": [asset.id for asset in removed_assets], "restart_required": restart, "config": _model(config)}
+
+    @app.delete("/api/assets/{asset_id}")
+    async def delete_asset(asset_id: str) -> dict[str, Any]:
+        config = runtime.config.model_copy(deep=True)
+        asset = next((item for item in config.assets if item.id == asset_id), None)
+        if asset is None:
+            raise HTTPException(status_code=404, detail="Apparaat niet gevonden")
+        config.assets = [item for item in config.assets if item.id != asset_id]
+        _disable_unconfigured_devices(config)
+        save_config(config, settings.resolved_config_file)
+        restart = runtime.update_config(config)
+        store.audit("ui", "asset_deleted", {"asset_id": asset_id})
+        return {"ok": True, "asset_id": asset_id, "restart_required": restart, "config": _model(config)}
 
     # ------------------------------------------------------------------
     # Plugins en netwerkdiscovery

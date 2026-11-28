@@ -1220,11 +1220,50 @@ function renderAdapterForms() {
     return `<div class="adapter-card">
       <div class="adapter-card-head">
         <div><strong>${esc(adapter.id)}</strong><br><span>${esc(adapter.type)}</span></div>
-        <label class="check-line"><input type="checkbox" data-adapter="${esc(adapter.id)}" data-adapter-enabled="1" ${adapter.enabled ? "checked" : ""}><span>Actief</span></label>
+        <div class="adapter-card-actions">
+          <label class="check-line"><input type="checkbox" data-adapter="${esc(adapter.id)}" data-adapter-enabled="1" ${adapter.enabled ? "checked" : ""}><span>Actief</span></label>
+          <button class="danger-btn" type="button" data-delete-adapter="${esc(adapter.id)}">Verwijderen</button>
+        </div>
       </div>
       <div class="adapter-fields">${inputs}${entities}</div>
     </div>`;
   }).join("") + assetMappingHtml();
+  $$("#adapterForms [data-delete-adapter]").forEach((button) => {
+    button.addEventListener("click", () => deleteAdapter(button.dataset.deleteAdapter));
+  });
+  $$("#adapterForms [data-delete-asset]").forEach((button) => {
+    button.addEventListener("click", () => deleteAsset(button.dataset.deleteAsset));
+  });
+}
+
+async function deleteAdapter(adapterId) {
+  if (!confirm(`Adapter ${adapterId} en bijbehorende apparaten verwijderen?`)) return;
+  try {
+    const result = await api(`adapters/${encodeURIComponent(adapterId)}`, { method: "DELETE" });
+    toast(`Adapter ${adapterId} verwijderd.${result.restart_required ? " Herstart de App." : ""}`, "ok", 6000);
+    if (result.restart_required) {
+      state.alertDismissed = false;
+      $("#alertText").textContent = "Adapter verwijderd. Herstart de App om de wijziging door te voeren.";
+      $("#alertBanner").classList.remove("hidden");
+    }
+    await loadConfig();
+    renderSettings();
+  } catch (error) { toast(error.message, "err", 6000); }
+}
+
+async function deleteAsset(assetId) {
+  if (!confirm(`Apparaat ${assetId} verwijderen?`)) return;
+  try {
+    const result = await api(`assets/${encodeURIComponent(assetId)}`, { method: "DELETE" });
+    toast(`Apparaat ${assetId} verwijderd.${result.restart_required ? " Herstart de App." : ""}`, "ok", 6000);
+    if (result.restart_required) {
+      state.alertDismissed = false;
+      $("#alertText").textContent = "Apparaat verwijderd. Herstart de App om de wijziging door te voeren.";
+      $("#alertBanner").classList.remove("hidden");
+    }
+    await loadConfig();
+    renderSettings();
+  } catch (error) { toast(error.message, "err", 6000); }
 }
 
 function assetMappingHtml() {
@@ -1235,12 +1274,13 @@ function assetMappingHtml() {
       <div><strong>Apparaattoewijzing</strong><br><span>welke adapter beheert welk apparaat</span></div>
     </div>
     <div class="table-wrap"><table class="data-table compact">
-      <thead><tr><th>Apparaat</th><th>Type</th><th>Adapter</th><th>Actief</th></tr></thead>
+      <thead><tr><th>Apparaat</th><th>Type</th><th>Adapter</th><th>Actief</th><th>Actie</th></tr></thead>
       <tbody>${state.config.assets.map((asset) => `<tr>
         <td>${esc(asset.name)} <span class="muted">(${esc(asset.id)})</span></td>
         <td>${esc(asset.kind)}</td>
         <td><select data-asset-adapter="${esc(asset.id)}">${adapters.map((adapter) => `<option value="${esc(adapter.id)}" ${asset.adapter === adapter.id ? "selected" : ""}>${esc(adapter.id)} — ${esc(adapter.type)}${adapter.enabled ? "" : " (uit)"}</option>`).join("")}</select></td>
         <td><input type="checkbox" data-asset-enabled="${esc(asset.id)}" ${asset.enabled ? "checked" : ""}></td>
+        <td><button class="danger-btn" type="button" data-delete-asset="${esc(asset.id)}">Verwijderen</button></td>
       </tr>`).join("")}</tbody>
     </table></div>
     <p class="form-note">Zet de simulator uit zodra een echte meter, laadpaal of omvormer is gekoppeld. Elk apparaat hoort precies één adapter te hebben.</p>

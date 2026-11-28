@@ -91,6 +91,9 @@ scripts/stage_ha_app.sh /addons/kd_energy_control
 Daarna: **Add-on Store → ⋮ → Check for updates → Local add-ons → KD Energy Control**.
 Dit is handig voor ontwikkeling of een private fork.
 
+Een adapter of apparaat verwijderen kan met de **Verwijderen**-knop in
+**Instellingen → Apparaten & adapters**. De App vraagt daarna om een herstart.
+
 ### App-opties
 
 | Optie | Betekenis |

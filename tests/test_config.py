@@ -149,3 +149,17 @@ def test_homewizard_tls_hostname_is_normalized() -> None:
     adapter = next(item for item in config.adapters if item.id == "hw")
     assert adapter.options["product_type"] == "p1dongle"
     assert adapter.options["tls_hostname"] == "appliance/p1dongle/5c2faf49137a"
+
+
+def test_load_config_removes_disabled_placeholders(tmp_path: Path) -> None:
+    data = APP_DEFAULT_CONFIG.model_dump(mode="json")
+    data["adapters"] = [
+        {"id": "dsmr", "type": "dsmr_p1", "enabled": False, "options": {}},
+        {"id": "ocpp", "type": "ocpp", "enabled": False, "options": {}},
+        {"id": "modbus", "type": "modbus", "enabled": False, "options": {}},
+    ]
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    config = load_config(path)
+    assert config.adapters == []
+    assert config.assets == []

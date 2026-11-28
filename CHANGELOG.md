@@ -3,6 +3,23 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.3.2] — 2026-11-28
+
+### Toegevoegd
+
+- **Verwijderknop** per adapter en per apparaat in **Instellingen → Apparaten & adapters**.
+  Verwijderen gebeurt met bevestiging; de configuratie wordt opgeslagen en de App
+  vraagt om een herstart.
+- `DELETE /api/adapters/{id}` en `DELETE /api/assets/{id}`.
+
+### Gewijzigd
+
+- De standaardconfiguratie bevat geen lege DSMR-, OCPP-, Modbus-, HA-bridge- of
+  SG-Ready-placeholders meer. Alleen de HomeWizard P1-plugin wordt nu gebruikt.
+- Bij een upgrade worden uitgeschakelde placeholder-adapters zonder assets
+  automatisch opgeruimd. Een echt geconfigureerde adapter blijft staan.
+- De simulator en alle bijbehorende demo-assets blijven test-only.
+
 ## [1.3.1] — 2026-11-28
 
 ### Opgelost

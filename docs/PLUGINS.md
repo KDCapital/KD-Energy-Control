@@ -70,9 +70,13 @@ POST /api/discovery/add       {"plugin_id":"homewizard_p1", ..., "token":"..."}
 
 Discovery voegt **nooit** automatisch een meter toe. De gebruiker bevestigt de
 kaart in de UI. Zo kan een bestaande DSMR-meter niet stilzwijgend worden
-vervangen. Als de bestaande gridmeter de simulator is, neemt de nieuwe plugin de
-bestaande `grid`-asset over. In de testconfiguratie blijft de simulator voor
-PV/accu/EV beschikbaar; de productieconfiguratie bevat geen simulator.
+vervangen. In de testconfiguratie blijft de simulator voor PV/accu/EV beschikbaar;
+de productieconfiguratie bevat geen simulator.
+
+Een adapter of los apparaat verwijderen kan met **Verwijderen** in
+**Instellingen → Apparaten & adapters**. De API-endpoints zijn
+`DELETE /api/adapters/{id}` en `DELETE /api/assets/{id}`. Na verwijderen is een
+herstart nodig.
 
 ### Netwerk in Docker en Home Assistant
 

@@ -196,3 +196,26 @@ def test_homewizard_mdns_p1_uses_certificate_product_name() -> None:
     device = _device_from_props(ApiP1Info())
     assert device is not None
     assert device.metadata["tls_hostname"] == "appliance/p1dongle/5c2faf49137a"
+
+
+def test_delete_adapter_and_asset_endpoints(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'delete.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
+    config.setup_completed = True
+    runtime = HemsRuntime(settings, config, store)
+    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
+    with client:
+        added = client.post(
+            "/api/discovery/add",
+            json={"plugin_id": "homewizard_p1", "host": "192.0.2.10", "serial": "AABBCCDDEEFF", "token": "tok"},
+        ).json()
+        adapter_id = added["adapter_id"]
+        asset_id = added["asset_id"]
+        deleted_asset = client.delete(f"/api/assets/{asset_id}")
+        assert deleted_asset.status_code == 200
+        assert runtime.config.asset(asset_id) is None
+        deleted_adapter = client.delete(f"/api/adapters/{adapter_id}")
+        assert deleted_adapter.status_code == 200
+        assert not any(adapter.id == adapter_id for adapter in runtime.config.adapters)
+        assert client.delete(f"/api/adapters/{adapter_id}").status_code == 404
