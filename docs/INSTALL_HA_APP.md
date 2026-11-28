@@ -75,7 +75,8 @@ vraagt eenmalig om op de fysieke knop te drukken voor de API v2-token. Voor
 API v1 zet je **Lokale API** aan in de HomeWizard-app en voeg je de kaart met
 **API 1** toe; dat werkt zonder token. Activeer
 daarna DSMR P1, OCPP, Modbus of de Home Assistant-bridge waar nodig. Koppel bij
-**Apparaattoewijzing** elk apparaat aan de juiste adapter en herstart de App.
+**Apparaattoewijzing** elk apparaat aan de juiste adapter. Adapters worden live
+herladen; een herstart is niet nodig.
 
 Zie [`PLUGINS.md`](PLUGINS.md) voor de pluginarchitectuur en het toevoegen van
 HomeWizard P1.

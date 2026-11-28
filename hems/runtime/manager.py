@@ -66,6 +66,25 @@ class AdapterManager:
                 logger.exception("Adapter %s starten mislukt", adapter.adapter_id)
         return errors
 
+    async def reload(self, config: HemsConfig) -> list[str]:
+        """Vervang alle adapters live door de configuratie van *config*.
+
+        Bouwt eerst de nieuwe set, stopt daarna de oude en start de nieuwe. Zo
+        blijft een configuratiefout de bestaande koppelingen niet breken.
+        """
+        new_adapters = build_adapters(config)
+        await self.stop_all()
+        self.config = config
+        self.adapters = new_adapters
+        self.asset_adapter = {
+            asset.id: asset.adapter
+            for asset in config.assets
+            if asset.adapter in new_adapters
+        }
+        if not new_adapters:
+            return []
+        return await self.start_all()
+
     async def stop_all(self) -> None:
         for adapter in self.adapters.values():
             try:

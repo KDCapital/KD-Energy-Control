@@ -135,8 +135,9 @@ def test_discovery_add_endpoint_creates_adapter_and_asset(tmp_path) -> None:
         assert response.status_code == 200
         data = response.json()
         assert data["ok"] is True
-        assert data["restart_required"] is True
+        assert data["restart_required"] is False
         assert data["asset_id"] == "grid"
+        assert runtime.adapters.adapters.get(data["adapter_id"]) is not None
         devices = client.get("/api/devices").json()["devices"]
         assert any(device["config"]["kind"] == "grid_meter" for device in devices)
         assert runtime.config.asset("grid") is not None
@@ -218,6 +219,7 @@ def test_delete_adapter_and_asset_endpoints(tmp_path) -> None:
         deleted_adapter = client.delete(f"/api/adapters/{adapter_id}")
         assert deleted_adapter.status_code == 200
         assert not any(adapter.id == adapter_id for adapter in runtime.config.adapters)
+        assert adapter_id not in runtime.adapters.adapters
         assert client.delete(f"/api/adapters/{adapter_id}").status_code == 404
 
 

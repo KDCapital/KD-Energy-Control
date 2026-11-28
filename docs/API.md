@@ -32,8 +32,10 @@ Publiceer de webinterface niet rechtstreeks op internet zonder token en firewall
 | GET | `/api/meta` | Strategieën, belastingtabellen, netbeheerders, versie. |
 | PUT | `/api/strategy` | Body `{"strategy": "..."}`; past alleen de strategie aan. |
 
-`restart_required` is `true` als adapter- of asset-koppelingen zijn gewijzigd. De app
-blijft draaien met de oude koppelingen tot een herstart.
+Adapter- en assetwijzigingen worden **live toegepast**: oude adapters worden gestopt,
+nieuwe gestart en de huistoestand wordt opnieuw gelezen. `restart_required` is
+daarom normaal `false`; alleen bij een mislukte herlaadactie verschijnt een
+waarschuwing in de status.
 
 ## Prijzen, voorspelling en plan
 

@@ -107,7 +107,7 @@ Voor v2 is een eenmalige koppeling nodig.
 2. Zet **Lokale API** aan.
 3. Open **Instellingen → Apparaten & adapters → Apparaat toevoegen** en scan.
 4. Kies de kaart met **API 1** en klik **Voeg toe als slimme meter**.
-5. Herstart de App.
+5. De adapter start direct; een herstart is niet nodig.
 
 Als de v1-kaart niet verschijnt (bijvoorbeeld door een VLAN of mDNS-filter),
 vul je bij **Apparaat toevoegen** het IP-adres in, kies je **v1** en klik je op
@@ -124,7 +124,7 @@ Gebruik op termijn v2.
 4. Druk één keer op de fysieke knop van de P1-meter.
 5. Klik opnieuw op **Koppel P1-meter**. De token wordt opgeslagen in de
    adapterconfiguratie (lokaal, niet naar buiten gestuurd).
-6. Klik **Voeg toe als slimme meter** en herstart de App.
+6. Klik **Voeg toe als slimme meter**; de adapter start direct.
 
 Bij v2 leest de plugin eerst de CN/SAN uit het certificaat en gebruikt de exacte
 HomeWizard-hostnaam (`appliance/.../<serial>`) voor de daaropvolgende

@@ -732,9 +732,15 @@ class HemsRuntime:
 
     def update_config(self, config: HemsConfig) -> bool:
         """Pas niet-adapterinstellingen live toe. Retourneert True als herstart nodig is."""
-        old_adapters = [(adapter.id, adapter.type, adapter.enabled) for adapter in self.config.adapters]
+        old_adapters = [
+            (adapter.id, adapter.type, adapter.enabled, repr(sorted(adapter.options.items())))
+            for adapter in self.config.adapters
+        ]
         old_assets = [(asset.id, asset.adapter, asset.kind) for asset in self.config.assets]
-        new_adapters = [(adapter.id, adapter.type, adapter.enabled) for adapter in config.adapters]
+        new_adapters = [
+            (adapter.id, adapter.type, adapter.enabled, repr(sorted(adapter.options.items())))
+            for adapter in config.adapters
+        ]
         new_assets = [(asset.id, asset.adapter, asset.kind) for asset in config.assets]
         restart = old_adapters != new_adapters or old_assets != new_assets
         self.config = config
@@ -746,9 +752,28 @@ class HemsRuntime:
         self.ledger.config = config
         self.ledger.ev_costs.config = config
         self.restart_required = restart
-        if restart:
-            self.warnings.append("Adapterconfiguratie gewijzigd; herstart de app om de nieuwe koppelingen te laden.")
         return restart
+
+    async def apply_config(self, config: HemsConfig) -> bool:
+        """Pas configuratie live toe en herlaad adapters zonder app-herstart."""
+        needs_reload = self.update_config(config)
+        if not needs_reload:
+            return False
+        try:
+            await self.adapters.safe_defaults()
+        except Exception as exc:
+            self.warnings.append(f"Veilige stand voor adapterherlaad mislukt: {exc}")
+        async with self._read_lock:
+            errors = await self.adapters.reload(config)
+        self.warnings.extend(errors)
+        self.restart_required = False
+        self.deadman.touch()
+        self._last_house_read = 0.0
+        try:
+            await self.refresh_house(force=True)
+        except Exception as exc:
+            self.warnings.append(f"Huistoestand na adapterherlaad mislukt: {exc}")
+        return False
 
 
 def _optional_float(value: Any) -> float | None:

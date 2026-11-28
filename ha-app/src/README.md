@@ -92,7 +92,8 @@ Daarna: **Add-on Store → ⋮ → Check for updates → Local add-ons → KD En
 Dit is handig voor ontwikkeling of een private fork.
 
 Een adapter of apparaat verwijderen kan met de **Verwijderen**-knop in
-**Instellingen → Apparaten & adapters**. De App vraagt daarna om een herstart.
+**Instellingen → Apparaten & adapters**. Adapters worden direct live herladen;
+een herstart is niet nodig.
 
 ### App-opties
 

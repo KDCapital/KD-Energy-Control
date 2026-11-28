@@ -3,6 +3,19 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.4.2] — 2026-11-28
+
+### Gewijzigd
+
+- Adapters en apparaten worden nu **live herladen** na toevoegen, verwijderen of
+  wijzigen. Een herstart van de App is niet meer nodig.
+- Voor het herladen worden schrijfbare apparaten eerst in een veilige stand
+  gezet; daarna worden oude adapters gestopt en nieuwe gestart.
+- `restart_required` is na een normale configuratiewijziging `false`; de UI toont
+  geen herstartbanner meer.
+- De API past `PUT /api/config`, `POST /api/discovery/add`, `DELETE /api/adapters`
+  en `DELETE /api/assets` direct toe.
+
 ## [1.4.1] — 2026-11-28
 
 ### Toegevoegd

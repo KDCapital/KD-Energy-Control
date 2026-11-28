@@ -314,7 +314,7 @@ def create_app(
             save_config(config, settings.resolved_config_file)
         except OSError as exc:
             raise HTTPException(status_code=500, detail=f"Configuratie opslaan mislukt: {exc}") from exc
-        restart = runtime.update_config(config)
+        restart = await runtime.apply_config(config)
         store.audit("ui", "config_updated", {"restart_required": restart})
         return {"ok": True, "restart_required": restart, "config": _model(config)}
 
@@ -341,7 +341,7 @@ def create_app(
         config = runtime.config.model_copy(deep=True)
         config.optimizer.strategy = body.strategy
         save_config(config, settings.resolved_config_file)
-        runtime.update_config(config)
+        await runtime.apply_config(config)
         store.audit("ui", "strategy_changed", {"strategy": body.strategy.value})
         return {"ok": True, "strategy": body.strategy}
 
@@ -554,7 +554,7 @@ def create_app(
         config.assets = [asset for asset in config.assets if asset.adapter != adapter_id]
         _disable_unconfigured_devices(config)
         save_config(config, settings.resolved_config_file)
-        restart = runtime.update_config(config)
+        restart = await runtime.apply_config(config)
         store.audit("ui", "adapter_deleted", {"adapter_id": adapter_id, "assets": [asset.id for asset in removed_assets]})
         return {"ok": True, "adapter_id": adapter_id, "removed_assets": [asset.id for asset in removed_assets], "restart_required": restart, "config": _model(config)}
 
@@ -567,7 +567,7 @@ def create_app(
         config.assets = [item for item in config.assets if item.id != asset_id]
         _disable_unconfigured_devices(config)
         save_config(config, settings.resolved_config_file)
-        restart = runtime.update_config(config)
+        restart = await runtime.apply_config(config)
         store.audit("ui", "asset_deleted", {"asset_id": asset_id})
         return {"ok": True, "asset_id": asset_id, "restart_required": restart, "config": _model(config)}
 
@@ -713,7 +713,7 @@ def create_app(
             save_config(config, settings.resolved_config_file)
         except OSError as exc:
             raise HTTPException(status_code=500, detail=f"Configuratie opslaan mislukt: {exc}") from exc
-        restart = runtime.update_config(config)
+        restart = await runtime.apply_config(config)
         store.audit(
             "discovery",
             "device_added",

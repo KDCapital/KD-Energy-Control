@@ -1241,7 +1241,7 @@ async function deleteAdapter(adapterId) {
   if (!confirm(`Adapter ${adapterId} en bijbehorende apparaten verwijderen?`)) return;
   try {
     const result = await api(`adapters/${encodeURIComponent(adapterId)}`, { method: "DELETE" });
-    toast(`Adapter ${adapterId} verwijderd.${result.restart_required ? " Herstart de App." : ""}`, "ok", 6000);
+    toast(`Adapter ${adapterId} verwijderd.${result.restart_required ? " Herstart de App." : " De koppeling is direct gestopt."}`, "ok", 6000);
     if (result.restart_required) {
       state.alertDismissed = false;
       $("#alertText").textContent = "Adapter verwijderd. Herstart de App om de wijziging door te voeren.";
@@ -1256,7 +1256,7 @@ async function deleteAsset(assetId) {
   if (!confirm(`Apparaat ${assetId} verwijderen?`)) return;
   try {
     const result = await api(`assets/${encodeURIComponent(assetId)}`, { method: "DELETE" });
-    toast(`Apparaat ${assetId} verwijderd.${result.restart_required ? " Herstart de App." : ""}`, "ok", 6000);
+    toast(`Apparaat ${assetId} verwijderd.${result.restart_required ? " Herstart de App." : " De koppeling is direct bijgewerkt."}`, "ok", 6000);
     if (result.restart_required) {
       state.alertDismissed = false;
       $("#alertText").textContent = "Apparaat verwijderd. Herstart de App om de wijziging door te voeren.";
