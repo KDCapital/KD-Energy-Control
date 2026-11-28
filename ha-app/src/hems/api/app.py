@@ -108,6 +108,11 @@ class PairRequest(BaseModel):
     api_version: str = "2"
 
 
+class RegisterReadRequest(BaseModel):
+    address: int = Field(ge=0, le=65535)
+    count: int = Field(default=64, ge=1, le=125)
+
+
 class SetupPreviewRequest(BaseModel):
     plugin_id: str
     model: str = ""
@@ -676,6 +681,25 @@ def create_app(
         if data is None:
             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
         return data
+
+    @app.post("/api/diagnostics/{adapter_id}/registers")
+    async def read_registers(adapter_id: str, body: RegisterReadRequest) -> dict[str, Any]:
+        adapter = runtime.adapters.adapters.get(adapter_id)
+        if adapter is None:
+            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+        try:
+            values = await adapter.read_register_block(body.address, body.count)
+        except NotImplementedError as exc:
+            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen registeruitlezing") from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Registers lezen mislukt: {exc}") from exc
+        return {
+            "adapter_id": adapter_id,
+            "address": body.address,
+            "count": len(values),
+            "registers": values,
+            "hex": [f"0x{value:04X}" for value in values],
+        }
 
     # ------------------------------------------------------------------
     # Generieke device-setupwizard

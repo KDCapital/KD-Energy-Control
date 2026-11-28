@@ -212,6 +212,11 @@ class DeyeAdapter(Adapter):
         )
 
 
+    async def read_register_block(self, address: int, count: int) -> list[int]:
+        if not 0 <= address <= 65535 or not 1 <= count <= 125:
+            raise ValueError("ongeldig registerbereik")
+        return await self._transport.read_holding(address, count)
+
     def diagnostics(self) -> dict[str, Any]:
         data = super().diagnostics()
         data.update(

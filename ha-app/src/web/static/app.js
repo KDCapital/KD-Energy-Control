@@ -1274,8 +1274,32 @@ function renderDiagnostics(data) {
   if (data.decoded && typeof data.decoded === "object") {
     html += `<h4>Gedecodeerd</h4><pre class="diag-json">${esc(JSON.stringify(data.decoded, null, 2))}</pre>`;
   }
+  if (data.plugin === "deye") {
+    html += `<h4>Registerblok uitlezen</h4><div class="diag-register-read">
+      <label><span>Startadres</span><input type="number" id="diagRegAddress" value="1100"></label>
+      <label><span>Aantal</span><input type="number" id="diagRegCount" value="64" min="1" max="125"></label>
+      <button class="secondary-btn" type="button" id="diagRegRead">Lees registers</button>
+    </div><pre class="diag-json" id="diagRegResult">Nog niet uitgelezen.</pre>`;
+  }
   html += `<details><summary>Volledige diagnostiek</summary><pre class="diag-json">${esc(JSON.stringify(data, null, 2))}</pre></details>`;
   body.innerHTML = html;
+  $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
+}
+
+async function readDeyeRegisters() {
+  if (!state.diagnosticsAdapter) return;
+  const address = Number($("#diagRegAddress")?.value || 1100);
+  const count = Number($("#diagRegCount")?.value || 64);
+  const result = $("#diagRegResult");
+  result.textContent = "Lezen…";
+  try {
+    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/registers`, {
+      method: "POST", body: { address, count },
+    });
+    result.textContent = JSON.stringify(data, null, 2);
+  } catch (error) {
+    result.textContent = error.message;
+  }
 }
 
 async function refreshDiagnostics() {

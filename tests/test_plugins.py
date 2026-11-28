@@ -684,3 +684,19 @@ def test_alfen_state_mapping() -> None:
     assert state.extra["connected"] is True
     assert state.extra["charging"] is True
     assert state.phases == 3
+
+
+def test_deye_register_block_read() -> None:
+    config = AdapterConfig(
+        id="deye", type="deye", enabled=True,
+        options={"host": "192.0.2.10", "profile": "deye-sun-12k-sg05lp3-eu-sm2", "transport": "modbus_tcp"},
+    )
+    adapter = DeyeAdapter(config, [])
+    class FakeTransport:
+        async def read_holding(self, address: int, count: int) -> list[int]:
+            assert address == 1100
+            assert count == 4
+            return [1, 2, 3, 4]
+    adapter._transport = FakeTransport()
+    import asyncio
+    assert asyncio.run(adapter.read_register_block(1100, 4)) == [1, 2, 3, 4]

@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.10.1] — 2026-11-28
+
+### Toegevoegd
+
+- **Registerblok-uitlezing** in de Deye-diagnostiek. Met **Ruwe data** kan een
+  bereik zoals `1100–1163` of `146–177` worden uitgelezen, inclusief decimale en
+  hexadecimale waarden.
+- `POST /api/diagnostics/{adapter_id}/registers` voor read-only diagnostiek.
+- Hiermee kunnen Remote-Mode- en TOU-registers vóór implementatie worden
+  gecontroleerd.
+
 ## [1.10.0] — 2026-11-28
 
 ### Toegevoegd
