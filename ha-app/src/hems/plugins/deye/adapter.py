@@ -456,6 +456,7 @@ class DeyeAdapter(Adapter):
                     await self._transport.write_holding(1108, 0)
                     await self._transport.write_holding(1109, 0)
                     await self._transport.write_holding(1111, 0)
+                    await self._transport.write_holding(1110, 0)
                     await self._transport.write_holding(1105, 2)
                     await asyncio.sleep(0.3)
                     await self._transport.write_holding(1100, 0)
@@ -1082,12 +1083,14 @@ class DeyeAdapter(Adapter):
         original_1108 = 0
         original_1110 = 0
         original_130 = 0
+        original_172 = 0
         try:
             async with self._io_lock:
                 original_1105 = await self._read_remote_register(1105)
                 original_1108 = await self._read_remote_register(1108)
                 original_1110 = await self._read_remote_register(1110)
                 original_130 = await self._read_remote_register(130)
+                original_172 = await self._read_remote_register(172)
         except Exception:
             pass
         setpoint = -max(1, min(1200, round(float(power_w) * 1000.0 / self.rated_power_w)))
@@ -1106,6 +1109,7 @@ class DeyeAdapter(Adapter):
             "original_1108": original_1108,
             "original_1110": original_1110,
             "original_130": original_130,
+            "original_172": original_172,
             "soc_before": soc,
             "heartbeats": 0,
             "message": "Batterij-laadtest mode 5 gestart",
@@ -1121,6 +1125,14 @@ class DeyeAdapter(Adapter):
         if not ok:
             await self._restore_battery_charge_settings(state)
             return dict(state)
+        try:
+            async with self._io_lock:
+                await self._transport.write_holding(172, 3)
+        except Exception as exc:
+            state.update(status="failed", message=f"Batterij-laadtest charge-enable mislukt: {exc}")
+            await self._disable_remote()
+            await self._restore_battery_charge_settings(state)
+            return dict(state)
         self._remote_test_task = asyncio.create_task(
             self._finish_remote_battery_charge_test(state, duration_s),
             name=f"deye-remote-battery-charge-test-{self.adapter_id}",
@@ -1134,6 +1146,7 @@ class DeyeAdapter(Adapter):
                 await self._transport.write_holding(1108, int(state.get("original_1108", 0)))
                 await self._transport.write_holding(1110, int(state.get("original_1110", 0)))
                 await self._transport.write_holding(1105, int(state.get("original_1105", 2)))
+                await self._transport.write_holding(172, int(state.get("original_172", 0)))
 
     async def _finish_remote_battery_charge_test(self, state: dict[str, Any], duration_s: float) -> None:
         samples: list[float] = []

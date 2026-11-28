@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.15.2] — 2026-11-28
+
+### Opgelost
+
+- De noodstop zet nu ook `1110` (target-SOC) op 0. Een achtergebleven
+  mode-5-target verhinderde het uitschakelen.
+- De batterij-laadtest schrijft nu ook `172 = 3` (grid + PV charge enable).
+  Dit is de laad-enable die in de directe EMS-route wordt gebruikt.
+- De observatietijd is verlengd naar 15 seconden, omdat de batterij in de
+  vorige test pas na afloop leek te laden.
+
 ## [1.15.1] — 2026-11-28
 
 ### Opgelost
