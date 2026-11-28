@@ -1,9 +1,10 @@
-"""Prijsbronnen: EnergyZero, ENTSO-E en statische terugval.
+"""Prijsbronnen: epexprijzen.nl, EnergyZero, ENTSO-E en statische terugval.
 
-Providers leveren uitsluitend *marktprijzen exclusief btw en zonder Nederlandse
-heffingen*. De tariefmotor voegt daarna inkoopopslag, energiebelasting, btw,
-terugleververgoeding en terugleverkosten toe. Zo blijft de herkomst van elk
-bedrag controleerbaar en testbaar.
+De meeste providers leveren marktprijzen exclusief btw en Nederlandse heffingen.
+epexprijzen.nl levert daarentegen een all-in consumentenprijs inclusief btw,
+energiebelasting en leveranciersopslag; die wordt samen met de losse componenten
+doorgegeven, zodat de tariefmotor niets dubbel optelt. Zo blijft de herkomst van
+elk bedrag controleerbaar en testbaar.
 """
 
 from __future__ import annotations
@@ -30,6 +31,12 @@ class MarketPrice:
     end: datetime
     eur_kwh_excl_vat: float
     source: PriceSource
+    # Alleen gevuld door bronnen die een all-in consumentenprijs leveren
+    # (epexprijzen.nl). De tariefmotor gebruikt deze velden om dubbele
+    # belasting/opslag te voorkomen.
+    all_in_eur_kwh: float | None = None
+    energy_tax_incl_vat: float | None = None
+    supplier_charge_incl_vat: float | None = None
 
 
 def _dedupe_and_sort(prices: list[MarketPrice]) -> list[MarketPrice]:
@@ -113,6 +120,141 @@ class EnergyZeroProvider:
         result = _dedupe_and_sort(prices)
         if not result:
             raise PriceProviderError("EnergyZero leverde geen prijzen voor de gevraagde periode")
+        return result
+
+
+EPEXPRIJZEN_PROVIDERS = (
+    "anwb-energie",
+    "budget-energie",
+    "coolblue-energie",
+    "delta-energie",
+    "easyenergy",
+    "eneco",
+    "energiedirect",
+    "energiek",
+    "energie-vanons",
+    "energyzero",
+    "engie",
+    "essent",
+    "frank-energie",
+    "frank-energie-slim",
+    "greenchoice",
+    "groenpand",
+    "hegg",
+    "innova",
+    "liveenergy",
+    "mega",
+    "nextenergy",
+    "noord-energie",
+    "oxxio",
+    "powerpeers",
+    "pure-energie",
+    "quatt-energy",
+    "samenom",
+    "samsam",
+    "sunergy",
+    "tibber",
+    "tinqe",
+    "vandebron",
+    "vattenfall",
+    "zonneplan",
+)
+
+
+class EpexPrijzenProvider:
+    """Open API van epexprijzen.nl.
+
+    De API levert per leverancier een all-in consumentenprijs (inclusief btw,
+    energiebelasting en leveranciersopslag), plus de gebruikte ``energy_tax`` en
+    ``provider_charge``. De tariefmotor gebruikt die all-in prijs rechtstreeks
+    en splitst haar voor de weergave weer uit, zodat belasting en opslag niet
+    dubbel worden opgeteld.
+
+    Endpoint: ``/api/v1/prices/{provider}/{quarterly|hourly}``. Geen account of
+    API-sleutel nodig.
+    """
+
+    name = "epexprijzen"
+
+    def __init__(
+        self,
+        base_url: str = "https://epexprijzen.nl/api/v1",
+        provider: str = "energyzero",
+        interval: str = "quarterly",
+        timeout_s: float = 15.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self.base_url = base_url.rstrip("/")
+        self.provider = provider.strip().lower()
+        self.interval = interval
+        self.timeout_s = timeout_s
+        self.transport = transport
+        if not self.provider:
+            raise PriceProviderError("epexprijzen.nl vereist een leveranciersnaam")
+        if self.interval not in ("quarterly", "hourly"):
+            raise PriceProviderError("interval moet 'quarterly' of 'hourly' zijn")
+
+    async def fetch(self, start: datetime, end: datetime, tz=DEFAULT_TZ) -> list[MarketPrice]:
+        begin = ceil_to(ensure_utc(start), 15)
+        finish = ensure_utc(end)
+        url = f"{self.base_url}/prices/{self.provider}/{self.interval}"
+        async with httpx.AsyncClient(
+            timeout=self.timeout_s,
+            headers={"User-Agent": "KD-Energy-Control/1.0"},
+            transport=self.transport,
+        ) as client:
+            try:
+                response = await client.get(url)
+                response.raise_for_status()
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 404:
+                    raise PriceProviderError(
+                        f"epexprijzen.nl kent leverancier {self.provider!r} niet"
+                    ) from exc
+                raise PriceProviderError(f"epexprijzen.nl niet bereikbaar: {exc}") from exc
+            except httpx.HTTPError as exc:
+                raise PriceProviderError(f"epexprijzen.nl niet bereikbaar: {exc}") from exc
+        try:
+            payload = response.json()
+        except json.JSONDecodeError as exc:
+            raise PriceProviderError("epexprijzen.nl gaf geen geldige JSON") from exc
+        if not isinstance(payload, dict) or not any(key in payload for key in ("today", "tomorrow")):
+            message = payload.get("error") if isinstance(payload, dict) else "onbekend antwoord"
+            raise PriceProviderError(f"epexprijzen.nl antwoord onbruikbaar: {message}")
+
+        tax = float(payload.get("energy_tax") or 0.0)
+        charge = float(payload.get("provider_charge") or 0.0)
+        step = timedelta(minutes=15 if self.interval == "quarterly" else 60)
+        prices: list[MarketPrice] = []
+        for key in ("today", "tomorrow"):
+            for block in payload.get(key) or []:
+                try:
+                    block_start = ensure_utc(
+                        datetime.fromisoformat(str(block["t"]).replace("Z", "+00:00"))
+                    )
+                    all_in = float(block["price"])
+                except (KeyError, TypeError, ValueError) as exc:
+                    raise PriceProviderError(f"ongeldig prijsblok in epexprijzen.nl-antwoord: {block!r}") from exc
+                block_end = block_start + step
+                if block_end <= begin or block_start >= finish:
+                    continue
+                # Benadering exclusief btw; de motor gebruikt all_in en de
+                # aparte componenten voor de exacte berekening.
+                market_excl_vat = (all_in - tax - charge) / 1.21
+                prices.append(
+                    MarketPrice(
+                        start=block_start,
+                        end=block_end,
+                        eur_kwh_excl_vat=round(market_excl_vat, 8),
+                        source=PriceSource.EPEXPRIJZEN,
+                        all_in_eur_kwh=all_in,
+                        energy_tax_incl_vat=tax,
+                        supplier_charge_incl_vat=charge,
+                    )
+                )
+        result = _dedupe_and_sort(prices)
+        if not result:
+            raise PriceProviderError("epexprijzen.nl leverde geen prijzen voor de gevraagde periode")
         return result
 
 

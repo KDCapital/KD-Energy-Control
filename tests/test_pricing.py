@@ -207,3 +207,85 @@ def test_price_series_lookup() -> None:
     assert series.at(datetime(2027, 1, 1, 1, 0, tzinfo=UTC)) is None
     with pytest.raises(ValueError):
         series.values_for([datetime(2027, 1, 1, 1, 0, tzinfo=UTC)])
+
+
+@pytest.mark.asyncio
+async def test_epexprijzen_provider_normalizes_all_in_price() -> None:
+    from hems.core.pricing.providers import EpexPrijzenProvider
+
+    start = datetime(2026, 11, 28, 10, 0, tzinfo=UTC)
+    payload = {
+        "today": [
+            {"t": (start + timedelta(minutes=15 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"), "price": 0.333162}
+            for i in range(8)
+        ],
+        "energy_tax": 0.11085,
+        "provider_charge": 0.02242,
+        "spot_coefficient": 1,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/prices/energyzero/quarterly")
+        return httpx.Response(200, json=payload)
+
+    provider = EpexPrijzenProvider(provider="energyzero", transport=httpx.MockTransport(handler))
+    prices = await provider.fetch(start, start + timedelta(hours=2))
+    assert len(prices) == 8
+    assert prices[0].all_in_eur_kwh == pytest.approx(0.333162)
+    assert prices[0].energy_tax_incl_vat == pytest.approx(0.11085)
+    assert prices[0].supplier_charge_incl_vat == pytest.approx(0.02242)
+    assert prices[0].eur_kwh_excl_vat == pytest.approx((0.333162 - 0.11085 - 0.02242) / 1.21, abs=1e-6)
+    assert prices[0].source == PriceSource.EPEXPRIJZEN
+
+
+@pytest.mark.asyncio
+async def test_epexprijzen_all_in_price_is_used_verbatim() -> None:
+    from hems.core.pricing.providers import EpexPrijzenProvider
+
+    cfg = config(contract_type="dynamic_quarter", tax_year=2026)
+    start = datetime(2026, 11, 28, 10, 0, tzinfo=UTC)
+    payload = {
+        "today": [
+            {"t": (start + timedelta(minutes=15 * i)).strftime("%Y-%m-%dT%H:%M:%SZ"), "price": 0.333162}
+            for i in range(8)
+        ],
+        "energy_tax": 0.11085,
+        "provider_charge": 0.02242,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=payload)
+
+    provider = EpexPrijzenProvider(provider="energyzero", transport=httpx.MockTransport(handler))
+    market = await provider.fetch(start, start + timedelta(hours=2))
+    series = TariffEngine(cfg).build(market, start, start + timedelta(hours=2))
+    slot = series.slots[0]
+    assert slot.import_eur_kwh == pytest.approx(0.333162, abs=1e-6)
+    assert slot.components["market"] + slot.components["supplier_markup"] + slot.components["energy_tax"] + slot.components["vat"] == pytest.approx(slot.import_eur_kwh, abs=1e-6)
+    assert slot.market_eur_kwh == pytest.approx((0.333162 - 0.11085 - 0.02242) / 1.21, abs=1e-6)
+
+
+@pytest.mark.asyncio
+async def test_epexprijzen_hourly_contract_keeps_all_in_price() -> None:
+    from hems.core.pricing.providers import EpexPrijzenProvider
+
+    cfg = config(contract_type="dynamic_hour", tax_year=2026)
+    start = datetime(2026, 11, 28, 10, 0, tzinfo=UTC)
+    payload = {
+        "today": [
+            {"t": (start + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M:%SZ"), "price": 0.30 + i * 0.01}
+            for i in range(3)
+        ],
+        "energy_tax": 0.11085,
+        "provider_charge": 0.02,
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/quarterly") is False
+        return httpx.Response(200, json=payload)
+
+    provider = EpexPrijzenProvider(provider="energyzero", interval="hourly", transport=httpx.MockTransport(handler))
+    market = await provider.fetch(start, start + timedelta(hours=3))
+    series = TariffEngine(cfg).build(market, start, start + timedelta(hours=3))
+    assert series.slots[0].import_eur_kwh == pytest.approx(0.30, abs=1e-6)
+    assert series.slots[4].import_eur_kwh == pytest.approx(0.31, abs=1e-6)

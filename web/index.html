@@ -317,7 +317,9 @@
             <div class="form-grid">
               <label><span>Contracttype</span><select data-config="tariffs.contract_type"><option value="dynamic_quarter">Dynamisch per kwartier</option><option value="dynamic_hour">Dynamisch per uur</option><option value="fixed">Vast</option><option value="variable">Variabel</option></select></label>
               <label><span>Leverancier</span><input type="text" data-config="tariffs.supplier"></label>
-              <label><span>Prijsbron</span><select data-config="tariffs.price_source"><option value="energyzero">EnergyZero</option><option value="entsoe">ENTSO-E</option><option value="manual">Handmatig / statisch</option></select></label>
+              <label><span>Prijsbron</span><select data-config="tariffs.price_source"><option value="epexprijzen">epexprijzen.nl (open API)</option><option value="energyzero">EnergyZero</option><option value="entsoe">ENTSO-E</option><option value="manual">Handmatig / statisch</option></select></label>
+              <label><span>epexprijzen-leverancier</span><input type="text" data-config="tariffs.epexprijzen_provider" placeholder="energyzero"></label>
+              <label><span>epexprijzen API-URL</span><input type="url" data-config="tariffs.epexprijzen_api_url"></label>
               <label><span>Inkoopopslag (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.supplier_markup_eur_kwh"></label>
               <label><span>Inkoopkosten (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.purchase_fee_eur_kwh"></label>
               <label><span>Terugleververgoeding (€/kWh)</span><input type="number" step="0.001" data-config="tariffs.export_fee_eur_kwh"></label>

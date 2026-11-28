@@ -100,7 +100,7 @@ Controleer na een update:
 
 ## Privacy en beveiliging
 
-* De app verstuurt alleen prijs-, weer- en PV-verzoeken naar EnergyZero/ENTSO-E,
+* De app verstuurt alleen prijs-, weer- en PV-verzoeken naar epexprijzen.nl/EnergyZero/ENTSO-E,
   Open-Meteo, Forecast.Solar of Solcast.
 * Home Assistant-tokens en API-sleutels staan in `/data/config.json`; bescherm dat bestand
   en de back-up.

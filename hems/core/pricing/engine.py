@@ -69,10 +69,51 @@ class TariffEngine:
 
     # -- tariefberekening -----------------------------------------------------
 
-    def _dynamic_prices(self, market_eur_kwh: float, moment: datetime) -> tuple[float, float, dict[str, float]]:
+    def _dynamic_prices(
+        self,
+        market_eur_kwh: float,
+        moment: datetime,
+        *,
+        all_in_eur_kwh: float | None = None,
+        energy_tax_incl_vat: float | None = None,
+        supplier_charge_incl_vat: float | None = None,
+    ) -> tuple[float, float, dict[str, float], float]:
         tariffs = self.config.tariffs
         table = self.tax_table(moment)
         vat = table.vat_factor
+
+        if all_in_eur_kwh is not None:
+            # epexprijzen.nl levert een all-in prijs inclusief btw,
+            # energiebelasting en leveranciersopslag. We nemen die prijs één
+            # op één over en splitsen haar voor de weergave uit.
+            tax_incl = (
+                energy_tax_incl_vat
+                if energy_tax_incl_vat is not None
+                else table.energy_tax_electricity_incl_vat
+            )
+            charge_incl = supplier_charge_incl_vat or 0.0
+            tax_excl = tax_incl / vat
+            charge_excl = charge_incl / vat
+            market_excl = all_in_eur_kwh / vat - tax_excl - charge_excl
+            import_price = all_in_eur_kwh
+            supply = market_excl + charge_excl
+            export_gross = market_excl + tariffs.export_fee_eur_kwh
+            if tariffs.export_fee_pct_of_supply is not None:
+                export_gross = max(export_gross, tariffs.export_fee_pct_of_supply * supply)
+            export_price = export_gross - tariffs.teruglever_kosten_eur_kwh
+            vat_amount = import_price - (market_excl + charge_excl + tax_excl)
+            components = {
+                "market": round(market_excl, 6),
+                "supplier_markup": round(charge_excl, 6),
+                "purchase_fee": 0.0,
+                "energy_tax": round(tax_excl, 6),
+                "vat": round(vat_amount, 6),
+                "export_fee": round(tariffs.export_fee_eur_kwh, 6),
+                "teruglever_kosten": round(tariffs.teruglever_kosten_eur_kwh, 6),
+                "all_in": round(all_in_eur_kwh, 6),
+            }
+            return round(import_price, 6), round(export_price, 6), components, round(market_excl, 8)
+
         supply = market_eur_kwh + tariffs.supplier_markup_eur_kwh + tariffs.purchase_fee_eur_kwh
         tax_excl = table.energy_tax_electricity_excl_vat
         import_price = (supply + tax_excl) * vat
@@ -92,7 +133,7 @@ class TariffEngine:
             "export_fee": round(tariffs.export_fee_eur_kwh, 6),
             "teruglever_kosten": round(tariffs.teruglever_kosten_eur_kwh, 6),
         }
-        return round(import_price, 6), round(export_price, 6), components
+        return round(import_price, 6), round(export_price, 6), components, round(market_eur_kwh, 8)
 
     def _fixed_prices(self, moment: datetime) -> tuple[float, float, dict[str, float]]:
         tariffs = self.config.tariffs
@@ -125,10 +166,20 @@ class TariffEngine:
         market_eur_kwh: float,
         *,
         source: PriceSource = PriceSource.MANUAL,
+        all_in_eur_kwh: float | None = None,
+        energy_tax_incl_vat: float | None = None,
+        supplier_charge_incl_vat: float | None = None,
     ) -> PriceSlot:
         start, end = ensure_utc(start), ensure_utc(end)
+        effective_market = market_eur_kwh
         if self.config.tariffs.is_dynamic:
-            import_price, export_price, components = self._dynamic_prices(market_eur_kwh, start)
+            import_price, export_price, components, effective_market = self._dynamic_prices(
+                market_eur_kwh,
+                start,
+                all_in_eur_kwh=all_in_eur_kwh,
+                energy_tax_incl_vat=energy_tax_incl_vat,
+                supplier_charge_incl_vat=supplier_charge_incl_vat,
+            )
         else:
             import_price, export_price, components = self._fixed_prices(start)
 
@@ -142,7 +193,7 @@ class TariffEngine:
             end=end,
             import_eur_kwh=round(import_price, 6),
             export_eur_kwh=round(export_price, 6),
-            market_eur_kwh=round(market_eur_kwh, 6),
+            market_eur_kwh=round(effective_market, 6),
             components=components,
             source=source,
             saldering=saldering,
@@ -156,14 +207,38 @@ class TariffEngine:
                 return price
         return None
 
-    def _hourly_market(self, starts: list[datetime], market: list[MarketPrice]) -> dict[datetime, float]:
-        grouped: dict[datetime, list[float]] = defaultdict(list)
+    def _hourly_market(self, starts: list[datetime], market: list[MarketPrice]) -> dict[datetime, MarketPrice]:
+        grouped: dict[datetime, list[MarketPrice]] = defaultdict(list)
         for start in starts:
             block = self._match_market(start, market)
             if block is None:
                 continue
-            grouped[start.replace(minute=0, second=0, microsecond=0)].append(block.eur_kwh_excl_vat)
-        return {hour: sum(values) / len(values) for hour, values in grouped.items() if values}
+            grouped[start.replace(minute=0, second=0, microsecond=0)].append(block)
+        return {
+            hour: self._average_market(blocks, hour, hour + timedelta(hours=1))
+            for hour, blocks in grouped.items()
+            if blocks
+        }
+
+    @staticmethod
+    def _average_market(blocks: list[MarketPrice], start: datetime, end: datetime) -> MarketPrice:
+        def average(attribute: str) -> float | None:
+            values = [
+                value
+                for block in blocks
+                if (value := getattr(block, attribute)) is not None
+            ]
+            return sum(values) / len(values) if values else None
+
+        return MarketPrice(
+            start=start,
+            end=end,
+            eur_kwh_excl_vat=sum(block.eur_kwh_excl_vat for block in blocks) / len(blocks),
+            source=blocks[0].source,
+            all_in_eur_kwh=average("all_in_eur_kwh"),
+            energy_tax_incl_vat=average("energy_tax_incl_vat"),
+            supplier_charge_incl_vat=average("supplier_charge_incl_vat"),
+        )
 
     def build(
         self,
@@ -195,11 +270,14 @@ class TariffEngine:
         warnings: list[str] = []
         for slot_start in starts:
             block = self._match_market(slot_start, market)
+            metadata: MarketPrice | None = None
             if hourly:
                 hour_start = slot_start.replace(minute=0, second=0, microsecond=0)
-                market_price = hour_prices.get(hour_start, fallback)
-                covered = hour_start in hour_prices
+                metadata = hour_prices.get(hour_start)
+                market_price = metadata.eur_kwh_excl_vat if metadata is not None else fallback
+                covered = metadata is not None
             elif block is not None:
+                metadata = block
                 market_price = block.eur_kwh_excl_vat
                 covered = True
             else:
@@ -207,8 +285,20 @@ class TariffEngine:
                 covered = False
             if not covered:
                 missing += 1
-            effective_source = (block.source if block is not None else PriceSource.FALLBACK) if source is None else source
-            slots.append(self.price_for(slot_start, slot_start + timedelta(minutes=QUARTER_MINUTES), market_price, source=effective_source))
+            effective_source = (
+                metadata.source if metadata is not None else PriceSource.FALLBACK
+            ) if source is None else source
+            slots.append(
+                self.price_for(
+                    slot_start,
+                    slot_start + timedelta(minutes=QUARTER_MINUTES),
+                    market_price,
+                    source=effective_source,
+                    all_in_eur_kwh=metadata.all_in_eur_kwh if metadata else None,
+                    energy_tax_incl_vat=metadata.energy_tax_incl_vat if metadata else None,
+                    supplier_charge_incl_vat=metadata.supplier_charge_incl_vat if metadata else None,
+                )
+            )
 
         if missing:
             warnings.append(
@@ -253,11 +343,39 @@ class PriceService:
         self.engine = TariffEngine(config, self.tz)
 
     async def get_prices(self, start: datetime, end: datetime) -> PriceSeries:
-        from .providers import EnergyZeroProvider, EntsoeProvider, PriceProviderError, StaticProvider
+        from .providers import (
+            EnergyZeroProvider,
+            EntsoeProvider,
+            EpexPrijzenProvider,
+            PriceProviderError,
+            StaticProvider,
+        )
 
         warnings: list[str] = []
         market: list[MarketPrice] = []
-        if self.config.tariffs.price_source == PriceSource.ENERGYZERO:
+        if self.config.tariffs.price_source == PriceSource.EPEXPRIJZEN:
+            interval = (
+                "hourly"
+                if self.config.tariffs.contract_type == ContractType.DYNAMIC_HOUR
+                else "quarterly"
+            )
+            try:
+                market = await EpexPrijzenProvider(
+                    self.config.tariffs.epexprijzen_api_url,
+                    self.config.tariffs.epexprijzen_provider,
+                    interval,
+                ).fetch(start, end, self.tz)
+            except PriceProviderError as exc:
+                warnings.append(f"epexprijzen.nl mislukt: {exc}")
+            if not market:
+                # Gecontroleerde terugval op EnergyZero als de open API tijdelijk
+                # niet bereikbaar is.
+                try:
+                    market = await EnergyZeroProvider(self.config.tariffs.price_api_url).fetch(start, end, self.tz)
+                    warnings.append("Teruggevallen op EnergyZero voor deze prijscyclus.")
+                except PriceProviderError as exc:
+                    warnings.append(f"EnergyZero-terugval mislukt: {exc}")
+        elif self.config.tariffs.price_source == PriceSource.ENERGYZERO:
             try:
                 market = await EnergyZeroProvider(self.config.tariffs.price_api_url).fetch(start, end, self.tz)
             except PriceProviderError as exc:

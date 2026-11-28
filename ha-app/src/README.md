@@ -14,7 +14,7 @@ veiligheidslus van 1 seconde bewaakt de hoofdzekering, onafhankelijk van de solv
 
 | Laag | Wat het doet |
 |---|---|
-| **Prijzen** | EnergyZero- en ENTSO-E-koppeling, 15-minuten- en uurcontracten, 2026/2027-belastingtabellen, saldering t/m 2026, terugleververgoeding en terugleverkosten. |
+| **Prijzen** | epexprijzen.nl open API (standaard), EnergyZero- en ENTSO-E-koppeling, 15-minuten- en uurcontracten, 2026/2027-belastingtabellen, saldering t/m 2026, terugleververgoeding en terugleverkosten. |
 | **MPC / MILP** | CVXPY + HiGHS met 96 kwartieren, batterij-SoC, EV-minimumstroom (binair), warmtepomp, zekeringgrens, curtailment en vier strategieën. Heuristische fallback als de solver faalt. |
 | **Veiligheid** | 1s Dynamic Load Balancing op P1-fasestromen, write-throttling tegen EEPROM-slijtage, dead-man's switch en veilige OCPP/SG-Ready-terugval. |
 | **Grootboek** | SQLite (optioneel PostgreSQL), kwartierallocatie naar net/zon/batterij, kosten per apparaat, dag- en maandrapportages. |
@@ -144,6 +144,12 @@ domotica. Deze app isoleert de optimalisatie, het grootboek en de veiligheidsreg
 een eigen container. Home Assistant blijft een optionele UI en apparatenbrug.
 
 ## Tarieven en fiscale uitgangspunten
+
+De standaardprijsbron is de open API van **epexprijzen.nl**. Die levert per leverancier
+een all-in consumentenprijs inclusief btw, energiebelasting en leveranciersopslag. De
+tariefmotor splitst die prijs voor de weergave weer uit, zodat niets dubbel wordt geteld.
+Wil je EnergyZero of ENTSO-E gebruiken, kies dat dan in **Instellingen → Contract &
+tarief** of zet `price_source` in de configuratie.
 
 De tariefmotor rekent per kwartier met:
 

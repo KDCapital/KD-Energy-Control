@@ -84,6 +84,7 @@ class ContractType(StrEnum):
 
 class PriceSource(StrEnum):
     ENERGYZERO = "energyzero"
+    EPEXPRIJZEN = "epexprijzen"
     ENTSOE = "entsoe"
     MANUAL = "manual"
     FIXED = "fixed"

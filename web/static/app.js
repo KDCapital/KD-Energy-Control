@@ -735,6 +735,7 @@ function renderTariffBreakdown() {
     export_fee: "terugleververgoeding",
     teruglever_kosten: "terugleverkosten",
     saldering: "saldering",
+    all_in: "all-in",
   };
   const chips = Object.entries(price.components || {}).filter(([, value]) => abs(value) > 0.000001).map(([key, value]) => `<div class="tariff-chip"><span>${esc(labels[key] || key)}</span><strong>${num(value * 100, 2)} ct</strong></div>`);
   chips.push(`<div class="tariff-chip"><span>inkoop totaal</span><strong>${num(price.import_eur_kwh * 100, 2)} ct</strong></div>`);

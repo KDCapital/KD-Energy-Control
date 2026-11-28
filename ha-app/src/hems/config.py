@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 
 
 # ---------------------------------------------------------------------------
@@ -206,8 +206,10 @@ class TariffConfig(BaseModel):
 
     contract_type: ContractType = ContractType.DYNAMIC_QUARTER
     supplier: str = "EnergyZero"
-    price_source: PriceSource = PriceSource.ENERGYZERO
+    price_source: PriceSource = PriceSource.EPEXPRIJZEN
     price_api_url: str = "https://public.api.energyzero.nl/public/v1/prices"
+    epexprijzen_api_url: str = "https://epexprijzen.nl/api/v1"
+    epexprijzen_provider: str = "energyzero"
     entsoe_token: str = ""
     entsoe_area: str = "10YNL----------L"
     tax_year: int | None = None
@@ -550,7 +552,8 @@ def _default_config() -> HemsConfig:
         tariffs=TariffConfig(
             contract_type=ContractType.DYNAMIC_QUARTER,
             supplier="EnergyZero",
-            price_source=PriceSource.ENERGYZERO,
+            price_source=PriceSource.EPEXPRIJZEN,
+            epexprijzen_provider="energyzero",
             supplier_markup_eur_kwh=0.0,
             teruglever_kosten_eur_kwh=0.0,
             fixed_import_eur_kwh=0.30,
@@ -699,6 +702,8 @@ def apply_ha_options(config: HemsConfig, options_path: Path) -> HemsConfig:
 
     set_if("strategy", "optimizer", "strategy")
     set_if("contract_type", "tariffs", "contract_type")
+    set_if("price_source", "tariffs", "price_source")
+    set_if("epexprijzen_provider", "tariffs", "epexprijzen_provider")
     set_if("supplier_markup", "tariffs", "supplier_markup_eur_kwh", float)
     set_if("teruglever_kosten", "tariffs", "teruglever_kosten_eur_kwh", float)
     set_if("tax_year", "tariffs", "tax_year", int)

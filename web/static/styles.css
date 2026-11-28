@@ -171,7 +171,7 @@ h1 { margin: 0; font-size: clamp(24px, 2.5vw, 34px); line-height: 1.12; letter-s
 
 .select-wrap { display: flex; flex-direction: column; gap: 5px; }
 .select-wrap span { font-size: 11px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .8px; }
-select, input[type="text"], input[type="number"], input[type="password"], input[type="time"], input[type="month"], input[type="date"] {
+select, input[type="text"], input[type="number"], input[type="password"], input[type="time"], input[type="month"], input[type="date"], input[type="url"] {
   border: 1px solid var(--line-strong); background: var(--panel-solid); color: var(--text);
   padding: 10px 12px; border-radius: 10px; outline: none; transition: 150ms ease; min-width: 0;
 }

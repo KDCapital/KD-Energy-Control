@@ -44,8 +44,10 @@ De veiligheidslus gebruikt `fuse_a − safety_margin_a` als harde grens per fase
 | Veld | Betekenis |
 |---|---|
 | `contract_type` | `dynamic_quarter`, `dynamic_hour`, `fixed`, `variable`. |
-| `price_source` | `energyzero`, `entsoe`, `manual`. |
-| `supplier_markup_eur_kwh` | Inkoopopslag excl. btw. |
+| `price_source` | `epexprijzen`, `energyzero`, `entsoe`, `manual`. |
+| `epexprijzen_provider` | Leveranciersslug voor epexprijzen.nl, bijvoorbeeld `energyzero`, `zonneplan`, `frank-energie`, `tibber`. |
+| `epexprijzen_api_url` | Basis-URL van de open API (standaard `https://epexprijzen.nl/api/v1`). |
+| `supplier_markup_eur_kwh` | Inkoopopslag excl. btw; wordt bij `epexprijzen` niet opgeteld omdat de API-opslag al in de all-in prijs zit. |
 | `purchase_fee_eur_kwh` | Extra inkoopkosten excl. btw. |
 | `export_fee_eur_kwh` | Vaste terugleververgoeding (excl. btw). |
 | `export_fee_pct_of_supply` | Optioneel percentage van het kale leveringstarief. |
@@ -60,6 +62,21 @@ De veiligheidslus gebruikt `fuse_a − safety_margin_a` als harde grens per fase
 
 De motor kiest de belastingtabel per lokaal jaar. Een override voor energiebelasting en
 btw is beschikbaar via `energy_tax_override_eur_kwh_incl_vat` en `vat_override_pct`.
+
+### epexprijzen.nl als prijsbron
+
+`price_source: epexprijzen` gebruikt de open API
+`https://epexprijzen.nl/api/v1/prices/{leverancier}/quarterly` (of `/hourly`). De API
+levert een **all-in consumentenprijs** inclusief btw, energiebelasting en
+leveranciersopslag, plus de gebruikte `energy_tax` en `provider_charge`. De tariefmotor
+neemt de all-in prijs één op één over en splitst haar voor de weergave weer uit. Daardoor
+worden belasting en opslag niet dubbel opgeteld. De geconfigureerde
+`supplier_markup_eur_kwh` en `purchase_fee_eur_kwh` worden bij deze bron niet toegepast;
+de leveranciersopslag zit immers al in de API-prijs.
+
+De provider is configureerbaar; de meeste Nederlandse dynamische leveranciers hebben een
+eigen slug. Zonder geldige slug valt de app terug op EnergyZero en daarna op de statische
+terugvalprijs, met een waarschuwing in het dashboard.
 
 ### Rekenvoorbeeld 2027
 
