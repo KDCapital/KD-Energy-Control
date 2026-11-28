@@ -356,6 +356,7 @@ class DeyeAdapter(Adapter):
         battery_mode: int = 2,
         target_soc: int | None = None,
         battery_current: int | None = None,
+        grid_charge: bool = False,
     ) -> bool:
         try:
             async with self._io_lock:
@@ -370,6 +371,8 @@ class DeyeAdapter(Adapter):
                     addresses.add(1110)
                 if battery_current is not None:
                     addresses.add(1108)
+                if grid_charge:
+                    addresses.add(130)
                 current = {
                     address: await self._read_remote_register(address)
                     for address in addresses
@@ -379,6 +382,8 @@ class DeyeAdapter(Adapter):
                     writes[1110] = target_soc
                 if battery_current is not None:
                     writes[1108] = battery_current
+                if grid_charge:
+                    writes[130] = 1
                 performed: list[dict[str, int]] = []
                 for address, value in writes.items():
                     if current.get(address) == value:
@@ -635,11 +640,13 @@ class DeyeAdapter(Adapter):
         original_1105 = 2
         original_1108 = 0
         original_1110 = 0
+        original_130 = 0
         try:
             async with self._io_lock:
                 original_1105 = await self._read_remote_register(1105)
                 original_1108 = await self._read_remote_register(1108)
                 original_1110 = await self._read_remote_register(1110)
+                original_130 = await self._read_remote_register(130)
         except Exception:
             pass
         current_register = max(1, min(100, round(float(current_a) * 10)))
@@ -656,6 +663,7 @@ class DeyeAdapter(Adapter):
             "original_1105": original_1105,
             "original_1108": original_1108,
             "original_1110": original_1110,
+            "original_130": original_130,
             "soc_before": soc,
             "heartbeats": 0,
             "message": "Laadstroomtest gestart",
@@ -667,9 +675,12 @@ class DeyeAdapter(Adapter):
             battery_mode=1,
             target_soc=1000,
             battery_current=current_register,
+            grid_charge=True,
         )
         if not ok:
-            await self._restore_current_charge_settings(original_1105, original_1108, original_1110)
+            await self._restore_current_charge_settings(
+                original_1105, original_1108, original_1110, original_130
+            )
             return dict(state)
         self._remote_test_task = asyncio.create_task(
             self._finish_remote_current_charge_test(state, duration_s),
@@ -677,9 +688,16 @@ class DeyeAdapter(Adapter):
         )
         return dict(state)
 
-    async def _restore_current_charge_settings(self, battery_mode: int, current: int, target_soc: int) -> None:
+    async def _restore_current_charge_settings(
+        self,
+        battery_mode: int,
+        current: int,
+        target_soc: int,
+        grid_charge: int = 0,
+    ) -> None:
         with contextlib.suppress(Exception):
             async with self._io_lock:
+                await self._transport.write_holding(130, int(grid_charge))
                 await self._transport.write_holding(1108, int(current))
                 await self._transport.write_holding(1110, int(target_soc))
                 await self._transport.write_holding(1105, int(battery_mode))
@@ -706,6 +724,7 @@ class DeyeAdapter(Adapter):
                 int(state.get("original_1105", 2)),
                 int(state.get("original_1108", 0)),
                 int(state.get("original_1110", 0)),
+                int(state.get("original_130", 0)),
             )
             disable = await self._disable_remote()
             average = sum(samples) / len(samples) if samples else None
@@ -729,6 +748,7 @@ class DeyeAdapter(Adapter):
                 int(state.get("original_1105", 2)),
                 int(state.get("original_1108", 0)),
                 int(state.get("original_1110", 0)),
+                int(state.get("original_130", 0)),
             )
             await self._disable_remote()
 

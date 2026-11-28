@@ -852,10 +852,11 @@ async def test_deye_remote_current_charge_writes_current() -> None:
     adapter._transport = transport
     state: dict[str, object] = {"status": "running"}
     ok = await adapter._enable_remote_for_test(
-        state, setpoint=0, battery_mode=1, target_soc=1000, battery_current=57
+        state, setpoint=0, battery_mode=1, target_soc=1000, battery_current=57, grid_charge=True
     )
     assert ok is True
     assert (1105, 1) in transport.writes
     assert (1108, 57) in transport.writes
     assert (1110, 1000) in transport.writes
+    assert (130, 1) in transport.writes
     await adapter.stop_remote_mode()

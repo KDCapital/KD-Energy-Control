@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.13.2] — 2026-11-28
+
+### Opgelost
+
+- De laadstroomtest schakelt nu tijdelijk **grid charge** (`130 = 1`) in.
+  Zonder deze enable werd `1108 = 57` alleen als stroomlimiet gebruikt en bleef
+  de batterij ontladen.
+- `130` wordt vóór de overige waarden teruggezet, zodat laden direct stopt.
+- De test rapporteert de oorspronkelijke en herstelde `130`-waarde.
+
 ## [1.13.1] — 2026-11-28
 
 ### Toegevoegd
