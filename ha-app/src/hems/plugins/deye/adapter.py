@@ -266,12 +266,24 @@ class DeyeAdapter(Adapter):
                     if current.get(address) == value:
                         continue
                     await self._transport.write_holding(address, value)
-                await asyncio.sleep(0.2)
-                readback = {}
-                for address in (1100, 1101, 1104, 1105, 1109):
-                    readback[str(address)] = (await self._transport.read_holding(address, 1))[0]
+                # Solarman kan na een write nog heel even de oude waarde
+                # teruggeven. Lees daarom een paar keer opnieuw.
+                readback: dict[str, int] = {}
+                for _attempt in range(10):
+                    await asyncio.sleep(0.5)
+                    readback = {}
+                    for address in (1100, 1101, 1104, 1105, 1109):
+                        readback[str(address)] = int(
+                            (await self._transport.read_holding(address, 1))[0]
+                        )
+                    if readback.get("1100") == 1:
+                        break
                 self._remote_test["registers"] = readback
-                self._remote_test["message"] = "Remote Mode actief; wacht op watchdog"
+                self._remote_test["message"] = (
+                    "Remote Mode actief; wacht op watchdog"
+                    if readback.get("1100") == 1
+                    else "Remote Mode-writes uitgevoerd; readback nog niet zichtbaar"
+                )
         except Exception as exc:
             self._remote_test.update(status="failed", message=f"Remote Mode test mislukt: {exc}")
             with contextlib.suppress(Exception):
@@ -287,6 +299,7 @@ class DeyeAdapter(Adapter):
         try:
             async with self._io_lock:
                 enabled = (await self._transport.read_holding(1100, 1))[0]
+                watchdog_remaining = (await self._transport.read_holding(1101, 1))[0]
                 setpoint = (await self._transport.read_holding(1109, 1))[0]
                 watchdog_ok = int(enabled) == 0 and int(setpoint) == 0
                 restored = int(enabled) == 0
@@ -302,7 +315,11 @@ class DeyeAdapter(Adapter):
                     status="passed" if watchdog_ok else ("failed" if not restored else "warning"),
                     watchdog_ok=watchdog_ok,
                     restored=restored,
-                    final_registers={"1100": int(enabled), "1109": int(setpoint)},
+                    final_registers={
+                        "1100": int(enabled),
+                        "1101": int(watchdog_remaining),
+                        "1109": int(setpoint),
+                    },
                     message=(
                         "Watchdog werkte: Remote Mode is automatisch uitgeschakeld"
                         if watchdog_ok

@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.11.2] — 2026-11-28
+
+### Opgelost
+
+- De Remote-Mode-test leest de registers na het schrijven opnieuw tot de
+  nieuwe waarde zichtbaar is. Voorheen kon de status de oude waarden tonen
+  terwijl Remote Mode al actief was.
+- De teststatus toont nu ook de resterende watchdogtijd en rapporteert de
+  watchdogwaarde in `final_registers`.
+
 ## [1.11.1] — 2026-11-28
 
 ### Opgelost

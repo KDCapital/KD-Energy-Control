@@ -728,15 +728,12 @@ async def test_deye_remote_mode_watchdog_test() -> None:
         async def write_holding(self, address: int, value: int) -> None:
             self.writes.append((address, value))
             self.registers[address] = value
-            if address == 1100 and value == 1:
-                # Simuleer de native watchdog die na 60 s Remote Mode uitzet.
-                self.registers[1100] = 0
 
     transport = FakeTransport()
     adapter._transport = transport
     first = await adapter.start_remote_mode_test()
     assert first["status"] == "running"
-    await asyncio.sleep(0.4)
+    await asyncio.sleep(1.2)
     status = adapter.remote_mode_test_status()
     assert status["status"] in {"passed", "warning"}
     assert any(address == 1100 and value == 1 for address, value in transport.writes)
