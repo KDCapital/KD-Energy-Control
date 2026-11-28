@@ -84,6 +84,13 @@ btw is beschikbaar via `energy_tax_override_eur_kwh_incl_vat` en `vat_override_p
 De top-level instelling `setup_completed` blokkeert de optimizer tot de wizard is
 afgerond.
 
+### Deye (`deye`)
+
+Profielgestuurde hybride omvormeradapter. Opties: `host`, `transport`
+(`solarman_v5` of `modbus_tcp`), `port`, `unit_id`, `logger_serial`, `profile`,
+`interval_s`, `timeout_s`. Het profiel bepaalt de registers; de adapter is in deze
+versie read-only.
+
 ### Apparaatplugins
 
 Adaptertypen worden niet meer centraal in de configuratie geregistreerd. Zie

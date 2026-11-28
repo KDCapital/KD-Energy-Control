@@ -47,8 +47,8 @@ from ..core.domain import (
 from ..core.ledger import LedgerStore, declaration_to_csv, declaration_to_pdf, period_bounds
 from ..core.pricing.catalog import VERIFIED_ON, provider_payload
 from ..core.timeutil import DEFAULT_TZ, UTC, local_day_bounds, parse_datetime
-from ..plugins.contract import DiscoveredDevice
-from ..plugins.registry import plugin_manifests
+from ..plugins.contract import DeviceCategory, DiscoveredDevice
+from ..plugins.registry import plugin_for, plugin_manifests
 from ..runtime.engine import HemsRuntime
 
 logger = logging.getLogger(__name__)
@@ -106,6 +106,23 @@ class PairRequest(BaseModel):
     product: str = ""
     tls_hostname: str = ""
     api_version: str = "2"
+
+
+class SetupPreviewRequest(BaseModel):
+    plugin_id: str
+    model: str = ""
+    transport: str = ""
+    host: str = ""
+    port: int = 0
+    unit_id: int = 1
+    logger_serial: int = 0
+    token: str = ""
+    api_version: str = "2"
+
+
+class SetupCompleteRequest(SetupPreviewRequest):
+    name: str = ""
+    profile: str = ""
 
 
 class AddDiscoveredDeviceRequest(BaseModel):
@@ -570,6 +587,126 @@ def create_app(
         restart = await runtime.apply_config(config)
         store.audit("ui", "asset_deleted", {"asset_id": asset_id})
         return {"ok": True, "asset_id": asset_id, "restart_required": restart, "config": _model(config)}
+
+    # ------------------------------------------------------------------
+    # Generieke device-setupwizard
+    # ------------------------------------------------------------------
+    @app.get("/api/setup/categories")
+    async def setup_categories() -> dict[str, Any]:
+        labels = {
+            DeviceCategory.GRID_METER.value: "Slimme meter",
+            DeviceCategory.PV_INVERTER.value: "PV-omvormer",
+            DeviceCategory.HYBRID_INVERTER.value: "Hybride omvormer",
+            DeviceCategory.BATTERY.value: "Thuisbatterij",
+            DeviceCategory.EV_CHARGER.value: "EV-lader",
+            DeviceCategory.HEAT_PUMP.value: "Warmtepomp",
+            DeviceCategory.SMART_PLUG.value: "Slim stopcontact",
+        }
+        counts: dict[str, int] = {}
+        for manifest in plugin_manifests():
+            for category in manifest.categories:
+                counts[category.value] = counts.get(category.value, 0) + 1
+        return {
+            "categories": [
+                {"id": key, "label": label, "plugins": counts.get(key, 0)}
+                for key, label in labels.items()
+                if counts.get(key, 0) or key in {DeviceCategory.GRID_METER.value, DeviceCategory.HYBRID_INVERTER.value}
+            ]
+        }
+
+    @app.get("/api/setup/plugins")
+    async def setup_plugins(category: str | None = None) -> dict[str, Any]:
+        manifests = plugin_manifests()
+        if category:
+            manifests = [m for m in manifests if any(c.value == category for c in m.categories)]
+        enabled = {adapter.type for adapter in runtime.config.adapters if adapter.enabled}
+        return {
+            "plugins": [
+                {**_model(manifest), "enabled": manifest.id in enabled}
+                for manifest in manifests
+            ]
+        }
+
+    @app.get("/api/setup/plugins/{plugin_id}/models")
+    async def setup_models(plugin_id: str) -> dict[str, Any]:
+        plugin = plugin_for(plugin_id)
+        if plugin is None:
+            raise HTTPException(status_code=404, detail="Onbekende plugin")
+        return {"models": plugin.manifest.models, "transports": plugin.manifest.transports}
+
+    @app.post("/api/setup/preview")
+    async def setup_preview(body: SetupPreviewRequest) -> dict[str, Any]:
+        plugin = plugin_for(body.plugin_id)
+        if plugin is None:
+            raise HTTPException(status_code=404, detail="Onbekende plugin")
+        options = {
+            "host": body.host,
+            "port": body.port or (8899 if body.transport == "solarman_v5" else 502),
+            "transport": body.transport,
+            "unit_id": body.unit_id,
+            "logger_serial": body.logger_serial,
+            "token": body.token,
+            "api_version": body.api_version,
+            "profile": body.model,
+        }
+        return await plugin.preview(options)
+
+    @app.post("/api/setup/complete")
+    async def setup_complete(body: SetupCompleteRequest) -> dict[str, Any]:
+        plugin = plugin_for(body.plugin_id)
+        if plugin is None:
+            raise HTTPException(status_code=404, detail="Onbekende plugin")
+        if not body.host:
+            raise HTTPException(status_code=400, detail="Host/IP ontbreekt")
+        config = runtime.config.model_copy(deep=True)
+        identifier = str(body.logger_serial) if body.logger_serial else body.host
+        suffix = "".join(ch for ch in identifier.lower() if ch.isalnum())[-8:] or "device"
+        adapter_id = f"{body.plugin_id.split('_')[0]}_{suffix}"
+        index = 2
+        while any(adapter.id == adapter_id for adapter in config.adapters):
+            adapter_id = f"{body.plugin_id.split('_')[0]}_{suffix}_{index}"
+            index += 1
+        options = {
+            "host": body.host,
+            "port": body.port or (8899 if body.transport == "solarman_v5" else 502),
+            "transport": body.transport,
+            "unit_id": body.unit_id,
+            "logger_serial": body.logger_serial,
+            "profile": body.profile or body.model,
+            "token": body.token,
+            "api_version": body.api_version,
+        }
+        config.adapters.append(AdapterConfig(id=adapter_id, type=body.plugin_id, enabled=True, options=options))
+        device = DiscoveredDevice(plugin_id=body.plugin_id, device_id=suffix, host=body.host, port=body.port)
+        assets = plugin.default_assets(device)
+        created: list[str] = []
+        for asset in assets:
+            asset_id = asset.id
+            index = 2
+            while any(item.id == asset_id for item in config.assets):
+                asset_id = f"{asset.id}_{index}"
+                index += 1
+            clone = asset.model_copy(deep=True)
+            clone.id = asset_id
+            clone.adapter = adapter_id
+            if body.name and asset.kind is AssetKind.GRID_METER:
+                clone.name = body.name
+            config.assets.append(clone)
+            created.append(asset_id)
+        kinds = {asset.kind for asset in config.assets}
+        if AssetKind.BATTERY in kinds:
+            config.battery.enabled = True
+        if AssetKind.EV_CHARGER in kinds:
+            config.ev.enabled = True
+        if AssetKind.HEAT_PUMP in kinds:
+            config.heat_pump.enabled = True
+        try:
+            save_config(config, settings.resolved_config_file)
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail=f"Configuratie opslaan mislukt: {exc}") from exc
+        await runtime.apply_config(config)
+        store.audit("setup", "device_added", {"plugin_id": body.plugin_id, "adapter_id": adapter_id, "assets": created})
+        return {"ok": True, "adapter_id": adapter_id, "assets": created, "restart_required": False, "config": _model(config)}
 
     # ------------------------------------------------------------------
     # Plugins en netwerkdiscovery

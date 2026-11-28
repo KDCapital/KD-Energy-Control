@@ -473,8 +473,65 @@
 
           <section class="settings-section" data-section="adapters">
             <h2>Apparaten en adapters</h2>
-            <p class="form-note">Kritieke koppelingen (P1, OCPP, Modbus) horen direct op deze container. De Home Assistant-bridge is optioneel. Na wijzigingen is een herstart nodig.</p>
+            <p class="form-note">Kies een apparaattype, merk en model. De configuratie wordt daarna voor je ingevuld en direct gestart.</p>
 
+            <div class="wizard device-wizard" id="deviceWizard">
+              <div class="setup-head">
+                <div>
+                  <span class="eyebrow">Apparaat toevoegen</span>
+                  <h3>Welk apparaat wil je koppelen?</h3>
+                </div>
+                <span class="status-pill" id="deviceWizardBadge">Stap 1</span>
+              </div>
+              <ol class="wizard-steps" aria-label="Apparaatstappen">
+                <li data-device-indicator="category"><span>1</span>Type</li>
+                <li data-device-indicator="brand"><span>2</span>Merk</li>
+                <li data-device-indicator="model"><span>3</span>Model</li>
+                <li data-device-indicator="connection"><span>4</span>Verbinding</li>
+                <li data-device-indicator="review"><span>5</span>Controleren</li>
+              </ol>
+
+              <div class="wizard-panel active" data-device-panel="category">
+                <p class="form-note">Kies eerst het soort apparaat. Daarna zie je alleen merken die dit type ondersteunen.</p>
+                <div class="device-type-grid" id="deviceCategories"><p class="muted">Laden…</p></div>
+              </div>
+
+              <div class="wizard-panel" data-device-panel="brand">
+                <p class="form-note" id="deviceBrandIntro">Kies een merk.</p>
+                <div class="device-type-grid" id="deviceBrands"></div>
+                <div class="wizard-actions"><button class="secondary-btn" type="button" data-device-back="category">Terug</button></div>
+              </div>
+
+              <div class="wizard-panel" data-device-panel="model">
+                <label class="wizard-field"><span>Model / profiel</span><select id="deviceModel"></select></label>
+                <p class="form-note" id="deviceModelNote"></p>
+                <div class="wizard-actions">
+                  <button class="secondary-btn" type="button" data-device-back="brand">Terug</button>
+                  <button class="primary-btn" type="button" data-device-next="connection">Volgende</button>
+                </div>
+              </div>
+
+              <div class="wizard-panel" data-device-panel="connection">
+                <div class="connection-grid" id="deviceConnectionFields"></div>
+                <div class="wizard-actions">
+                  <button class="secondary-btn" type="button" data-device-back="model">Terug</button>
+                  <button class="primary-btn" type="button" data-device-next="review">Controleren</button>
+                </div>
+              </div>
+
+              <div class="wizard-panel" data-device-panel="review">
+                <div class="setup-summary" id="deviceReview"></div>
+                <div class="device-preview" id="devicePreview"><p class="muted">Nog geen test uitgevoerd.</p></div>
+                <div class="wizard-actions">
+                  <button class="secondary-btn" type="button" id="devicePreviewBtn">Test verbinding</button>
+                  <button class="secondary-btn" type="button" data-device-back="connection">Terug</button>
+                  <button class="primary-btn" type="button" id="deviceSaveBtn">Apparaat toevoegen</button>
+                </div>
+              </div>
+            </div>
+
+            <details class="advanced-config">
+              <summary>Netwerkapparaten en geavanceerde adapters</summary>
             <div class="discovery-panel">
               <div class="panel-head">
                 <div><h3>Apparaat toevoegen</h3><p>Detecteer een HomeWizard P1-meter op het netwerk of koppel hem op IP-adres.</p></div>
@@ -497,6 +554,7 @@
             </div>
 
             <div id="adapterForms" class="adapter-forms"></div>
+            </details>
           </section>
 
           <section class="settings-section" data-section="declaratie">

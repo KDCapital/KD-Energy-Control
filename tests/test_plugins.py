@@ -9,6 +9,8 @@ from hems.config import APP_DEFAULT_CONFIG, AdapterConfig, Settings
 from hems.core.domain import AssetConfig, AssetKind, AssetLimits, Capability
 from hems.core.ledger import LedgerStore
 from hems.core.timeutil import UTC
+from hems.plugins.deye.adapter import DeyeAdapter
+from hems.plugins.deye.profiles import profile_for
 from hems.plugins.homewizard_p1.adapter import HomeWizardP1Adapter
 from hems.plugins.homewizard_p1.discovery import _device_from_props
 from hems.plugins.homewizard_p1.models import normalize_v1_measurement, parse_measurement
@@ -20,6 +22,7 @@ from hems.storage.database import Database
 def test_plugin_registry_contains_all_builtins() -> None:
     plugins = get_plugins()
     assert set(plugins) == {
+        "deye",
         "homewizard_p1",
         "simulator",
         "dsmr_p1",
@@ -333,3 +336,77 @@ def test_adapter_warnings_clear_after_recovery(tmp_path) -> None:
     assert "nog geen HomeWizard-meting" in runtime.status().warnings
     runtime._adapter_warnings = []
     assert "nog geen HomeWizard-meting" not in runtime.status().warnings
+
+
+def test_deye_profile_and_read_only_states() -> None:
+    profile = profile_for("deye-sun-12k-sg05lp3-eu-sm2")
+    assert profile is not None
+    assert profile.decode("battery_soc", [87]) == 87
+    assert profile.decode("battery_voltage", [5120]) == 51.2
+    assert profile.decode("battery_power", [0xFFFF]) == 1
+
+    adapter_config = AdapterConfig(
+        id="deye", type="deye", enabled=True,
+        options={"host": "192.0.2.10", "profile": profile.id, "transport": "solarman_v5"},
+    )
+    pv = AssetConfig(id="pv", name="PV", kind=AssetKind.PV_INVERTER, adapter="deye", limits=AssetLimits(phases=3))
+    battery = AssetConfig(id="battery", name="Battery", kind=AssetKind.BATTERY, adapter="deye", limits=AssetLimits(phases=1))
+    adapter = DeyeAdapter(adapter_config, [pv, battery])
+    adapter._values = {"pv1_power": 1000, "pv2_power": 500, "battery_power": 800, "battery_soc": 76, "battery_voltage": 51.2}
+    import asyncio
+    from datetime import datetime
+
+    from hems.core.timeutil import UTC
+
+    adapter._last_ok = datetime.now(UTC)
+    snapshot = asyncio.run(adapter.read())
+    assert snapshot.meter is None
+    pv_state = next(state for state in snapshot.states if state.kind is AssetKind.PV_INVERTER)
+    battery_state = next(state for state in snapshot.states if state.kind is AssetKind.BATTERY)
+    assert pv_state.power_w == 1500
+    assert battery_state.power_w == 800
+    assert battery_state.soc_pct == 76
+
+
+def test_setup_categories_and_models(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'setup.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    runtime = HemsRuntime(settings, APP_DEFAULT_CONFIG.model_copy(deep=True), store)
+    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
+    with client:
+        categories = client.get("/api/setup/categories").json()["categories"]
+        assert any(item["id"] == "hybrid_inverter" for item in categories)
+        plugins = client.get("/api/setup/plugins?category=hybrid_inverter").json()["plugins"]
+        assert [item["id"] for item in plugins] == ["deye"]
+        models = client.get("/api/setup/plugins/deye/models").json()
+        assert models["models"][0]["id"] == "deye-sun-12k-sg05lp3-eu-sm2"
+
+
+def test_setup_complete_deye_creates_pv_and_battery(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'deye-setup.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
+    config.setup_completed = True
+    runtime = HemsRuntime(settings, config, store)
+    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
+    with client:
+        response = client.post(
+            "/api/setup/complete",
+            json={
+                "plugin_id": "deye",
+                "model": "deye-sun-12k-sg05lp3-eu-sm2",
+                "profile": "deye-sun-12k-sg05lp3-eu-sm2",
+                "transport": "modbus_tcp",
+                "host": "127.0.0.1",
+                "port": 1,
+                "unit_id": 1,
+            },
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["ok"] is True
+        assert set(data["assets"]) == {"pv", "battery"}
+        assert runtime.config.battery.enabled is True
+        adapter = next(item for item in runtime.config.adapters if item.id == data["adapter_id"])
+        assert adapter.type == "deye"
+        assert adapter.options["profile"] == "deye-sun-12k-sg05lp3-eu-sm2"

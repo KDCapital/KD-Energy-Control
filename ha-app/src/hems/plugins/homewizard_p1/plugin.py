@@ -8,7 +8,14 @@ from zoneinfo import ZoneInfo
 from ...adapters.base import Adapter
 from ...core.domain import AssetConfig, AssetKind, AssetLimits, Capability
 from ...core.timeutil import DEFAULT_TZ
-from ..contract import DevicePlugin, DiscoveredDevice, PairingResult, PluginContext, PluginManifest
+from ..contract import (
+    DeviceCategory,
+    DevicePlugin,
+    DiscoveredDevice,
+    PairingResult,
+    PluginContext,
+    PluginManifest,
+)
 from .adapter import HomeWizardP1Adapter
 from .discovery import HomeWizardDiscovery
 
@@ -21,6 +28,12 @@ class HomeWizardP1Plugin(DevicePlugin):
         version="1.0.0",
         description="Wi-Fi P1-meter via de lokale HomeWizard API v1 (HTTP) of v2 (HTTPS + token).",
         kinds=(AssetKind.GRID_METER,),
+        categories=(DeviceCategory.GRID_METER,),
+        models=[{"id": "homewizard-p1", "name": "HomeWizard P1 Meter", "model": "HWE-P1"}],
+        transports=[
+            {"id": "v1", "label": "API v1 (lokaal, geen token)", "default_port": 80},
+            {"id": "v2", "label": "API v2 (HTTPS + token)", "default_port": 443},
+        ],
         capabilities=(Capability.MEASURE_POWER, Capability.MEASURE_ENERGY, Capability.MEASURE_PHASES),
         discovery=True,
         docs_url="https://api-documentation.homewizard.com/docs/v2/measurement/",

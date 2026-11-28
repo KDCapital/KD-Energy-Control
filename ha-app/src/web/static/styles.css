@@ -540,3 +540,25 @@ canvas { width: 100%; display: block; }
 .danger-btn { border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line)); border-radius: 9px; background: color-mix(in srgb, var(--danger) 10%, var(--panel-solid)); color: var(--danger); padding: 7px 10px; font-size: 11px; font-weight: 700; transition: 150ms ease; }
 .danger-btn:hover { background: color-mix(in srgb, var(--danger) 18%, var(--panel-solid)); border-color: var(--danger); }
 @media (max-width: 760px) { .adapter-card-actions { justify-content: flex-start; } }
+
+/* ---------- generic device wizard ---------- */
+.device-type-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
+.device-type-card { text-align: left; border: 1px solid var(--line-strong); border-radius: 13px; background: var(--panel-solid); color: var(--text); padding: 14px; display: flex; flex-direction: column; gap: 4px; transition: 150ms ease; }
+.device-type-card:hover, .device-type-card.active { border-color: var(--accent); background: var(--accent-soft); }
+.device-type-card strong { font-size: 13px; }
+.device-type-card span { color: var(--muted); font-size: 10.5px; }
+.connection-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+.connection-grid label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: var(--muted); }
+.connection-grid input, .connection-grid select { width: 100%; padding: 9px 10px; font-size: 12px; }
+.device-preview { border: 1px solid var(--line); border-radius: 12px; background: var(--panel-solid); padding: 13px; margin: 12px 0; font-size: 12px; }
+.device-preview .preview-values { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.device-preview .preview-values div { background: var(--panel-2); border-radius: 9px; padding: 8px; }
+.device-preview .preview-values strong { display: block; font-size: 14px; }
+.device-preview .preview-values span { color: var(--muted); font-size: 10px; }
+.advanced-config { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 16px; }
+.advanced-config > summary { cursor: pointer; color: var(--muted); font-size: 12px; font-weight: 700; }
+.advanced-config[open] > summary { margin-bottom: 14px; }
+@media (max-width: 760px) {
+  .device-type-grid { grid-template-columns: 1fr 1fr; }
+  .connection-grid, .device-preview .preview-values { grid-template-columns: 1fr; }
+}

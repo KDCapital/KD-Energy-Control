@@ -28,6 +28,10 @@ const state = {
   wizardInterval: "15m",
   wizardSourceChosen: false,
   discovery: { devices: [], tokens: {}, messages: {}, scannedAt: null },
+  setup: {
+    categories: [], plugins: [], models: [], step: "category",
+    category: "", plugin: null, model: "", transport: "", values: {}, preview: null,
+  },
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -1153,7 +1157,7 @@ function showSettingsSection(section) {
   localStorage.setItem("hems-settings-section", section);
   $$("#configForm .settings-section").forEach((node) => node.classList.toggle("active", node.dataset.section === section));
   $$("#settingsNav button").forEach((button) => button.classList.toggle("active", button.dataset.settings === section));
-  if (section === "adapters") loadDiscovery();
+  if (section === "adapters") { loadDiscovery(); loadDeviceSetup(); }
 }
 const ADAPTER_FIELDS = {
   homewizard_p1: [
@@ -1361,6 +1365,219 @@ async function saveConfig(event, options = {}) {
     if (wizardButton) wizardButton.disabled = false;
   }
 }
+const DEVICE_STEP_ORDER = ["category", "brand", "model", "connection", "review"];
+
+async function loadDeviceSetup() {
+  try {
+    const data = await api("setup/categories");
+    state.setup.categories = data.categories || [];
+    if (!state.setup.category && state.setup.categories.length) {
+      state.setup.category = state.setup.categories[0].id;
+    }
+    renderDeviceWizard();
+  } catch (error) { console.warn("Device setup:", error); }
+}
+
+function deviceStepIndex() {
+  return DEVICE_STEP_ORDER.indexOf(state.setup.step);
+}
+
+function renderDeviceWizard() {
+  const setup = state.setup;
+  if (!setup) return;
+  const badge = $("#deviceWizardBadge");
+  if (badge) badge.textContent = `Stap ${Math.max(1, deviceStepIndex() + 1)}`;
+  $$("#deviceWizard [data-device-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.devicePanel === setup.step));
+  $$("#deviceWizard [data-device-indicator]").forEach((item) => {
+    const index = DEVICE_STEP_ORDER.indexOf(item.dataset.deviceIndicator);
+    const current = deviceStepIndex();
+    item.classList.toggle("active", index === current);
+    item.classList.toggle("complete", index >= 0 && index < current);
+  });
+
+  const categories = $("#deviceCategories");
+  if (categories) {
+    categories.innerHTML = setup.categories.length
+      ? setup.categories.map((category) => `<button class="device-type-card ${category.id === setup.category ? "active" : ""}" type="button" data-device-category="${esc(category.id)}"><strong>${esc(category.label)}</strong><span>${category.plugins} plugin(s)</span></button>`).join("")
+      : `<p class="muted">Geen apparaattypen beschikbaar.</p>`;
+  }
+
+  const brands = $("#deviceBrands");
+  if (brands) {
+    brands.innerHTML = setup.plugins.length
+      ? setup.plugins.map((plugin) => `<button class="device-type-card ${setup.plugin?.id === plugin.id ? "active" : ""}" type="button" data-device-plugin="${esc(plugin.id)}"><strong>${esc(plugin.name)}</strong><span>${esc(plugin.vendor || "")}${plugin.discovery ? " · discovery" : ""}</span></button>`).join("")
+      : `<p class="muted">Geen merken voor dit type.</p>`;
+  }
+
+  const model = $("#deviceModel");
+  if (model) {
+    const models = setup.plugin?.models || [];
+    model.innerHTML = models.map((item) => `<option value="${esc(item.id)}" ${item.id === setup.model ? "selected" : ""}>${esc(item.name || item.model || item.id)}${item.verified === false ? " (experimenteel)" : ""}</option>`).join("");
+    if (!setup.model && models.length) setup.model = models[0].id;
+  }
+  const modelNote = $("#deviceModelNote");
+  const selected = (setup.plugin?.models || []).find((item) => item.id === setup.model);
+  if (modelNote) modelNote.textContent = selected
+    ? `${selected.description || ""}${selected.read_only ? " · alleen lezen" : ""}`
+    : "";
+
+  renderDeviceConnection();
+  renderDeviceReview();
+}
+
+function renderDeviceConnection() {
+  const setup = state.setup;
+  const container = $("#deviceConnectionFields");
+  if (!container || !setup.plugin) return;
+  const plugin = setup.plugin;
+  const transports = plugin.transports || [];
+  if (!setup.transport && transports.length) setup.transport = transports[0].id;
+  const isDeye = plugin.id === "deye";
+  const isHomeWizard = plugin.id === "homewizard_p1";
+  const transportOptions = transports.map((item) => `<option value="${esc(item.id)}" ${item.id === setup.transport ? "selected" : ""}>${esc(item.label || item.id)}</option>`).join("");
+  const port = setup.values.port || (transports.find((item) => item.id === setup.transport)?.default_port ?? (isDeye ? 8899 : 443));
+  container.innerHTML = `
+    <label><span>IP-adres / host</span><input type="text" id="deviceHost" value="${esc(setup.values.host || "")}" placeholder="192.168.1.50"></label>
+    ${transports.length ? `<label><span>Verbinding</span><select id="deviceTransport">${transportOptions}</select></label>` : ""}
+    <label><span>Poort</span><input type="number" id="devicePort" value="${esc(port)}"></label>
+    ${isDeye ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>
+    <label><span>Solarman logger-serial</span><input type="number" id="deviceSerial" value="${esc(setup.values.logger_serial || "")}" placeholder="alleen bij Solarman"></label>` : ""}
+    ${isHomeWizard ? `<label><span>API-versie</span><select id="deviceApiVersion"><option value="1" ${setup.values.api_version === "1" ? "selected" : ""}>v1 · lokaal, geen token</option><option value="2" ${setup.values.api_version !== "1" ? "selected" : ""}>v2 · HTTPS + token</option></select></label>
+    <label><span>API-token (v2)</span><input type="password" id="deviceToken" value="${esc(setup.values.token || "")}"></label>` : ""}
+  `;
+  $("#deviceTransport")?.addEventListener("change", () => {
+    setup.transport = $("#deviceTransport").value;
+    const selectedTransport = transports.find((item) => item.id === setup.transport);
+    setup.values.port = selectedTransport?.default_port ?? setup.values.port;
+    renderDeviceConnection();
+  });
+  $("#deviceApiVersion")?.addEventListener("change", () => {
+    setup.values.api_version = $("#deviceApiVersion").value;
+    setup.values.port = setup.values.api_version === "1" ? 80 : 443;
+    renderDeviceConnection();
+  });
+}
+
+function collectDeviceConnection() {
+  const setup = state.setup;
+  setup.values = {
+    ...setup.values,
+    host: $("#deviceHost")?.value?.trim() || "",
+    port: Number($("#devicePort")?.value || 0),
+    transport: $("#deviceTransport")?.value || setup.transport || "",
+    unit_id: Number($("#deviceUnit")?.value || 1),
+    logger_serial: Number($("#deviceSerial")?.value || 0),
+    api_version: $("#deviceApiVersion")?.value || setup.values.api_version || "2",
+    token: $("#deviceToken")?.value?.trim() || "",
+  };
+  return setup.values;
+}
+
+function renderDeviceReview() {
+  const setup = state.setup;
+  const container = $("#deviceReview");
+  if (!container) return;
+  const plugin = setup.plugin;
+  const model = (plugin?.models || []).find((item) => item.id === setup.model);
+  const category = setup.categories.find((item) => item.id === setup.category);
+  container.innerHTML = `
+    <div><span>Type</span><strong>${esc(category?.label || "—")}</strong></div>
+    <div><span>Merk</span><strong>${esc(plugin?.name || "—")}</strong></div>
+    <div><span>Model</span><strong>${esc(model?.name || model?.model || "—")}</strong></div>
+    <div><span>Verbinding</span><strong>${esc(setup.transport || "—")}</strong></div>
+    <div><span>Host</span><strong>${esc(setup.values.host || "—")}</strong></div>
+    <div><span>Modus</span><strong>${model?.read_only ? "Alleen lezen" : "Standaard"}</strong></div>
+  `;
+}
+
+async function loadDeviceBrands() {
+  try {
+    const data = await api(`setup/plugins?category=${encodeURIComponent(state.setup.category)}`);
+    state.setup.plugins = data.plugins || [];
+    if (state.setup.plugins.length === 1) {
+      await selectDevicePlugin(state.setup.plugins[0]);
+    } else {
+      state.setup.step = "brand";
+      renderDeviceWizard();
+    }
+  } catch (error) { toast(error.message, "err", 6000); }
+}
+
+async function selectDevicePlugin(plugin) {
+  state.setup.plugin = plugin;
+  state.setup.models = plugin.models || [];
+  state.setup.model = state.setup.models[0]?.id || "";
+  state.setup.transport = plugin.transports?.[0]?.id || "";
+  state.setup.values = { port: plugin.transports?.[0]?.default_port || (plugin.id === "deye" ? 8899 : 443), api_version: "1" };
+  state.setup.step = "model";
+  renderDeviceWizard();
+}
+
+async function previewDevice() {
+  const setup = state.setup;
+  const values = collectDeviceConnection();
+  const box = $("#devicePreview");
+  box.innerHTML = `<p class="muted">Verbinden…</p>`;
+  try {
+    const result = await api("setup/preview", {
+      method: "POST",
+      body: {
+        plugin_id: setup.plugin.id,
+        model: setup.model,
+        transport: values.transport,
+        host: values.host,
+        port: values.port,
+        unit_id: values.unit_id,
+        logger_serial: values.logger_serial,
+        token: values.token,
+        api_version: values.api_version,
+      },
+    });
+    if (!result.ok) {
+      box.innerHTML = `<p class="muted">${esc(result.message || "Geen preview beschikbaar.")}</p>`;
+      return;
+    }
+    const valuesHtml = Object.entries(result.values || {}).slice(0, 12).map(([key, value]) =>
+      `<div><strong>${esc(num(value, 2))}</strong><span>${esc(key)}</span></div>`
+    ).join("");
+    box.innerHTML = `<strong>Verbinding OK · ${esc(result.model || setup.model)}</strong><div class="preview-values">${valuesHtml}</div>`;
+  } catch (error) { box.innerHTML = `<p class="muted">${esc(error.message)}</p>`; }
+}
+
+async function saveDevice() {
+  const setup = state.setup;
+  const values = collectDeviceConnection();
+  if (!values.host) { toast("Vul een IP-adres of host in.", "err"); return; }
+  const button = $("#deviceSaveBtn");
+  if (button) button.disabled = true;
+  try {
+    const result = await api("setup/complete", {
+      method: "POST",
+      body: {
+        plugin_id: setup.plugin.id,
+        model: setup.model,
+        profile: setup.model,
+        transport: values.transport,
+        host: values.host,
+        port: values.port,
+        unit_id: values.unit_id,
+        logger_serial: values.logger_serial,
+        token: values.token,
+        api_version: values.api_version,
+      },
+    });
+    toast(`Apparaat toegevoegd als ${result.adapter_id}; de adapter start direct.`, "ok", 7000);
+    await loadConfig();
+    await loadDiscovery();
+    renderSettings();
+    state.setup.step = "category";
+    state.setup.plugin = null;
+    state.setup.values = {};
+    renderDeviceWizard();
+  } catch (error) { toast(error.message, "err", 7000); }
+  finally { if (button) button.disabled = false; }
+}
+
 async function loadDiscovery() {
   try {
     const data = await api("discovery");
@@ -1546,6 +1763,32 @@ function initSettings() {
   $$("#settingsNav button").forEach((button) => button.addEventListener("click", () => showSettingsSection(button.dataset.settings)));
   $("#configForm").addEventListener("submit", saveConfig);
   $("#saveConfigBtn").addEventListener("click", saveConfig);
+  const deviceWizard = $("#deviceWizard");
+  deviceWizard?.addEventListener("click", async (event) => {
+    const category = event.target.closest("[data-device-category]");
+    if (category) {
+      state.setup.category = category.dataset.deviceCategory;
+      await loadDeviceBrands();
+      return;
+    }
+    const plugin = event.target.closest("[data-device-plugin]");
+    if (plugin) {
+      const found = state.setup.plugins.find((item) => item.id === plugin.dataset.devicePlugin);
+      if (found) await selectDevicePlugin(found);
+      return;
+    }
+    const next = event.target.closest("[data-device-next]");
+    if (next) {
+      const target = next.dataset.deviceNext;
+      if (target === "connection") { state.setup.model = $("#deviceModel")?.value || state.setup.model; state.setup.step = "connection"; renderDeviceWizard(); }
+      else if (target === "review") { state.setup.values = collectDeviceConnection(); state.setup.step = "review"; renderDeviceWizard(); }
+      return;
+    }
+    const back = event.target.closest("[data-device-back]");
+    if (back) { state.setup.step = back.dataset.deviceBack; renderDeviceWizard(); }
+  });
+  $("#devicePreviewBtn")?.addEventListener("click", previewDevice);
+  $("#deviceSaveBtn")?.addEventListener("click", saveDevice);
   $("#discoveryScanBtn")?.addEventListener("click", scanDiscovery);
   $("#discoveryPairBtn")?.addEventListener("click", pairManualDevice);
   initWizard();

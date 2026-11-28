@@ -1,0 +1,109 @@
+"""Transporten voor Deye: Solarman V5-dongle en Modbus TCP/RS485-gateway."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+from abc import ABC, abstractmethod
+from typing import Any
+
+
+class DeyeTransportError(RuntimeError):
+    pass
+
+
+class DeyeTransport(ABC):
+    @abstractmethod
+    async def start(self) -> None: ...
+
+    @abstractmethod
+    async def read_holding(self, address: int, count: int = 1) -> list[int]: ...
+
+    @abstractmethod
+    async def close(self) -> None: ...
+
+
+class SolarmanV5Transport(DeyeTransport):
+    def __init__(
+        self,
+        host: str,
+        port: int = 8899,
+        serial: int = 0,
+        unit_id: int = 1,
+        timeout_s: float = 10.0,
+    ) -> None:
+        self.host = host
+        self.port = port
+        self.serial = serial
+        self.unit_id = unit_id
+        self.timeout_s = timeout_s
+        self._client: Any = None
+
+    async def start(self) -> None:
+        if not self.serial:
+            raise DeyeTransportError(
+                "Solarman V5 vereist het serienummer van de logger (staat op de dongle)"
+            )
+        try:
+            from pysolarmanv5 import PySolarmanV5
+        except ImportError as exc:
+            raise DeyeTransportError("pysolarmanv5 is niet geïnstalleerd") from exc
+        self._client = PySolarmanV5(
+            self.host,
+            self.serial,
+            port=self.port,
+            mb_slave_id=self.unit_id,
+            socket_timeout=self.timeout_s,
+            auto_reconnect=True,
+        )
+
+    async def read_holding(self, address: int, count: int = 1) -> list[int]:
+        if self._client is None:
+            raise DeyeTransportError("Solarman-transport is niet gestart")
+        try:
+            values = await asyncio.to_thread(self._client.read_holding_registers, address, count)
+        except Exception as exc:
+            raise DeyeTransportError(f"Solarman lezen mislukt: {exc}") from exc
+        return [int(value) for value in values]
+
+    async def close(self) -> None:
+        if self._client is not None:
+            with contextlib.suppress(Exception):
+                await asyncio.to_thread(self._client.disconnect)
+            self._client = None
+
+
+class ModbusTcpTransport(DeyeTransport):
+    def __init__(
+        self,
+        host: str,
+        port: int = 502,
+        unit_id: int = 1,
+        timeout_s: float = 5.0,
+    ) -> None:
+        self.host = host
+        self.port = port
+        self.unit_id = unit_id
+        self.timeout_s = timeout_s
+        self._client: Any = None
+
+    async def start(self) -> None:
+        from pymodbus.client import AsyncModbusTcpClient
+
+        client = AsyncModbusTcpClient(self.host, port=self.port, timeout=self.timeout_s)
+        if not await client.connect():
+            raise DeyeTransportError(f"Modbus TCP-verbinding met {self.host}:{self.port} mislukt")
+        self._client = client
+
+    async def read_holding(self, address: int, count: int = 1) -> list[int]:
+        if self._client is None:
+            raise DeyeTransportError("Modbus-transport is niet gestart")
+        result = await self._client.read_holding_registers(address, count=count, device_id=self.unit_id)
+        if result.isError():
+            raise DeyeTransportError(f"Modbus lezen mislukt: {result}")
+        return [int(value) for value in result.registers]
+
+    async def close(self) -> None:
+        if self._client is not None:
+            self._client.close()
+            self._client = None

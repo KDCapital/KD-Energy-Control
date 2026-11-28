@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from datetime import datetime
+from enum import StrEnum
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -19,6 +20,16 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from ..adapters.base import Adapter
 from ..core.domain import AssetConfig, AssetKind, Capability
 from ..core.timeutil import DEFAULT_TZ, UTC
+
+
+class DeviceCategory(StrEnum):
+    GRID_METER = "grid_meter"
+    PV_INVERTER = "pv_inverter"
+    HYBRID_INVERTER = "hybrid_inverter"
+    BATTERY = "battery"
+    EV_CHARGER = "ev_charger"
+    HEAT_PUMP = "heat_pump"
+    SMART_PLUG = "smart_plug"
 
 
 class PluginManifest(BaseModel):
@@ -32,6 +43,9 @@ class PluginManifest(BaseModel):
     version: str = "1.0.0"
     description: str = ""
     kinds: tuple[AssetKind, ...] = ()
+    categories: tuple[DeviceCategory, ...] = ()
+    models: list[dict[str, Any]] = Field(default_factory=list)
+    transports: list[dict[str, Any]] = Field(default_factory=list)
     capabilities: tuple[Capability, ...] = ()
     discovery: bool = False
     docs_url: str = ""
@@ -98,6 +112,10 @@ class DevicePlugin(ABC):
     async def discover(self, context: PluginContext) -> list[DiscoveredDevice]:
         """Zoek apparaten. Standaard: deze plugin doet niet aan discovery."""
         return []
+
+    async def preview(self, options: dict[str, Any]) -> dict[str, Any]:
+        """Lees een apparaat eenmalig uit voor de setup-wizard."""
+        return {"ok": False, "message": "Deze plugin ondersteunt geen preview"}
 
     async def pair(
         self,

@@ -89,6 +89,25 @@ Daarom biedt de UI drie routes:
 3. **Subnet-scan** — expliciet, maximaal een `/24`, alleen voor apparaten met een
    HomeWizard P1-certificaat op poort 443.
 
+## Deye hybride omvormers
+
+De Deye-plugin is profielgestuurd. Python bevat geen model-specifieke registers;
+een model of familie staat in `hems/plugins/deye/profiles/*.yaml`.
+
+Ondersteunde transporten:
+
+| Transport | Gebruik |
+|---|---|
+| `solarman_v5` | Solarman Wi-Fi/LAN-dongle, TCP 8899 |
+| `modbus_tcp` | RS485-naar-TCP-gateway, TCP 502 |
+
+Het eerste profiel is **SUN-12K-SG05LP3-EU-SM2**. Het is read-only en
+experimenteel tot de waarden tegen de omvormer zijn gecontroleerd. De plugin
+maakt PV- en batterij-assets aan; de P1 blijft de veiligheidsmeter voor het net.
+
+Een nieuw Deye-model toevoegen is een YAML-profiel toevoegen, niet de adapter
+aanpassen. De wizard toont de beschikbare profielen en de transportkeuze.
+
 ## HomeWizard P1-plugin
 
 De plugin ondersteunt beide lokale HomeWizard-API's:
@@ -165,6 +184,20 @@ de HomeWizard-richtlijn.
 | Token geweigerd | Token verwijderen in de HomeWizard-app en opnieuw koppelen. |
 | Certificaatfout | Klok/CA controleren; gebruik eventueel tijdelijk `verify_tls` uit in de adapteropties. |
 | Geen data | Poort 443 vanaf de container testen; lokale API v2 moet actief zijn. |
+
+## Device-setupwizard
+
+**Instellingen → Apparaten & adapters → Apparaat toevoegen** is een progresieve
+wizard:
+
+1. apparaattype
+2. merk/plugin
+3. model/profiel
+4. verbinding (Solarman V5, Modbus TCP of HomeWizard v1/v2)
+5. controleren en toevoegen
+
+De wizard gebruikt dezelfde pluginmetadata als de discovery. Na opslaan wordt de
+adapter live geladen; een herstart is niet nodig.
 
 ## Nieuwe plugin toevoegen
 

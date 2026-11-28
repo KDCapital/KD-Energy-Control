@@ -1,0 +1,28 @@
+id: deye-sun-12k-sg05lp3-eu-sm2
+brand: Deye
+model: SUN-12K-SG05LP3-EU-SM2
+display_name: Deye SUN-12K-SG05LP3-EU-SM2
+model_patterns:
+  - SUN-12K-SG05LP3
+  - SG05LP3
+transport: solarman_v5
+port: 8899
+unit_id: 1
+read_only: true
+verified: false
+battery_power_sign: -1.0
+description: >
+  Deye 12 kW drie-fase hybride omvormer, low-voltage batterij, via Solarman
+  V5-dongle of Modbus TCP/RS485-gateway. Read-only profiel; controleer de
+  waarden tegen de omvormer voordat schrijven wordt ingeschakeld.
+points:
+  - {key: pv1_power, address: 672, data_type: uint16, unit: W, role: pv, kind: power}
+  - {key: pv2_power, address: 673, data_type: uint16, unit: W, role: pv, kind: power}
+  - {key: grid_power, address: 625, data_type: int16, unit: W, role: grid, kind: power}
+  - {key: load_power, address: 653, data_type: int16, unit: W, role: load, kind: power}
+  - {key: output_power, address: 636, data_type: int16, unit: W, role: inverter, kind: power}
+  - {key: battery_soc, address: 588, data_type: uint16, unit: '%', role: battery, kind: soc}
+  - {key: battery_power, address: 590, data_type: int16, unit: W, role: battery, kind: power}
+  - {key: battery_voltage, address: 587, data_type: uint16, scale: 0.01, unit: V, role: battery, kind: voltage}
+  - {key: battery_current, address: 591, data_type: int16, scale: 0.01, unit: A, role: battery, kind: current}
+  - {key: inverter_temperature, address: 540, data_type: int16, scale: 0.1, unit: '°C', role: inverter, kind: temperature}

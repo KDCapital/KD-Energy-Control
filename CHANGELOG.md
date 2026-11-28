@@ -3,6 +3,27 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.5.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Deye hybride-omvormerplugin** met profielgestuurde modelondersteuning.
+  Eerste profiel: `SUN-12K-SG05LP3-EU-SM2`, read-only en experimenteel.
+- Transporten voor **Solarman V5-dongle** (TCP 8899) en **Modbus TCP /
+  RS485-gateway** (TCP 502).
+- Deye maakt PV- en batterij-assets aan; de P1 blijft de netmeter.
+- **Generieke device-setupwizard**: apparaattype → merk → model → verbinding →
+  controleren → toevoegen.
+- HomeWizard P1 en Deye gebruiken dezelfde wizardmetadata; nieuwe merken kunnen
+  zonder UI-wijziging worden toegevoegd.
+- Declaratieve Deye-profielen onder `hems/plugins/deye/profiles/`.
+
+### Gewijzigd
+
+- Het apparaatoverzicht heeft een primaire wizard; ruwe adapters staan onder
+  **Geavanceerd**.
+- Nieuwe dependency: `pysolarmanv5` voor de Solarman-dongle.
+
 ## [1.4.3] — 2026-11-28
 
 ### Opgelost
