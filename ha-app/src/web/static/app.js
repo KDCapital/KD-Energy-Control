@@ -28,6 +28,8 @@ const state = {
   wizardInterval: "15m",
   wizardSourceChosen: false,
   discovery: { devices: [], tokens: {}, messages: {}, scannedAt: null },
+  diagnosticsAuto: false,
+  diagnosticsRegister: { address: 1100, count: 64, result: "Nog niet uitgelezen." },
   setup: {
     categories: [], plugins: [], models: [], step: "category",
     category: "", plugin: null, model: "", transport: "", values: {}, preview: null,
@@ -1275,30 +1277,52 @@ function renderDiagnostics(data) {
     html += `<h4>Gedecodeerd</h4><pre class="diag-json">${esc(JSON.stringify(data.decoded, null, 2))}</pre>`;
   }
   if (data.plugin === "deye") {
+    const register = state.diagnosticsRegister;
     html += `<h4>Registerblok uitlezen</h4><div class="diag-register-read">
-      <label><span>Startadres</span><input type="number" id="diagRegAddress" value="1100"></label>
-      <label><span>Aantal</span><input type="number" id="diagRegCount" value="64" min="1" max="125"></label>
+      <label><span>Startadres</span><input type="number" id="diagRegAddress" value="${esc(register.address)}"></label>
+      <label><span>Aantal</span><input type="number" id="diagRegCount" value="${esc(register.count)}" min="1" max="125"></label>
       <button class="secondary-btn" type="button" id="diagRegRead">Lees registers</button>
-    </div><pre class="diag-json" id="diagRegResult">Nog niet uitgelezen.</pre>`;
+    </div><pre class="diag-json" id="diagRegResult">${esc(register.result)}</pre>`;
   }
   html += `<details><summary>Volledige diagnostiek</summary><pre class="diag-json">${esc(JSON.stringify(data, null, 2))}</pre></details>`;
   body.innerHTML = html;
   $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
+  const auto = $("#diagAuto");
+  if (auto) {
+    auto.checked = state.diagnosticsAuto;
+    auto.addEventListener("change", () => {
+      state.diagnosticsAuto = auto.checked;
+      startDiagnosticsTimer();
+    });
+  }
 }
 
 async function readDeyeRegisters() {
   if (!state.diagnosticsAdapter) return;
   const address = Number($("#diagRegAddress")?.value || 1100);
   const count = Number($("#diagRegCount")?.value || 64);
+  state.diagnosticsRegister.address = address;
+  state.diagnosticsRegister.count = count;
   const result = $("#diagRegResult");
   result.textContent = "Lezen…";
   try {
     const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/registers`, {
       method: "POST", body: { address, count },
     });
-    result.textContent = JSON.stringify(data, null, 2);
+    state.diagnosticsRegister.result = JSON.stringify(data, null, 2);
+    result.textContent = state.diagnosticsRegister.result;
   } catch (error) {
+    state.diagnosticsRegister.result = error.message;
     result.textContent = error.message;
+  }
+}
+
+function startDiagnosticsTimer() {
+  if (diagnosticsTimer) clearInterval(diagnosticsTimer);
+  diagnosticsTimer = null;
+  state.diagnosticsAuto = false;
+  if (state.diagnosticsAuto && state.diagnosticsAdapter) {
+    diagnosticsTimer = setInterval(refreshDiagnostics, 3000);
   }
 }
 
@@ -1312,12 +1336,12 @@ async function refreshDiagnostics() {
 
 async function openDiagnostics(adapterId) {
   state.diagnosticsAdapter = adapterId;
+  state.diagnosticsRegister = { address: 1100, count: 64, result: "Nog niet uitgelezen." };
   $("#diagnosticsModal").classList.remove("hidden");
   $("#diagTitle").textContent = adapterId;
   $("#diagBody").innerHTML = `<p class="muted">Laden…</p>`;
   await refreshDiagnostics();
-  if (diagnosticsTimer) clearInterval(diagnosticsTimer);
-  diagnosticsTimer = setInterval(refreshDiagnostics, 3000);
+  startDiagnosticsTimer();
 }
 
 function closeDiagnostics() {
@@ -1325,6 +1349,7 @@ function closeDiagnostics() {
   $("#diagnosticsModal").classList.add("hidden");
   if (diagnosticsTimer) clearInterval(diagnosticsTimer);
   diagnosticsTimer = null;
+  state.diagnosticsAuto = false;
 }
 
 async function deleteAdapter(adapterId) {

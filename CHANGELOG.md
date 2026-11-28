@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.10.2] — 2026-11-28
+
+### Opgelost
+
+- De diagnostiekmodal ververste elke 3 seconden en reset daarbij het
+  registeradres, het aantal en het resultaat. Automatisch verversen staat nu
+  standaard uit en is handmatig in te schakelen.
+- Registervelden en het uitgelezen blok blijven bewaard bij verversen.
+
 ## [1.10.1] — 2026-11-28
 
 ### Toegevoegd
