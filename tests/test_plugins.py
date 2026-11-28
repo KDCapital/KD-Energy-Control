@@ -812,3 +812,11 @@ async def test_deye_grid_side_uses_grid_setpoint() -> None:
         with suppress(asyncio.CancelledError):
             await adapter._remote_test_task
     await adapter._restore_grid_side_settings(result)
+
+
+def test_deye_signed_register_encoding() -> None:
+    from hems.plugins.deye.transports import encode_register
+
+    assert encode_register(-125) == 65411
+    assert encode_register(-25) == 65511
+    assert encode_register(25) == 25

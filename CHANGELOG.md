@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.15.0] — 2026-11-28
+
+### Opgelost
+
+- Deye signed registers worden nu als **unsigned two’s-complement** geschreven.
+  De fout “value not allowable” kwam van de Python Modbus-library, die
+  negatieve waarden vóór verzending weigerde. `-125` wordt nu `65411`
+  (`0xFF83`), `-25` wordt `65511` (`0xFFE7`).
+- Hierdoor kan Remote Mode met negatieve `1109`- en `1111`-setpoints eindelijk
+  op de inverter worden getest.
+
 ## [1.14.1] — 2026-11-28
 
 ### Toegevoegd

@@ -8,6 +8,11 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 
+def encode_register(value: int) -> int:
+    """Codeer een signed register als unsigned two's-complement."""
+    return int(value) & 0xFFFF
+
+
 class DeyeTransportError(RuntimeError):
     pass
 
@@ -73,15 +78,16 @@ class SolarmanV5Transport(DeyeTransport):
         # Deye accepteert op sommige firmware alleen FC16 voor deze registers;
         # andere firmware alleen FC6. Probeer daarom beide, maar alleen als de
         # eerste echt geweigerd is.
+        raw = encode_register(value)
         for label, method in (
             ("FC16", self._client.write_multiple_holding_registers),
             ("FC6", self._client.write_holding_register),
         ):
             try:
                 if label == "FC16":
-                    await asyncio.to_thread(method, address, [int(value)])
+                    await asyncio.to_thread(method, address, [raw])
                 else:
-                    await asyncio.to_thread(method, address, int(value))
+                    await asyncio.to_thread(method, address, raw)
                 return
             except Exception as exc:
                 errors.append(f"{label}: {exc}")
@@ -128,9 +134,10 @@ class ModbusTcpTransport(DeyeTransport):
         if self._client is None:
             raise DeyeTransportError("Modbus-transport is niet gestart")
         errors: list[str] = []
+        raw = encode_register(value)
         for label, call in (
-            ("FC16", lambda: self._client.write_registers(address, [int(value)], device_id=self.unit_id)),
-            ("FC6", lambda: self._client.write_register(address, int(value), device_id=self.unit_id)),
+            ("FC16", lambda: self._client.write_registers(address, [raw], device_id=self.unit_id)),
+            ("FC6", lambda: self._client.write_register(address, raw, device_id=self.unit_id)),
         ):
             result = await call()
             if not result.isError():
