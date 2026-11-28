@@ -3,6 +3,23 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.4.0] — 2026-11-28
+
+### Toegevoegd
+
+- **HomeWizard API v1** als tijdelijke/testroute naast API v2. v1 werkt via
+  HTTP zonder token en vereist dat **Lokale API** in de HomeWizard-app aan staat.
+- Discovery luistert naar zowel `_hwenergy._tcp` (v1) als `_homewizard._tcp` (v2)
+  en toont de API-versie op de apparaatkaart.
+- v1-apparaten kunnen met één klik worden toegevoegd; v2 behoudt de token- en
+  certificaatflow.
+
+### Gewijzigd
+
+- De adapterkeuze ondersteunt nu expliciet `api_version` (`1` of `2`).
+- De v2-certificaathostnaam wordt nog steeds automatisch uit het certificaat
+  gelezen; v1 slaat TLS volledig over.
+
 ## [1.3.3] — 2026-11-28
 
 ### Opgelost

@@ -19,7 +19,7 @@ class HomeWizardP1Plugin(DevicePlugin):
         name="HomeWizard P1 Meter",
         vendor="HomeWizard",
         version="1.0.0",
-        description="Wi-Fi P1-meter via de lokale HomeWizard API v2 (HTTPS + token).",
+        description="Wi-Fi P1-meter via de lokale HomeWizard API v1 (HTTP) of v2 (HTTPS + token).",
         kinds=(AssetKind.GRID_METER,),
         capabilities=(Capability.MEASURE_POWER, Capability.MEASURE_ENERGY, Capability.MEASURE_PHASES),
         discovery=True,
@@ -47,8 +47,9 @@ class HomeWizardP1Plugin(DevicePlugin):
         serial: str = "",
         product: str = "",
         tls_hostname: str = "",
+        api_version: str = "2",
     ) -> PairingResult:
-        return await self.discovery.pair(host, port, serial, product, tls_hostname)
+        return await self.discovery.pair(host, port, serial, product, tls_hostname, api_version)
 
     def build_adapter(
         self,

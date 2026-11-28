@@ -71,7 +71,9 @@ De App opent na de eerste start automatisch de **prijsbron-wizard** onder
 Daarna ga je naar **Instellingen → Apparaten & adapters** om een slimme meter te
 koppelen. HomeWizard P1 wordt via mDNS gevonden; in een bridged App werkt multicast
 soms niet, gebruik dan het handmatige IP-adres of een `/24`-subnet-scan. De meter
-vraagt eenmalig om op de fysieke knop te drukken voor de API v2-token. Activeer
+vraagt eenmalig om op de fysieke knop te drukken voor de API v2-token. Voor
+API v1 zet je **Lokale API** aan in de HomeWizard-app en voeg je de kaart met
+**API 1** toe; dat werkt zonder token. Activeer
 daarna DSMR P1, OCPP, Modbus of de Home Assistant-bridge waar nodig. Koppel bij
 **Apparaattoewijzing** elk apparaat aan de juiste adapter en herstart de App.
 

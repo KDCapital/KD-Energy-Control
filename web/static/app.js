@@ -1158,7 +1158,8 @@ function showSettingsSection(section) {
 const ADAPTER_FIELDS = {
   homewizard_p1: [
     { key: "host", label: "IP-adres", type: "text" },
-    { key: "port", label: "HTTPS-poort", type: "number", step: "1" },
+    { key: "api_version", label: "API-versie", type: "select", options: [["1", "v1 (lokaal, geen token)"], ["2", "v2 (HTTPS + token)"]] },
+    { key: "port", label: "Poort", type: "number", step: "1" },
     { key: "serial", label: "Serienummer (P1)", type: "text" },
     { key: "token", label: "API-token", type: "password" },
     { key: "poll_interval_s", label: "Pollinterval (s)", type: "number", step: "0.5" },
@@ -1379,8 +1380,10 @@ function renderDiscovery() {
   }
   container.innerHTML = devices.map((device) => {
     const key = device.device_id || device.host;
-    const token = state.discovery.tokens[key] || state.discovery.tokens[device.serial] || "";
-    const message = state.discovery.messages[key];
+    const requiresPairing = device.auth_required !== false;
+    const v1Disabled = device.api_version === "1" && device.metadata?.api_enabled === "0";
+    const token = requiresPairing ? (state.discovery.tokens[key] || state.discovery.tokens[device.serial] || "") : "";
+    const message = state.discovery.messages[key] || (v1Disabled ? "Zet Lokale API aan in de HomeWizard-app en scan opnieuw." : "");
     return `<div class="discovery-card">
       <div>
         <strong>${esc(device.name || device.product || "Gevonden apparaat")}</strong>
@@ -1388,9 +1391,11 @@ function renderDiscovery() {
         ${message ? `<div class="discovery-message">${esc(message)}</div>` : ""}
       </div>
       <div class="discovery-card-actions">
-        ${token
-          ? `<button class="primary-btn" type="button" data-discovery-add="${esc(key)}">Voeg toe als slimme meter</button>`
-          : `<button class="secondary-btn" type="button" data-discovery-pair="${esc(key)}">Koppel P1-meter</button>`}
+        ${v1Disabled
+          ? `<button class="secondary-btn" type="button" disabled>Lokale API uit</button>`
+          : (!requiresPairing || token)
+            ? `<button class="primary-btn" type="button" data-discovery-add="${esc(key)}">Voeg toe als slimme meter</button>`
+            : `<button class="secondary-btn" type="button" data-discovery-pair="${esc(key)}">Koppel P1-meter</button>`}
       </div>
     </div>`;
   }).join("");
@@ -1436,6 +1441,7 @@ async function performPair(device) {
         serial: device.serial || "",
         product: device.product || "P1 Meter",
         tls_hostname: device.metadata?.tls_hostname || "",
+        api_version: device.api_version || "2",
       },
     });
     if (result.status === "paired" && result.token) {
@@ -1487,8 +1493,9 @@ async function pairManualDevice() {
 async function addDiscovered(key) {
   const device = state.discovery.devices.find((item) => String(item.device_id) === String(key) || String(item.serial) === String(key));
   if (!device) return;
-  const token = state.discovery.tokens[device.device_id] || state.discovery.tokens[device.serial] || "";
-  if (!token) { toast("Koppel de meter eerst.", "err"); return; }
+  const requiresPairing = device.auth_required !== false;
+  const token = requiresPairing ? (state.discovery.tokens[device.device_id] || state.discovery.tokens[device.serial] || "") : "";
+  if (requiresPairing && !token) { toast("Koppel de meter eerst.", "err"); return; }
   try {
     const result = await api("discovery/add", {
       method: "POST",
@@ -1499,8 +1506,8 @@ async function addDiscovered(key) {
         serial: device.serial || "",
         product: device.product || "P1 Meter",
         tls_hostname: device.metadata?.tls_hostname || "",
+        api_version: device.api_version || "2",
         token,
-        tls_hostname: device.metadata?.tls_hostname || "",
         name: device.name || "HomeWizard P1",
         as_grid: true,
       },

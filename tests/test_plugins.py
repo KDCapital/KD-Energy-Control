@@ -11,7 +11,7 @@ from hems.core.ledger import LedgerStore
 from hems.core.timeutil import UTC
 from hems.plugins.homewizard_p1.adapter import HomeWizardP1Adapter
 from hems.plugins.homewizard_p1.discovery import _device_from_props
-from hems.plugins.homewizard_p1.models import parse_measurement
+from hems.plugins.homewizard_p1.models import normalize_v1_measurement, parse_measurement
 from hems.plugins.registry import get_plugins, plugin_manifests
 from hems.runtime.engine import HemsRuntime
 from hems.storage.database import Database
@@ -252,3 +252,70 @@ def test_homewizard_client_derives_serial_from_certificate(monkeypatch) -> None:
     asyncio.run(client._resolve_tls_hostname())
     assert client.serial == "5c2faf49137a"
     assert client._hostname == "appliance/p1dongle/5c2faf49137a"
+
+
+def test_homewizard_v1_measurement_is_normalized() -> None:
+    payload = normalize_v1_measurement(
+        {
+            "unique_id": "AABBCCDDEEFF",
+            "smr_version": 5,
+            "meter_model": "ISKRA",
+            "total_power_import_kwh": 100.5,
+            "total_power_export_kwh": 20.25,
+            "active_power_w": -125.0,
+            "active_power_l1_w": -125.0,
+            "active_voltage_v": 230.0,
+            "active_current_a": 0.54,
+            "active_tariff": 2,
+            "total_gas_m3": 12.5,
+        }
+    )
+    measurement = parse_measurement(payload)
+    assert measurement.import_total() == 100.5
+    assert measurement.export_total() == 20.25
+    assert measurement.power_w == -125.0
+    assert measurement.current_l1_a == 0.54
+    assert measurement.gas_m3() == 12.5
+
+
+def test_homewizard_v1_mdns_props() -> None:
+    class V1Info(_FakeInfo):
+        properties = {
+            b"product_type": b"HWE-P1",
+            b"product_name": b"P1 Meter",
+            b"serial": b"5c2faf49137a",
+            b"api_enabled": b"1",
+            b"path": b"/api/v1",
+        }
+
+    device = _device_from_props(V1Info(), "1")
+    assert device is not None
+    assert device.api_version == "1"
+    assert device.port == 80
+    assert device.auth_required is False
+    assert device.metadata["path"] == "/api/v1"
+
+
+def test_discovery_add_v1_creates_adapter_without_token(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'v1.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
+    config.setup_completed = True
+    runtime = HemsRuntime(settings, config, store)
+    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
+    with client:
+        response = client.post(
+            "/api/discovery/add",
+            json={
+                "plugin_id": "homewizard_p1",
+                "host": "192.0.2.10",
+                "serial": "5c2faf49137a",
+                "port": 80,
+                "api_version": "1",
+            },
+        )
+        assert response.status_code == 200
+        adapter = next(item for item in runtime.config.adapters if item.id == response.json()["adapter_id"])
+        assert adapter.options["api_version"] == "1"
+        assert adapter.options["token"] == ""
+        assert adapter.options["port"] == 80

@@ -19,7 +19,8 @@ from .models import parse_device_info
 
 logger = logging.getLogger(__name__)
 
-SERVICE_TYPE = "_homewizard._tcp.local."
+SERVICE_V2 = "_homewizard._tcp.local."
+SERVICE_V1 = "_hwenergy._tcp.local."
 PRODUCT_HINTS = ("p1", "p1dongle", "hwe-p1")
 
 
@@ -33,7 +34,11 @@ def _prop(props: dict[bytes, bytes], key: str) -> str:
         return str(raw)
 
 
-def _device_from_props(info: Any) -> DiscoveredDevice | None:
+def _device_from_props(
+    info: Any,
+    api_version: str = "2",
+    port: int | None = None,
+) -> DiscoveredDevice | None:
     props: dict[bytes, bytes] = dict(info.properties or {})
     product_type = _prop(props, "product_type").lower()
     product_name = _prop(props, "product_name")
@@ -47,11 +52,32 @@ def _device_from_props(info: Any) -> DiscoveredDevice | None:
     addresses = [address for address in (info.parsed_addresses() or []) if ":" not in address]
     if not addresses:
         return None
+    if api_version == "1":
+        api_enabled = _prop(props, "api_enabled") or "1"
+        return DiscoveredDevice(
+            plugin_id="homewizard_p1",
+            device_id=serial or addresses[0],
+            host=addresses[0],
+            port=int(port or 80),
+            name=product_name or "HomeWizard P1",
+            product="P1 Meter",
+            serial=serial,
+            api_version="1",
+            auth_required=False,
+            verified=False,
+            warnings=[] if api_enabled != "0" else ["Lokale API v1 staat uit in de HomeWizard-app."],
+            metadata={
+                "product_type": product_type,
+                "path": _prop(props, "path") or "/api/v1",
+                "api_enabled": api_enabled,
+                "source": "mdns-v1",
+            },
+        )
     return DiscoveredDevice(
         plugin_id="homewizard_p1",
         device_id=serial or identifier or addresses[0],
         host=addresses[0],
-        port=int(info.port or 443),
+        port=int(port or info.port or 443),
         name=product_name or "HomeWizard P1",
         product="P1 Meter",
         serial=serial,
@@ -67,7 +93,11 @@ def _device_from_props(info: Any) -> DiscoveredDevice | None:
     )
 
 
-def _mdns_scan(timeout_s: float) -> list[DiscoveredDevice]:
+def _mdns_scan(
+    timeout_s: float,
+    service_type: str = SERVICE_V2,
+    api_version: str = "2",
+) -> list[DiscoveredDevice]:
     try:
         from zeroconf import ServiceBrowser, ServiceStateChange, Zeroconf
     except ImportError:
@@ -84,12 +114,12 @@ def _mdns_scan(timeout_s: float) -> list[DiscoveredDevice]:
             return
         if info is None:
             return
-        device = _device_from_props(info)
+        device = _device_from_props(info, api_version)
         if device is not None:
             found[device.device_id] = device
 
     zeroconf = Zeroconf()
-    browser = ServiceBrowser(zeroconf, SERVICE_TYPE, handlers=[on_change])
+    browser = ServiceBrowser(zeroconf, service_type, handlers=[on_change])
     try:
         time.sleep(min(max(timeout_s, 1.0), 8.0))
     finally:
@@ -184,7 +214,19 @@ class HomeWizardDiscovery:
             for device in await asyncio.to_thread(_mdns_scan, context.timeout_s):
                 devices[device.device_id] = device
         except Exception as exc:
-            logger.warning("HomeWizard mDNS-scan mislukt: %s", exc)
+            logger.warning("HomeWizard mDNS v2-scan mislukt: %s", exc)
+        try:
+            for device in await asyncio.to_thread(
+                _mdns_scan,
+                context.timeout_s,
+                SERVICE_V1,
+                "1",
+            ):
+                enabled = device.metadata.get("api_enabled") != "0"
+                if enabled or device.device_id not in devices:
+                    devices[device.device_id] = device
+        except Exception as exc:
+            logger.warning("HomeWizard mDNS v1-scan mislukt: %s", exc)
         if context.subnet:
             try:
                 for device in await _subnet_scan(context.subnet, context.timeout_s):
@@ -200,6 +242,7 @@ class HomeWizardDiscovery:
         serial: str = "",
         product: str = "",
         tls_hostname: str = "",
+        api_version: str = "2",
     ) -> PairingResult:
         if not host:
             return PairingResult(status="error", message="Geen IP-adres opgegeven")

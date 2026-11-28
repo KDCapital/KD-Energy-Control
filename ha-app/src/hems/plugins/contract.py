@@ -106,6 +106,7 @@ class DevicePlugin(ABC):
         serial: str = "",
         product: str = "",
         tls_hostname: str = "",
+        api_version: str = "2",
     ) -> PairingResult:
         """Koppel een apparaat (token/credentials). Standaard niet ondersteund."""
         return PairingResult(status="error", message="Deze plugin ondersteunt geen koppeling")

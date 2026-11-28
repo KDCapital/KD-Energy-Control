@@ -83,17 +83,36 @@ herstart nodig.
 mDNS is multicast en werkt niet altijd door een Docker-bridge of HA App-netwerk.
 Daarom biedt de UI drie routes:
 
-1. **mDNS** — automatisch, service `_homewizard._tcp` (API v2).
+1. **mDNS** — automatisch, service `_hwenergy._tcp` (v1) en
+   `_homewizard._tcp` (v2).
 2. **Handmatig IP** — altijd beschikbaar; gebruik het IP uit de router.
 3. **Subnet-scan** — expliciet, maximaal een `/24`, alleen voor apparaten met een
    HomeWizard P1-certificaat op poort 443.
 
 ## HomeWizard P1-plugin
 
-De plugin gebruikt uitsluitend de **lokale API v2** (HTTPS + Bearer-token). API v1
-wordt bewust niet ondersteund.
+De plugin ondersteunt beide lokale HomeWizard-API's:
 
-### Eenmalig koppelen
+| API | Transport | Authenticatie | Gebruik |
+|---|---|---|---|
+| v1 | HTTP | geen token; Lokale API aanzetten in de HomeWizard-app | Eenvoudig testen op het lokale netwerk |
+| v2 | HTTPS | Bearer-token via de fysieke knop | Aanbevolen, met CA-validatie |
+
+De discovery toont beide; als v1 beschikbaar is, kun je die direct toevoegen.
+Voor v2 is een eenmalige koppeling nodig.
+
+### v1 koppelen
+
+1. Open de HomeWizard-app → **Instellingen → Meters → je P1-meter → Lokale API**.
+2. Zet **Lokale API** aan.
+3. Open **Instellingen → Apparaten & adapters → Apparaat toevoegen** en scan.
+4. Kies de kaart met **API 1** en klik **Voeg toe als slimme meter**.
+5. Herstart de App.
+
+v1 is HTTP zonder token en alleen bedoeld voor je vertrouwde lokale netwerk.
+Gebruik op termijn v2.
+
+### v2 koppelen
 
 1. Zorg dat de P1-meter en deze container in hetzelfde netwerk zitten.
 2. Open **Instellingen → Apparaten & adapters → Apparaat toevoegen**.
@@ -103,16 +122,19 @@ wordt bewust niet ondersteund.
    adapterconfiguratie (lokaal, niet naar buiten gestuurd).
 6. Klik **Voeg toe als slimme meter** en herstart de App.
 
-De plugin leest eerst de CN/SAN uit het certificaat en gebruikt de exacte
+Bij v2 leest de plugin eerst de CN/SAN uit het certificaat en gebruikt de exacte
 HomeWizard-hostnaam (`appliance/.../<serial>`) voor de daaropvolgende
 gevalideerde verbinding. Zo maakt het niet uit of de API `HWE-P1` of `p1dongle`
 zegt, of HomeWizard de productnaam in een firmware-update wijzigt. De CA-keten
 wordt altijd gevalideerd en de gevonden naam moet bij de geconfigureerde serial
 horen.
 
-Ook bij een handmatig IP is de koppeling certificaat-gevalideerd: de eerste
+Ook bij een handmatig IP is de v2-koppeling certificaat-gevalideerd: de eerste
 verbinding leest alleen de certificaatnaam zonder token, daarna wordt de
 tokenaanvraag met de HomeWizard-CA en de exacte hostnaam uitgevoerd.
+
+v1 gebruikt geen TLS en geen token. De data blijft lokaal, maar gebruik v1 alleen
+op een vertrouwd netwerk.
 
 ### Gegevens
 

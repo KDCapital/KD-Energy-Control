@@ -148,6 +148,7 @@ class HomeWizardClient:
         timeout_s: float = 2.5,
         verify_tls: bool = True,
         tls_hostname_override: str = "",
+        api_version: str = "2",
     ) -> None:
         self.host = host.strip()
         self.port = int(port or 443)
@@ -156,12 +157,18 @@ class HomeWizardClient:
         self.product_type = product_type or "p1dongle"
         self.timeout_s = timeout_s
         self.verify_tls = verify_tls
+        self.api_version = str(api_version).strip() or "2"
         self._session: aiohttp.ClientSession | None = None
         self._context: ssl.SSLContext | None = None
         self._hostname = tls_hostname_override or tls_hostname(self.serial, self.product_type) or self.host
 
     async def start(self) -> None:
         if self._session is not None:
+            return
+        if self.api_version == "1":
+            self._session = aiohttp.ClientSession(
+                timeout=aiohttp.ClientTimeout(total=self.timeout_s),
+            )
             return
         await self._resolve_tls_hostname()
         self._context = _ssl_context(self.verify_tls)
@@ -201,10 +208,14 @@ class HomeWizardClient:
 
     @property
     def base_url(self) -> str:
-        return f"https://{self.host}:{self.port}"
+        scheme = "http" if self.api_version == "1" else "https"
+        return f"{scheme}://{self.host}:{self.port}"
 
     def _headers(self, with_token: bool = True) -> dict[str, str]:
-        headers = {"X-Api-Version": "2", "Accept": "application/json"}
+        headers = {"Accept": "application/json"}
+        if self.api_version == "1":
+            return headers
+        headers["X-Api-Version"] = "2"
         if with_token:
             if not self.token:
                 raise HomeWizardAuthError("HomeWizard-token ontbreekt")
@@ -222,15 +233,18 @@ class HomeWizardClient:
         if self._session is None:
             await self.start()
         assert self._session is not None
-        assert self._context is not None
+        request_kwargs: dict[str, Any] = {}
+        if self.api_version != "1":
+            assert self._context is not None
+            request_kwargs["ssl"] = self._context
+            request_kwargs["server_hostname"] = self._hostname
         try:
             async with self._session.request(
                 method,
                 f"{self.base_url}{path}",
                 headers=self._headers(with_token),
                 json=json_body,
-                ssl=self._context,
-                server_hostname=self._hostname,
+                **request_kwargs,
             ) as response:
                 try:
                     payload = await response.json(content_type=None)
@@ -245,7 +259,8 @@ class HomeWizardClient:
             raise HomeWizardError("HomeWizard reageerde niet binnen de tijdslimiet") from exc
 
     async def measurement(self) -> dict[str, Any]:
-        status, payload = await self._request("GET", "/api/measurement")
+        path = "/api/v1/data" if self.api_version == "1" else "/api/measurement"
+        status, payload = await self._request("GET", path)
         if status != 200 or not isinstance(payload, dict):
             raise HomeWizardError(f"HomeWizard meting gaf HTTP {status}")
         return payload

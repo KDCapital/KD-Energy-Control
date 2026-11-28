@@ -20,7 +20,7 @@ from ...core.domain import (
 )
 from ...core.timeutil import DEFAULT_TZ, UTC
 from .client import HomeWizardAuthError, HomeWizardClient, HomeWizardError
-from .models import HomeWizardMeasurement, parse_measurement
+from .models import HomeWizardMeasurement, normalize_v1_measurement, parse_measurement
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +47,7 @@ class HomeWizardP1Adapter(Adapter):
         self.timeout_s = max(0.5, self._option_float(opts, "timeout_s", 2.5))
         self.stale_after_s = max(2.0, self._option_float(opts, "stale_after_s", 5.0))
         self.verify_tls = self._option_bool(opts, "verify_tls", True)
+        self.api_version = str(opts.get("api_version", "2")).strip() or "2"
         self._client = HomeWizardClient(
             self.host,
             self.port,
@@ -56,6 +57,7 @@ class HomeWizardP1Adapter(Adapter):
             self.timeout_s,
             self.verify_tls,
             self.tls_hostname,
+            self.api_version,
         )
         self._task: asyncio.Task[None] | None = None
         self._stop = asyncio.Event()
@@ -76,7 +78,7 @@ class HomeWizardP1Adapter(Adapter):
             self._set_health(DeviceHealth.OFFLINE, "HomeWizard host ontbreekt")
             self._warning("HomeWizard: host ontbreekt")
             return
-        if not self.token:
+        if self.api_version != "1" and not self.token:
             self._set_health(DeviceHealth.OFFLINE, "HomeWizard-token ontbreekt; koppel het apparaat eerst")
             self._warning("HomeWizard: token ontbreekt")
             return
@@ -102,6 +104,8 @@ class HomeWizardP1Adapter(Adapter):
             started = asyncio.get_running_loop().time()
             try:
                 payload = await self._client.measurement()
+                if self.api_version == "1":
+                    payload = normalize_v1_measurement(payload)
                 measurement = parse_measurement(payload)
                 if measurement.unique_id and not self.serial:
                     # Handmatige configuratie zonder mDNS-serial: na de eerste

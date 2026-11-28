@@ -105,6 +105,7 @@ class PairRequest(BaseModel):
     serial: str = ""
     product: str = ""
     tls_hostname: str = ""
+    api_version: str = "2"
 
 
 class AddDiscoveredDeviceRequest(BaseModel):
@@ -609,6 +610,7 @@ def create_app(
             body.serial,
             body.product,
             body.tls_hostname,
+            body.api_version,
         )
         return _model(result)
 

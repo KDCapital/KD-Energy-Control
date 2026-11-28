@@ -108,3 +108,68 @@ def parse_measurement(payload: dict[str, Any]) -> HomeWizardMeasurement:
 
 def parse_device_info(payload: dict[str, Any]) -> HomeWizardDeviceInfo:
     return HomeWizardDeviceInfo.model_validate(payload)
+
+
+def normalize_v1_measurement(payload: dict[str, Any]) -> dict[str, Any]:
+    """Vertaal HomeWizard API v1-veldnamen naar het v2-model.
+
+    v1 gebruikt ``total_power_import_kwh`` en ``active_power_w``; v2 gebruikt
+    ``energy_import_kwh`` en ``power_w``. De rest van de plugin werkt daardoor
+    met één meetmodel, ongeacht de gekozen API-versie.
+    """
+    normalized = dict(payload)
+    mappings = {
+        "energy_import_kwh": "total_power_import_kwh",
+        "energy_import_t1_kwh": "total_power_import_t1_kwh",
+        "energy_import_t2_kwh": "total_power_import_t2_kwh",
+        "energy_import_t3_kwh": "total_power_import_t3_kwh",
+        "energy_import_t4_kwh": "total_power_import_t4_kwh",
+        "energy_export_kwh": "total_power_export_kwh",
+        "energy_export_t1_kwh": "total_power_export_t1_kwh",
+        "energy_export_t2_kwh": "total_power_export_t2_kwh",
+        "energy_export_t3_kwh": "total_power_export_t3_kwh",
+        "energy_export_t4_kwh": "total_power_export_t4_kwh",
+        "power_w": "active_power_w",
+        "power_l1_w": "active_power_l1_w",
+        "power_l2_w": "active_power_l2_w",
+        "power_l3_w": "active_power_l3_w",
+        "voltage_v": "active_voltage_v",
+        "voltage_l1_v": "active_voltage_l1_v",
+        "voltage_l2_v": "active_voltage_l2_v",
+        "voltage_l3_v": "active_voltage_l3_v",
+        "current_a": "active_current_a",
+        "current_l1_a": "active_current_l1_a",
+        "current_l2_a": "active_current_l2_a",
+        "current_l3_a": "active_current_l3_a",
+        "frequency_hz": "active_frequency_hz",
+        "protocol_version": "smr_version",
+        "tariff": "active_tariff",
+    }
+    for target, source in mappings.items():
+        if target not in normalized and source in payload:
+            normalized[target] = payload[source]
+    if "energy_import_kwh" not in normalized:
+        parts = [payload.get(f"total_power_import_t{i}_kwh") for i in range(1, 5)]
+        present = [float(value) for value in parts if value is not None]
+        if present:
+            normalized["energy_import_kwh"] = sum(present)
+    if "energy_export_kwh" not in normalized:
+        parts = [payload.get(f"total_power_export_t{i}_kwh") for i in range(1, 5)]
+        present = [float(value) for value in parts if value is not None]
+        if present:
+            normalized["energy_export_kwh"] = sum(present)
+    if "voltage_l1_v" not in normalized and "voltage_v" in normalized:
+        normalized["voltage_l1_v"] = normalized["voltage_v"]
+    if "current_l1_a" not in normalized and "current_a" in normalized:
+        normalized["current_l1_a"] = normalized["current_a"]
+    gas = payload.get("total_gas_m3")
+    if gas is not None and not normalized.get("external"):
+        normalized["external"] = [
+            {
+                "type": "gas_meter",
+                "value": gas,
+                "unit": "m3",
+                "timestamp": payload.get("gas_timestamp"),
+            }
+        ]
+    return normalized

@@ -57,8 +57,9 @@ class DiscoveryManager:
         serial: str = "",
         product: str = "",
         tls_hostname: str = "",
+        api_version: str = "2",
     ) -> PairingResult:
         plugin = plugin_for(plugin_id)
         if plugin is None:
             return PairingResult(status="error", message=f"Onbekende plugin {plugin_id!r}")
-        return await plugin.pair(host, port, serial, product, tls_hostname)
+        return await plugin.pair(host, port, serial, product, tls_hostname, api_version)
