@@ -715,7 +715,7 @@ async def test_deye_stop_remote_mode_reports_disabled() -> None:
 
     class FakeTransport:
         def __init__(self) -> None:
-            self.registers = {1100: 1, 1101: 60, 1104: 1, 1109: 0}
+            self.registers = {1100: 1, 1101: 60, 1104: 1, 1109: 0, 172: 3}
 
         async def read_holding(self, address: int, count: int = 1) -> list[int]:
             return [self.registers.get(address, 0)]
@@ -729,6 +729,7 @@ async def test_deye_stop_remote_mode_reports_disabled() -> None:
     assert result["enabled"] == 0
     assert adapter._transport.registers[1101] == 65535
     assert adapter._transport.registers[1104] == 0
+    assert adapter._transport.registers[172] == 0
 
 
 @pytest.mark.asyncio

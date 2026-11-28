@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.16.1] — 2026-11-28
+
+### Opgelost
+
+- De noodstop schakelt nu ook `172` (charge enable) uit. Zonder die write kon
+  Remote Mode na een laadsessie actief blijven.
+- De sweepstatus onderscheidt nu “laden waargenomen maar stoppen mislukt” van
+  “geen laden waargenomen”.
+
 ## [1.16.0] — 2026-11-28
 
 ### Toegevoegd

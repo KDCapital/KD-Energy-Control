@@ -453,6 +453,7 @@ class DeyeAdapter(Adapter):
                     # Eerst de batterij-opdracht stoppen: geen grid charge,
                     # geen stroom/power-setpoint en terug naar power-mode.
                     await self._transport.write_holding(130, 0)
+                    await self._transport.write_holding(172, 0)
                     await self._transport.write_holding(1108, 0)
                     await self._transport.write_holding(1109, 0)
                     await self._transport.write_holding(1111, 0)
@@ -1187,9 +1188,13 @@ class DeyeAdapter(Adapter):
                 remote_disabled=bool(disable.get("ok")),
                 disable_errors=disable.get("errors", []),
                 message=(
-                    "Setpoint-sweep afgerond; laden waargenomen"
+                    "Setpoint-sweep afgerond; laden waargenomen en Remote Mode uitgeschakeld"
                     if charged and disable.get("ok")
-                    else "Setpoint-sweep afgerond; geen betrouwbaar laden waargenomen"
+                    else (
+                        "Setpoint-sweep afgerond; laden waargenomen, maar Remote Mode-stop mislukt"
+                        if charged
+                        else "Setpoint-sweep afgerond; geen betrouwbaar laden waargenomen"
+                    )
                 ),
             )
         except Exception as exc:
