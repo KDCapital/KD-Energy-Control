@@ -1,0 +1,142 @@
+# Device-plugins
+
+KD Energy Control heeft één plugincontract voor alle hardware. De optimizer kent
+geen fabrikanten of protocollen; hij ziet alleen `AdapterSnapshot`, `MeterReading`,
+`AssetState` en `CommandResult`. Een plugin is de enige laag die een apparaat
+detecteert, leest en — waar van toepassing — bestuurt.
+
+## Waarom plugins
+
+- **Toevoegen** = een map onder `hems/plugins/<id>/` met een `plugin.py` en
+  `PLUGIN`. De registry vindt de map automatisch.
+- **Verwijderen** = de map verwijderen. Er is geen centrale `type -> class`-map
+  meer die aangepast moet worden.
+- **Isolatie** = een plugin mag niet importeren uit `hems.runtime` of `hems.api`.
+  Zo kan één kapotte plugin de MPC- of veiligheidslus niet binnendringen.
+- **UI** = de plugin levert een manifest met naam, leverancier, versie,
+  apparaattypen, capabilities, discovery en een optieschema.
+
+## Contract
+
+```text
+hems/plugins/
+├── contract.py          PluginManifest, DiscoveredDevice, PairingResult
+├── registry.py          automatische discovery van pluginmappen
+├── discovery.py         DiscoveryManager voor alle plugins
+├── legacy.py            dunne wrapper voor bestaande adapters
+├── homewizard_p1/       volledige plugin (discovery, pairing, adapter)
+│   ├── plugin.py
+│   ├── discovery.py
+│   ├── adapter.py
+│   ├── client.py
+│   ├── models.py
+│   └── homewizard-ca.pem
+├── simulator/plugin.py
+├── dsmr_p1/plugin.py
+├── ocpp/plugin.py
+├── modbus/plugin.py
+├── ha_bridge/plugin.py
+└── sg_ready/plugin.py
+```
+
+Een plugin implementeert:
+
+| Onderdeel | Functie |
+|---|---|
+| `manifest` | Naam, versie, apparaattypen, capabilities, docs en optieschema. |
+| `discover(context)` | mDNS/SSDP/subnet-scan; retourneert `DiscoveredDevice`-objecten. |
+| `pair(...)` | Optioneel: token of credentials verkrijgen (HomeWizard v2). |
+| `build_adapter(...)` | Maakt de canonieke `Adapter` voor de configuratie. |
+| `default_assets(...)` | Optioneel: voorstel voor een `AssetConfig`. |
+| `options_for(...)` | Discovery-resultaat omzetten naar adapteropties. |
+
+Bestaande adapters zijn als dunne `LegacyAdapterPlugin`-wrappers opgenomen. Hun
+protocolcode staat nog in `hems/adapters/`; de registratie loopt volledig via de
+pluginlaag. Nieuwe plugins horen zelfstandig in hun eigen map te staan.
+
+## Discovery
+
+De runtime start bij het opstarten een achtergrondscan en herhaalt die elke vijf
+minuten. De webinterface kan handmatig scannen via **Apparaten & adapters →
+Apparaat toevoegen**.
+
+```http
+GET  /api/plugins
+GET  /api/discovery
+POST /api/discovery/scan      {"subnet": "192.168.1.0/24"}
+POST /api/discovery/pair      {"plugin_id":"homewizard_p1","host":"192.168.1.50"}
+POST /api/discovery/add       {"plugin_id":"homewizard_p1", ..., "token":"..."}
+```
+
+Discovery voegt **nooit** automatisch een meter toe. De gebruiker bevestigt de
+kaart in de UI. Zo kan een bestaande DSMR-meter niet stilzwijgend worden
+vervangen. Als de bestaande gridmeter de simulator is, neemt de nieuwe plugin de
+bestaande `grid`-asset over; de simulator blijft voor PV/accu/EV beschikbaar.
+
+### Netwerk in Docker en Home Assistant
+
+mDNS is multicast en werkt niet altijd door een Docker-bridge of HA App-netwerk.
+Daarom biedt de UI drie routes:
+
+1. **mDNS** — automatisch, service `_homewizard._tcp` (API v2).
+2. **Handmatig IP** — altijd beschikbaar; gebruik het IP uit de router.
+3. **Subnet-scan** — expliciet, maximaal een `/24`, alleen voor apparaten met een
+   HomeWizard P1-certificaat op poort 443.
+
+## HomeWizard P1-plugin
+
+De plugin gebruikt uitsluitend de **lokale API v2** (HTTPS + Bearer-token). API v1
+wordt bewust niet ondersteund.
+
+### Eenmalig koppelen
+
+1. Zorg dat de P1-meter en deze container in hetzelfde netwerk zitten.
+2. Open **Instellingen → Apparaten & adapters → Apparaat toevoegen**.
+3. Scan of vul het IP-adres in en klik **Koppel P1-meter**.
+4. Druk één keer op de fysieke knop van de P1-meter.
+5. Klik opnieuw op **Koppel P1-meter**. De token wordt opgeslagen in de
+   adapterconfiguratie (lokaal, niet naar buiten gestuurd).
+6. Klik **Voeg toe als slimme meter** en herstart de App.
+
+De plugin gebruikt de HomeWizard CA om het certificaat op hostnaam
+`appliance/p1dongle/<serial>` te valideren. Bij een handmatig IP is de serial nog
+onbekend; alleen de eenmalige koppeling accepteert dan het self-signed certificaat.
+Daarna wordt de serial vastgelegd en is certificaatvalidatie actief.
+
+### Gegevens
+
+De plugin leest:
+
+- actief vermogen en fasevermogens (W)
+- import-/exportstand en tariefstanden (kWh)
+- fasecurrenten en -spanningen
+- gasteller indien de slimme meter gas levert
+- tariff, DSMR-versie, metermodel en serienummer
+
+De adapter is **read-only**. Een `ControlCommand` wordt expliciet geweigerd.
+Een meting ouder dan vijf seconden maakt de adapter offline en levert géén
+`MeterReading` meer; de veiligheidslaag valt dan terug op de dead-man's switch.
+De pollinterval is standaard 1 seconde en nooit korter dan 0,5 seconde, conform
+de HomeWizard-richtlijn.
+
+### Problemen oplossen
+
+| Symptoom | Controle |
+|---|---|
+| Geen mDNS-resultaat | Handmatig IP gebruiken; multicast kan door Docker/HA geblokkeerd zijn. |
+| `Koppelen mislukt` / 403 | Knop op de P1-meter indrukken en binnen 30 seconden opnieuw proberen. |
+| Token geweigerd | Token verwijderen in de HomeWizard-app en opnieuw koppelen. |
+| Certificaatfout | Klok/CA controleren; gebruik eventueel tijdelijk `verify_tls` uit in de adapteropties. |
+| Geen data | Poort 443 vanaf de container testen; lokale API v2 moet actief zijn. |
+
+## Nieuwe plugin toevoegen
+
+1. Maak `hems/plugins/<naam>/`.
+2. Voeg `plugin.py` toe met `PLUGIN = MijnPlugin()`.
+3. Implementeer minimaal `manifest` en `build_adapter`.
+4. Voeg optioneel `discover`, `pair` en `default_assets` toe.
+5. Voeg tests toe voor parser, mapping, fouten en levenscyclus.
+
+De registry vindt de map automatisch. Verwijder de map om de ondersteuning te
+verwijderen; bestaande configuraties met dat type worden dan bij het bouwen
+overgeslagen met een logregel.

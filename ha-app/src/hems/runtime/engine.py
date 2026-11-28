@@ -47,6 +47,7 @@ from ..core.ledger import LedgerRecorder, LedgerStore
 from ..core.pricing.engine import PriceService, TariffEngine
 from ..core.pricing.providers import MarketPrice
 from ..core.timeutil import DEFAULT_TZ, UTC, ensure_utc, floor_to, slot_grid
+from ..plugins.discovery import DiscoveryManager
 from .deadman import DeadmanSwitch
 from .manager import AdapterManager, AggregatedSnapshot, grid_state, meter_from_grid_state
 from .safety import CommandGate, SafetyController
@@ -61,6 +62,8 @@ class HemsRuntime:
         self.store = store
         self.tz = ZoneInfo(config.site.timezone or DEFAULT_TZ.key)
         self.adapters = AdapterManager(config)
+        self.discovery = DiscoveryManager()
+        self.discovered_at: datetime | None = None
         self.price_service = PriceService(config, self.tz)
         self.forecast_service = ForecastService(config, store)
         self.safety = SafetyController(config)
@@ -122,6 +125,7 @@ class HemsRuntime:
             asyncio.create_task(self._mpc_loop(), name="hems-mpc"),
             asyncio.create_task(self._ledger_loop(), name="hems-ledger"),
             asyncio.create_task(self._watchdog_loop(), name="hems-watchdog"),
+            asyncio.create_task(self._discovery_loop(), name="hems-discovery"),
         ]
         for task in self._tasks:
             task.add_done_callback(self._task_done)
@@ -635,6 +639,25 @@ class HemsRuntime:
             self.ledger.handle_event(event)
         except Exception:
             logger.exception("EV-event verwerken mislukt: %s", event.kind)
+
+    async def _discovery_loop(self) -> None:
+        # Achtergronddetectie: nooit automatisch een veiligheidskritieke meter
+        # koppelen; de UI toont het resultaat en de gebruiker bevestigt.
+        while not self._stop.is_set():
+            try:
+                await self.discovery.scan(timeout_s=3.0)
+                self.discovered_at = self.discovery.scanned_at
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Achtergronddiscovery mislukt")
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), timeout=300.0)
+
+    async def scan_discovery(self, subnet: str | None = None) -> list[dict[str, object]]:
+        await self.discovery.scan(subnet=subnet, timeout_s=4.0)
+        self.discovered_at = self.discovery.scanned_at
+        return [device.model_dump(mode="json") for device in self.discovery.results]
 
     async def _watchdog_loop(self) -> None:
         while not self._stop.is_set():

@@ -45,6 +45,19 @@ blijft draaien met de oude koppelingen tot een herstart.
 | GET | `/api/plan/history?limit=20` | Planmetadata. |
 | POST | `/api/plan/run` | Voert direct een MPC-cyclus uit. |
 
+## Plugins en discovery
+
+| Methode | Pad | Omschrijving |
+|---|---|---|
+| GET | `/api/plugins` | Beschikbare device-plugins met manifest, capabilities en actieve status. |
+| GET | `/api/discovery` | Laatste achtergronddetectie (`devices`, `scanned_at`, `error`). |
+| POST | `/api/discovery/scan` | Body optioneel `{"subnet":"192.168.1.0/24"}`; mDNS + subnet-scan. |
+| POST | `/api/discovery/pair` | Body `{"plugin_id","host","port","serial"}`; HomeWizard v2 koppelen. |
+| POST | `/api/discovery/add` | Bevestig een gevonden apparaat; maakt adapter + asset en vraagt om herstart. |
+
+Discovery voegt nooit automatisch een veiligheidskritieke meter toe. De UI toont
+het resultaat en de gebruiker bevestigt met **Voeg toe als slimme meter**.
+
 ## Apparaten
 
 | Methode | Pad | Omschrijving |

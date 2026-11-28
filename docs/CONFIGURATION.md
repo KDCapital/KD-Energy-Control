@@ -84,6 +84,14 @@ btw is beschikbaar via `energy_tax_override_eur_kwh_incl_vat` en `vat_override_p
 De top-level instelling `setup_completed` blokkeert de optimizer tot de wizard is
 afgerond.
 
+### Apparaatplugins
+
+Adaptertypen worden niet meer centraal in de configuratie geregistreerd. Zie
+[`PLUGINS.md`](PLUGINS.md) voor de pluginlijst, discovery en het toevoegen of
+verwijderen van een plugin. De HomeWizard P1-adapter gebruikt
+`type: homewizard_p1` met `host`, `port`, `serial`, `token` en optioneel
+`tls_hostname`.
+
 ### epexprijzen.nl als prijsbron
 
 `price_source: epexprijzen` gebruikt de open API

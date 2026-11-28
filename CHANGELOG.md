@@ -3,6 +3,39 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.2.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Modulair device-pluginframework** met `PluginManifest`, `DiscoveredDevice`,
+  `PairingResult` en automatische discovery van pluginmappen. Er is geen centrale
+  adaptermap meer.
+- **HomeWizard P1-plugin** voor de lokale API v2: mDNS-detectie, handmatig IP,
+  optionele `/24`-subnet-scan, eenmalige tokenkoppeling met de fysieke P1-knop,
+  certificaatvalidatie via de gebundelde HomeWizard CA en 1s-polling.
+- Discovery-API en UI onder **Apparaten & adapters → Apparaat toevoegen**, met
+  expliciete bevestiging voordat een meter wordt toegevoegd.
+- Achtergronddetectie bij het opstarten en iedere vijf minuten.
+- `docs/PLUGINS.md` en plugin-specifieke README.
+
+### Gewijzigd
+
+- Alle bestaande adapters (simulator, DSMR P1, OCPP, Modbus, HA-bridge, SG-Ready)
+  worden via dunne built-in plugins geregistreerd.
+- Een nieuwe slimme meter neemt bij een demo-installatie de bestaande
+  simulator-`grid`-asset over; de simulator blijft voor PV/accu/EV beschikbaar.
+- Home Assistant App-opties bevatten geen contract- of tariefvelden meer; die
+  lopen via de prijsbron-wizard.
+
+### Beveiliging en betrouwbaarheid
+
+- HomeWizard-tokens en -metingen blijven lokaal; er is geen cloudkoppeling.
+- De P1-plugin is read-only en levert bij een verouderde meting geen
+  `MeterReading`; de dead-man's switch blijft actief.
+- API v1 van HomeWizard wordt niet ondersteund; alleen v2 (HTTPS + token).
+
+## [1.1.0] — 2026-11-28
+
 ## [1.1.0] — 2026-11-28
 
 ### Toegevoegd

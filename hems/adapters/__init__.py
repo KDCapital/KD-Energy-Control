@@ -44,13 +44,11 @@ from .ocpp import (
     OCPPSession,
     OcppTimeout,
 )
-from .registry import ADAPTER_CLASSES, assets_for, build_adapter, build_adapters, resolve_timezone
 from .sg_ready import SGReadyAdapter, SgReadyAdapter
 from .simulator import Simulator, SimulatorAdapter, solar_elevation_deg
 from .write_guard import WriteAuditEntry, WriteGuard
 
 __all__ = [
-    "ADAPTER_CLASSES",
     "Adapter",
     "AdapterEvent",
     "AdapterSnapshot",

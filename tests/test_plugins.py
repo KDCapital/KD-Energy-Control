@@ -1,0 +1,176 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+
+from fastapi.testclient import TestClient
+
+from hems.api.app import create_app
+from hems.config import DEFAULT_CONFIG, AdapterConfig, Settings
+from hems.core.domain import AssetConfig, AssetKind, AssetLimits, Capability
+from hems.core.ledger import LedgerStore
+from hems.core.timeutil import UTC
+from hems.plugins.homewizard_p1.adapter import HomeWizardP1Adapter
+from hems.plugins.homewizard_p1.discovery import _device_from_props
+from hems.plugins.homewizard_p1.models import parse_measurement
+from hems.plugins.registry import get_plugins, plugin_manifests
+from hems.runtime.engine import HemsRuntime
+from hems.storage.database import Database
+
+
+def test_plugin_registry_contains_all_builtins() -> None:
+    plugins = get_plugins()
+    assert set(plugins) == {
+        "homewizard_p1",
+        "simulator",
+        "dsmr_p1",
+        "ocpp",
+        "modbus",
+        "ha_bridge",
+        "sg_ready",
+    }
+    manifests = {manifest.id: manifest for manifest in plugin_manifests()}
+    assert manifests["homewizard_p1"].discovery is True
+    assert manifests["homewizard_p1"].kinds == (AssetKind.GRID_METER,)
+
+
+def test_homewizard_mapping_and_stale_behavior() -> None:
+    adapter_config = AdapterConfig(
+        id="hw",
+        type="homewizard_p1",
+        enabled=True,
+        options={"host": "192.0.2.10", "token": "secret", "serial": "AABBCCDDEEFF"},
+    )
+    asset = AssetConfig(
+        id="grid",
+        name="HomeWizard P1",
+        kind=AssetKind.GRID_METER,
+        adapter="hw",
+        capabilities=[Capability.MEASURE_POWER, Capability.MEASURE_ENERGY, Capability.MEASURE_PHASES],
+        limits=AssetLimits(phases=3),
+    )
+    adapter = HomeWizardP1Adapter(adapter_config, [asset])
+    adapter._measurement = parse_measurement(
+        {
+            "unique_id": "AABBCCDDEEFF",
+            "energy_import_kwh": 123.456,
+            "energy_export_kwh": 12.5,
+            "power_w": 400.0,
+            "power_l1_w": 200.0,
+            "power_l2_w": 300.0,
+            "power_l3_w": -100.0,
+            "voltage_l1_v": 230.0,
+            "current_l1_a": 0.9,
+            "current_l2_a": 1.3,
+            "current_l3_a": -0.5,
+            "tariff": 1,
+            "external": [{"type": "gas_meter", "value": 42.25, "unit": "m3", "timestamp": "2026-11-28T12:00:00"}],
+        }
+    )
+    adapter._last_ok = datetime.now(UTC)
+    import asyncio
+
+    snapshot = asyncio.run(adapter.read())
+    assert snapshot.meter is not None
+    meter = snapshot.meter
+    assert meter.power_import_w == 400.0
+    assert meter.import_energy_kwh == 123.456
+    assert meter.export_energy_kwh == 12.5
+    assert meter.gas_m3 == 42.25
+    assert meter.current_l3_a == 0.5
+    assert meter.phases == 3
+    assert snapshot.states[0].online is True
+
+    adapter._last_ok = datetime.now(UTC) - timedelta(seconds=20)
+    stale = asyncio.run(adapter.read())
+    assert stale.meter is None
+    assert stale.states[0].online is False
+
+
+class _FakeInfo:
+    properties = {
+        b"product_type": b"p1dongle",
+        b"product_name": b"P1 Meter",
+        b"serial": b"AABBCCDDEEFF",
+        b"id": b"appliance/p1dongle/AABBCCDDEEFF",
+        b"api_version": b"2",
+    }
+    port = 443
+
+    @staticmethod
+    def parsed_addresses() -> list[str]:
+        return ["192.0.2.10"]
+
+
+def test_homewizard_mdns_props_to_discovered_device() -> None:
+    device = _device_from_props(_FakeInfo())
+    assert device is not None
+    assert device.plugin_id == "homewizard_p1"
+    assert device.host == "192.0.2.10"
+    assert device.serial == "AABBCCDDEEFF"
+    assert device.port == 443
+    assert device.metadata["source"] == "mdns"
+
+
+def test_discovery_add_endpoint_creates_adapter_and_asset(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'discovery.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    config = DEFAULT_CONFIG.model_copy(deep=True)
+    config.setup_completed = True
+    runtime = HemsRuntime(settings, config, store)
+    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
+    with client:
+        plugins = client.get("/api/plugins").json()["plugins"]
+        assert any(plugin["id"] == "homewizard_p1" for plugin in plugins)
+        response = client.post(
+            "/api/discovery/add",
+            json={
+                "plugin_id": "homewizard_p1",
+                "host": "192.0.2.10",
+                "serial": "AABBCCDDEEFF",
+                "product": "P1 Meter",
+                "token": "paired-token",
+                "name": "Meterkast",
+            },
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["ok"] is True
+        assert data["restart_required"] is True
+        assert data["asset_id"] == "grid"
+        devices = client.get("/api/devices").json()["devices"]
+        assert any(device["config"]["kind"] == "grid_meter" for device in devices)
+        assert runtime.config.asset("grid") is not None
+
+
+def test_homewizard_pairing_flow_without_network(monkeypatch) -> None:
+    from hems.plugins.homewizard_p1 import discovery as discovery_module
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs) -> None:
+            self.token = ""
+
+        async def request_token(self):
+            return 403, {"error": "user:creation-not-enabled"}
+
+        async def device_info(self):
+            return {"product_name": "P1 Meter", "product_type": "p1dongle", "serial": "AABBCCDDEEFF", "api_version": "2.0.0"}
+
+        async def close(self) -> None:
+            return None
+
+    monkeypatch.setattr(discovery_module, "HomeWizardClient", FakeClient)
+    import asyncio
+
+    result = asyncio.run(discovery_module.HomeWizardDiscovery().pair("192.0.2.10"))
+    assert result.status == "button_required"
+
+    class PairedClient(FakeClient):
+        async def request_token(self):
+            return 200, {"token": "paired-token"}
+
+    monkeypatch.setattr(discovery_module, "HomeWizardClient", PairedClient)
+    paired = asyncio.run(discovery_module.HomeWizardDiscovery().pair("192.0.2.10"))
+    assert paired.status == "paired"
+    assert paired.token == "paired-token"
+    assert paired.device is not None
+    assert paired.device.serial == "AABBCCDDEEFF"

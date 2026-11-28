@@ -26,12 +26,16 @@ from ..config import (
     CAPACITY_TARIFFS,
     TAX_TABLES,
     VERSION,
+    AdapterConfig,
     HemsConfig,
     Settings,
     save_config,
 )
 from ..core.backtest import run_backtest
 from ..core.domain import (
+    AssetConfig,
+    AssetKind,
+    AssetLimits,
     Capability,
     CommandAction,
     ControlCommand,
@@ -43,6 +47,8 @@ from ..core.domain import (
 from ..core.ledger import LedgerStore, declaration_to_csv, declaration_to_pdf, period_bounds
 from ..core.pricing.catalog import VERIFIED_ON, provider_payload
 from ..core.timeutil import DEFAULT_TZ, UTC, local_day_bounds, parse_datetime
+from ..plugins.contract import DiscoveredDevice
+from ..plugins.registry import plugin_manifests
 from ..runtime.engine import HemsRuntime
 
 logger = logging.getLogger(__name__)
@@ -86,6 +92,34 @@ class CommandRequest(BaseModel):
 
 class StrategyRequest(BaseModel):
     strategy: StrategyName
+
+
+class DiscoveryScanRequest(BaseModel):
+    subnet: str | None = None
+
+
+class PairRequest(BaseModel):
+    plugin_id: str
+    host: str
+    port: int = 443
+    serial: str = ""
+    product: str = ""
+    tls_hostname: str = ""
+
+
+class AddDiscoveredDeviceRequest(BaseModel):
+    plugin_id: str
+    host: str
+    port: int = 443
+    serial: str = ""
+    product: str = ""
+    token: str = ""
+    name: str = ""
+    tls_hostname: str = ""
+    asset_id: str = ""
+    as_grid: bool = True
+    verify_tls: bool = True
+    api_version: str = "2"
 
 
 def _model(value: Any) -> Any:
@@ -493,6 +527,159 @@ def create_app(
             media_type="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="laaddeclaratie-{period}.pdf"'},
         )
+
+    # ------------------------------------------------------------------
+    # Plugins en netwerkdiscovery
+    # ------------------------------------------------------------------
+    @app.get("/api/plugins")
+    async def plugins() -> dict[str, Any]:
+        enabled = {adapter.type for adapter in runtime.config.adapters if adapter.enabled}
+        return {
+            "plugins": [
+                {**_model(manifest), "enabled": manifest.id in enabled}
+                for manifest in plugin_manifests()
+            ]
+        }
+
+    @app.get("/api/discovery")
+    async def discovery() -> dict[str, Any]:
+        return {
+            "devices": [_model(device) for device in runtime.discovery.results],
+            "scanned_at": _model(runtime.discovery.scanned_at) if runtime.discovery.scanned_at else None,
+            "error": runtime.discovery.last_error,
+        }
+
+    @app.post("/api/discovery/scan")
+    async def discovery_scan(body: DiscoveryScanRequest | None = None) -> dict[str, Any]:
+        devices = await runtime.scan_discovery(body.subnet if body else None)
+        return {
+            "devices": devices,
+            "scanned_at": _model(runtime.discovery.scanned_at) if runtime.discovery.scanned_at else None,
+            "error": runtime.discovery.last_error,
+        }
+
+    @app.post("/api/discovery/pair")
+    async def discovery_pair(body: PairRequest) -> dict[str, Any]:
+        result = await runtime.discovery.pair(
+            body.plugin_id,
+            body.host,
+            body.port,
+            body.serial,
+            body.product,
+            body.tls_hostname,
+        )
+        return _model(result)
+
+    @app.post("/api/discovery/add")
+    async def discovery_add(body: AddDiscoveredDeviceRequest) -> dict[str, Any]:
+        plugin = runtime.discovery.plugin(body.plugin_id)
+        if plugin is None:
+            raise HTTPException(status_code=404, detail="Onbekende device-plugin")
+        if not body.host:
+            raise HTTPException(status_code=400, detail="IP-adres ontbreekt")
+        device = DiscoveredDevice(
+            plugin_id=body.plugin_id,
+            device_id=body.serial or body.host,
+            host=body.host,
+            port=body.port,
+            name=body.name or body.product or plugin.manifest.name,
+            product=body.product or "P1 Meter",
+            serial=body.serial,
+            api_version=body.api_version,
+            auth_required=True,
+            verified=True,
+            metadata={"product_type": "p1dongle", "source": "discovery-add"},
+        )
+        config = runtime.config.model_copy(deep=True)
+        suffix = "".join(ch for ch in (body.serial or body.host).lower() if ch.isalnum())[-6:] or "p1"
+        adapter_id = f"hw_{suffix}"
+        index = 2
+        while any(adapter.id == adapter_id for adapter in config.adapters):
+            adapter_id = f"hw_{suffix}_{index}"
+            index += 1
+        options = plugin.options_for(device)
+        options.update(
+            {
+                "host": body.host,
+                "port": body.port,
+                "serial": body.serial,
+                "tls_hostname": body.tls_hostname,
+                "token": body.token,
+                "verify_tls": body.verify_tls,
+                "api_version": body.api_version,
+                "poll_interval_s": 1.0,
+            }
+        )
+        config.adapters.append(
+            AdapterConfig(
+                id=adapter_id,
+                type=body.plugin_id,
+                enabled=True,
+                options=options,
+            )
+        )
+        target_kind = (
+            AssetKind.GRID_METER
+            if body.as_grid
+            else (plugin.manifest.kinds[0] if plugin.manifest.kinds else AssetKind.GRID_METER)
+        )
+        grid_assets = [asset for asset in config.assets if asset.kind is AssetKind.GRID_METER]
+        simulator_asset = next(
+            (asset for asset in grid_assets if asset.adapter == "sim"),
+            None,
+        )
+        if body.as_grid and simulator_asset is not None and not body.asset_id:
+            # De demo-gridmeter vervangen is de veilige one-click-route: de
+            # simulator blijft beschikbaar voor PV/accu/EV, maar levert geen
+            # tweede meter meer.
+            asset_id = simulator_asset.id
+            simulator_asset.adapter = adapter_id
+            simulator_asset.name = body.name or device.display_name
+            simulator_asset.capabilities = list(plugin.manifest.capabilities)
+            simulator_asset.brand = plugin.manifest.vendor
+            simulator_asset.model = body.product or "P1 Meter"
+        else:
+            if body.asset_id:
+                asset_id = body.asset_id
+            elif body.as_grid and grid_assets:
+                asset_id = f"grid_{suffix}"
+            elif body.as_grid:
+                asset_id = "grid"
+            else:
+                asset_id = f"{target_kind.value}_{suffix}"
+            index = 2
+            while any(asset.id == asset_id for asset in config.assets):
+                asset_id = f"{asset_id}_{index}"
+                index += 1
+            config.assets.append(
+                AssetConfig(
+                    id=asset_id,
+                    name=body.name or device.display_name,
+                    kind=target_kind,
+                    adapter=adapter_id,
+                    capabilities=list(plugin.manifest.capabilities),
+                    limits=AssetLimits(phases=3, max_current_a=25.0),
+                    brand=plugin.manifest.vendor,
+                    model=body.product or "P1 Meter",
+                )
+            )
+        try:
+            save_config(config, settings.resolved_config_file)
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail=f"Configuratie opslaan mislukt: {exc}") from exc
+        restart = runtime.update_config(config)
+        store.audit(
+            "discovery",
+            "device_added",
+            {"plugin_id": body.plugin_id, "adapter_id": adapter_id, "asset_id": asset_id, "host": body.host},
+        )
+        return {
+            "ok": True,
+            "adapter_id": adapter_id,
+            "asset_id": asset_id,
+            "restart_required": restart,
+            "config": _model(config),
+        }
 
     # ------------------------------------------------------------------
     # Backtest en noodbesturing

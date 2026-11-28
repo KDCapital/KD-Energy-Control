@@ -27,6 +27,7 @@ const state = {
   wizardProvider: "energyzero",
   wizardInterval: "15m",
   wizardSourceChosen: false,
+  discovery: { devices: [], tokens: {}, messages: {}, scannedAt: null },
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -1143,8 +1144,18 @@ function showSettingsSection(section) {
   localStorage.setItem("hems-settings-section", section);
   $$("#configForm .settings-section").forEach((node) => node.classList.toggle("active", node.dataset.section === section));
   $$("#settingsNav button").forEach((button) => button.classList.toggle("active", button.dataset.settings === section));
+  if (section === "adapters") loadDiscovery();
 }
 const ADAPTER_FIELDS = {
+  homewizard_p1: [
+    { key: "host", label: "IP-adres", type: "text" },
+    { key: "port", label: "HTTPS-poort", type: "number", step: "1" },
+    { key: "serial", label: "Serienummer (P1)", type: "text" },
+    { key: "token", label: "API-token", type: "password" },
+    { key: "poll_interval_s", label: "Pollinterval (s)", type: "number", step: "0.5" },
+    { key: "stale_after_s", label: "Offline na (s)", type: "number", step: "1" },
+    { key: "verify_tls", label: "TLS-certificaat valideren", type: "select", options: [["true", "Ja (aanbevolen)"], ["false", "Nee (tijdelijk)"]] },
+  ],
   simulator: [
     { key: "pv_kwp", label: "PV-piekvermogen (kWp)", type: "number", step: "0.1" },
     { key: "battery_kwh", label: "Batterijcapaciteit (kWh)", type: "number", step: "0.1" },
@@ -1242,7 +1253,7 @@ function collectConfig() {
       if (input.dataset.option === "entities") {
         try { value = JSON.parse(input.value); } catch { value = adapter.options?.entities || {}; }
       } else if (input.type === "number") value = value === "" ? null : Number(value);
-      else if (["port", "baudrate", "default_profile_a", "max_current_a", "phases", "unit_id", "max_charge_w"].includes(input.dataset.option)) value = Number(value);
+      else if (["port", "baudrate", "default_profile_a", "max_current_a", "phases", "unit_id", "max_charge_w", "poll_interval_s", "stale_after_s"].includes(input.dataset.option)) value = Number(value);
       if (!adapter.options) adapter.options = {};
       adapter.options[input.dataset.option] = value;
     });
@@ -1299,10 +1310,166 @@ async function saveConfig(event, options = {}) {
     if (wizardButton) wizardButton.disabled = false;
   }
 }
+async function loadDiscovery() {
+  try {
+    const data = await api("discovery");
+    state.discovery.devices = data.devices || [];
+    state.discovery.scannedAt = data.scanned_at;
+    renderDiscovery();
+  } catch (error) { console.warn("Discovery:", error); }
+}
+
+function renderDiscovery() {
+  const container = $("#discoveryResults");
+  if (!container) return;
+  const devices = state.discovery.devices || [];
+  if (!devices.length) {
+    container.innerHTML = `<p class="muted">Geen apparaten gevonden. Gebruik “Scan netwerk” of vul een IP-adres in.</p>`;
+    return;
+  }
+  container.innerHTML = devices.map((device) => {
+    const key = device.device_id || device.host;
+    const token = state.discovery.tokens[key] || state.discovery.tokens[device.serial] || "";
+    const message = state.discovery.messages[key];
+    return `<div class="discovery-card">
+      <div>
+        <strong>${esc(device.name || device.product || "Gevonden apparaat")}</strong>
+        <span>${esc(device.host)}:${esc(device.port || 443)} · ${esc(device.serial || "serie onbekend")} · API ${esc(device.api_version || "2")} · ${esc(device.metadata?.source || "netwerk")}</span>
+        ${message ? `<div class="discovery-message">${esc(message)}</div>` : ""}
+      </div>
+      <div class="discovery-card-actions">
+        ${token
+          ? `<button class="primary-btn" type="button" data-discovery-add="${esc(key)}">Voeg toe als slimme meter</button>`
+          : `<button class="secondary-btn" type="button" data-discovery-pair="${esc(key)}">Koppel P1-meter</button>`}
+      </div>
+    </div>`;
+  }).join("");
+  $$("#discoveryResults [data-discovery-pair]").forEach((button) => {
+    button.addEventListener("click", () => pairDiscovered(button.dataset.discoveryPair));
+  });
+  $$("#discoveryResults [data-discovery-add]").forEach((button) => {
+    button.addEventListener("click", () => addDiscovered(button.dataset.discoveryAdd));
+  });
+}
+
+async function scanDiscovery() {
+  const button = $("#discoveryScanBtn");
+  const subnet = $("#discoverySubnet")?.value?.trim() || null;
+  if (button) { button.disabled = true; button.textContent = "Scannen…"; }
+  try {
+    const data = await api("discovery/scan", { method: "POST", body: { subnet } });
+    state.discovery.devices = data.devices || [];
+    state.discovery.scannedAt = data.scanned_at;
+    renderDiscovery();
+    toast(state.discovery.devices.length ? `${state.discovery.devices.length} apparaat/apparaten gevonden.` : "Geen HomeWizard P1 gevonden.", "ok");
+  } catch (error) { toast(error.message, "err", 6000); }
+  finally {
+    if (button) { button.disabled = false; button.textContent = "Scan netwerk"; }
+  }
+}
+
+async function pairDiscovered(key) {
+  const device = state.discovery.devices.find((item) => String(item.device_id) === String(key) || String(item.serial) === String(key));
+  if (!device) return;
+  await performPair(device);
+}
+
+async function performPair(device) {
+  const key = device.device_id || device.host;
+  try {
+    const result = await api("discovery/pair", {
+      method: "POST",
+      body: {
+        plugin_id: device.plugin_id || "homewizard_p1",
+        host: device.host,
+        port: device.port || 443,
+        serial: device.serial || "",
+        product: device.product || "P1 Meter",
+        tls_hostname: device.metadata?.tls_hostname || "",
+      },
+    });
+    if (result.status === "paired" && result.token) {
+      const pairedDevice = result.device || device;
+      const newKey = pairedDevice.device_id || pairedDevice.serial || key;
+      state.discovery.tokens[newKey] = result.token;
+      state.discovery.tokens[device.serial || key] = result.token;
+      state.discovery.messages[key] = "";
+      const index = state.discovery.devices.findIndex((item) => (item.device_id || item.host) === key);
+      if (index >= 0) state.discovery.devices[index] = { ...device, ...pairedDevice };
+      else state.discovery.devices.push(pairedDevice);
+      toast("P1-meter gekoppeld. Controleer de gegevens en voeg hem toe.", "ok");
+    } else if (result.status === "button_required") {
+      state.discovery.messages[key] = result.message || "Druk op de knop van de P1-meter en probeer opnieuw.";
+    } else {
+      state.discovery.messages[key] = result.message || "Koppelen mislukt.";
+      toast(result.message || "Koppelen mislukt.", "err");
+    }
+    renderDiscovery();
+  } catch (error) {
+    state.discovery.messages[key] = error.message;
+    renderDiscovery();
+    toast(error.message, "err", 6000);
+  }
+}
+
+async function pairManualDevice() {
+  const host = $("#discoveryHost")?.value?.trim();
+  if (!host) { toast("Vul eerst een IP-adres in.", "err"); return; }
+  let device = state.discovery.devices.find((item) => item.host === host);
+  if (!device) {
+    device = {
+      plugin_id: "homewizard_p1",
+      device_id: host,
+      host,
+      port: 443,
+      name: "HomeWizard P1",
+      product: "P1 Meter",
+      serial: "",
+      api_version: "2",
+      metadata: { source: "handmatig IP" },
+    };
+    state.discovery.devices.unshift(device);
+    renderDiscovery();
+  }
+  await performPair(device);
+}
+
+async function addDiscovered(key) {
+  const device = state.discovery.devices.find((item) => String(item.device_id) === String(key) || String(item.serial) === String(key));
+  if (!device) return;
+  const token = state.discovery.tokens[device.device_id] || state.discovery.tokens[device.serial] || "";
+  if (!token) { toast("Koppel de meter eerst.", "err"); return; }
+  try {
+    const result = await api("discovery/add", {
+      method: "POST",
+      body: {
+        plugin_id: device.plugin_id || "homewizard_p1",
+        host: device.host,
+        port: device.port || 443,
+        serial: device.serial || "",
+        product: device.product || "P1 Meter",
+        tls_hostname: device.metadata?.tls_hostname || "",
+        token,
+        tls_hostname: device.metadata?.tls_hostname || "",
+        name: device.name || "HomeWizard P1",
+        as_grid: true,
+      },
+    });
+    toast(`Toegevoegd als ${result.asset_id}. Herstart de App om de adapter te starten.`, "ok", 7000);
+    state.alertDismissed = false;
+    $("#alertText").textContent = "Het apparaat is toegevoegd. Herstart de App om de nieuwe adapter te activeren.";
+    $("#alertBanner").classList.remove("hidden");
+    await loadConfig();
+    renderSettings();
+  } catch (error) { toast(error.message, "err", 6000); }
+}
+
 function initSettings() {
   $$("#settingsNav button").forEach((button) => button.addEventListener("click", () => showSettingsSection(button.dataset.settings)));
   $("#configForm").addEventListener("submit", saveConfig);
   $("#saveConfigBtn").addEventListener("click", saveConfig);
+  $("#discoveryScanBtn")?.addEventListener("click", scanDiscovery);
+  $("#discoveryPairBtn")?.addEventListener("click", pairManualDevice);
   initWizard();
 }
 

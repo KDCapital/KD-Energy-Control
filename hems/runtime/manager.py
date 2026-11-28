@@ -8,7 +8,6 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from ..adapters.base import Adapter, AdapterSnapshot
-from ..adapters.registry import build_adapters
 from ..config import HemsConfig
 from ..core.domain import (
     AssetKind,
@@ -21,6 +20,7 @@ from ..core.domain import (
     MeterReading,
 )
 from ..core.timeutil import UTC
+from ..plugins.registry import build_adapters
 
 logger = logging.getLogger(__name__)
 

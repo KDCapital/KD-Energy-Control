@@ -19,7 +19,8 @@ veiligheidslus van 1 seconde bewaakt de hoofdzekering, onafhankelijk van de solv
 | **Veiligheid** | 1s Dynamic Load Balancing op P1-fasestromen, write-throttling tegen EEPROM-slijtage, dead-man's switch en veilige OCPP/SG-Ready-terugval. |
 | **Grootboek** | SQLite (optioneel PostgreSQL), kwartierallocatie naar net/zon/batterij, kosten per apparaat, dag- en maandrapportages. |
 | **EV & ERE** | OCPP 1.6J-sessies met MID-meterstanden, integrale kostprijs, ERE-verrekening en CSV/PDF-declaratie. |
-| **Hardware** | DSMR 5.0 P1 (serieel of TCP), OCPP 1.6J Central System, Modbus TCP (SunSpec/generiek), Home Assistant REST-bridge, SG-Ready en simulator. |
+| **Hardware** | HomeWizard P1 (lokale API v2), DSMR 5.0 P1 (serieel of TCP), OCPP 1.6J Central System, Modbus TCP (SunSpec/generiek), Home Assistant REST-bridge, SG-Ready en simulator. |
+| **Plugins** | Alle apparaatkoppelingen zijn pluginmodules met manifest, discovery en eigen map; toevoegen/verwijderen is een map toevoegen/verwijderen. |
 | **Inbedding** | Eén container met webinterface, `docker compose`, en dezelfde image als Home Assistant App met Ingress. |
 
 ## Snel starten met Docker
@@ -180,13 +181,15 @@ de randen gebruikt.
 
 | Apparaat | Protocol | Bijzonderheden |
 |---|---|---|
-| Slimme meter | DSMR 5.0 P1, 115200 8N1 of P1-over-IP | Read-only; levert fasecurrenten voor de 1s-veiligheidslus. |
+| Slimme meter | HomeWizard P1 (API v2), DSMR 5.0 P1 (115200 8N1 of P1-over-IP) | Read-only; levert fasecurrenten voor de 1s-veiligheidslus. |
 | EV-laadpaal | OCPP 1.6J, poort 9000 | TxDefaultProfile als veilige terugval; RemoteStart/Stop; MeterValues. |
 | Batterij/omvormer | Modbus TCP (SunSpec of generiek) | Merkregisters moeten per installatie worden ingevuld; write-throttling en hysteresis. |
 | Warmtepomp | SG-Ready of Modbus | SG-Ready is fail-safe (stand 2 bij kabelbreuk), maar grof. |
 | Overige domotica | Home Assistant REST-bridge | Leest entiteiten en roept services aan; geen WebSocket-afhankelijkheid. |
 
-Zie [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) voor alle adaptervelden. De
+Zie [`docs/PLUGINS.md`](docs/PLUGINS.md) voor het plugincontract, discovery en de
+HomeWizard-koppeling. Zie [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) voor alle
+adaptervelden. De
 Modbus-adapter kan zonder ingevulde registers starten maar levert dan geen data; dat is
 bewust — registers raden is gevaarlijk.
 

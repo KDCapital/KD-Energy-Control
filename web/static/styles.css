@@ -512,3 +512,22 @@ canvas { width: 100%; display: block; }
   .wizard { padding: 14px; }
   .wizard-steps li { font-size: 10.5px; padding: 5px 8px; }
 }
+
+/* ---------- device discovery ---------- */
+.discovery-panel { border: 1px solid var(--line-strong); border-radius: 16px; background: var(--panel-2); padding: 16px; margin-bottom: 16px; }
+.discovery-panel h3 { margin: 0; font-size: 15px; }
+.discovery-manual { display: grid; grid-template-columns: 1.5fr auto 1fr; gap: 10px; align-items: end; margin-bottom: 14px; }
+.discovery-manual label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+.discovery-manual input { padding: 9px 10px; font-size: 12px; }
+.discovery-results { display: grid; gap: 9px; }
+.discovery-card { display: flex; align-items: center; justify-content: space-between; gap: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-solid); padding: 12px 14px; }
+.discovery-card strong { display: block; font-size: 13px; }
+.discovery-card span { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+.discovery-card-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.discovery-card-actions .primary-btn, .discovery-card-actions .secondary-btn { padding: 8px 11px; font-size: 11px; }
+.discovery-message { margin-top: 8px; padding: 8px 10px; border-radius: 9px; background: var(--amber-soft); color: var(--amber); font-size: 11px; line-height: 1.45; }
+@media (max-width: 760px) {
+  .discovery-manual { grid-template-columns: 1fr; align-items: stretch; }
+  .discovery-card { flex-direction: column; align-items: stretch; }
+  .discovery-card-actions { justify-content: flex-start; }
+}

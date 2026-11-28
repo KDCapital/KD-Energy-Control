@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 
 # ---------------------------------------------------------------------------
@@ -416,7 +416,7 @@ class EreConfig(BaseModel):
 class AdapterConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str
-    type: Literal["simulator", "dsmr_p1", "ocpp", "modbus", "ha_bridge", "sg_ready"]
+    type: str
     enabled: bool = False
     options: dict[str, Any] = Field(default_factory=dict)
 

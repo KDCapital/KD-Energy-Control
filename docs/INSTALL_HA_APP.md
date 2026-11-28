@@ -68,12 +68,16 @@ De App opent na de eerste start automatisch de **prijsbron-wizard** onder
 3. kies 15 minuten of 1 uur;
 4. controleer de vooraf ingevulde tariefvelden en sla op.
 
-Daarna ga je naar **Instellingen → Apparaten & adapters** om:
+Daarna ga je naar **Instellingen → Apparaten & adapters** om een slimme meter te
+koppelen. HomeWizard P1 wordt via mDNS gevonden; in een bridged App werkt multicast
+soms niet, gebruik dan het handmatige IP-adres of een `/24`-subnet-scan. De meter
+vraagt eenmalig om op de fysieke knop te drukken voor de API v2-token. Zet daarna
+de simulator uit en activeer DSMR P1, OCPP, Modbus of de Home Assistant-bridge waar
+nodig. Koppel bij **Apparaattoewijzing** elk apparaat aan de juiste adapter en
+herstart de App.
 
-* de simulator uit te zetten;
-* DSMR P1, OCPP, Modbus of de Home Assistant-bridge te activeren;
-* bij **Apparaattoewijzing** elk apparaat aan de juiste adapter te koppelen;
-* daarna de App te herstarten.
+Zie [`PLUGINS.md`](PLUGINS.md) voor de pluginarchitectuur en het toevoegen van
+HomeWizard P1.
 
 De webinterface is de primaire plek voor contract, batterij, EV, optimizer en adapters.
 De Supervisor-opties zijn een startpunt en worden bij wijziging toegepast.
