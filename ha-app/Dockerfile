@@ -35,6 +35,7 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     HEMS_DATA_DIR=/data \
     HEMS_HOST=0.0.0.0 \
     HEMS_PORT=8099 \
+    HEMS_WEB_DIR=/app/web \
     HEMS_LOG_LEVEL=INFO \
     HEMS_OPTIONS_FILE=/data/options.json
 

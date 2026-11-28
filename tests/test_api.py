@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from hems.api.app import create_app
-from hems.config import DEFAULT_CONFIG, Settings
+from hems.config import DEFAULT_CONFIG, VERSION, Settings
 from hems.core.ledger import LedgerStore
 from hems.runtime.engine import HemsRuntime
 from hems.storage.database import Database
@@ -26,7 +26,7 @@ def test_public_health_and_static_ui(tmp_path) -> None:
     with client:
         health = client.get("/api/health")
         assert health.status_code == 200
-        assert health.json()["version"] == "1.0.0"
+        assert health.json()["version"] == VERSION
         assert health.json()["database"] is True
         index = client.get("/")
         assert index.status_code == 200
@@ -78,3 +78,14 @@ def test_devices_ledger_and_declaration_exports(tmp_path) -> None:
         assert pdf_response.content.startswith(b"%PDF")
         assert client.get("/api/ev/declaration?period=ongeldig").status_code == 422
         assert client.get("/api/backtest?days=1").status_code == 200
+
+
+def test_web_dir_resolution_and_env_override(tmp_path, monkeypatch) -> None:
+    from hems.api import app as app_module
+    from hems.api.app import _resolve_web_dir
+
+    assert (Path(app_module.__file__).resolve().parents[2] / "web" / "index.html").is_file()
+    assert (_resolve_web_dir() / "index.html").is_file()
+    (tmp_path / "index.html").write_text("<html>custom</html>", encoding="utf-8")
+    monkeypatch.setenv("HEMS_WEB_DIR", str(tmp_path))
+    assert _resolve_web_dir() == tmp_path

@@ -46,7 +46,29 @@ from ..runtime.engine import HemsRuntime
 
 logger = logging.getLogger(__name__)
 
-WEB_DIR = Path(os.getenv("HEMS_WEB_DIR", str(Path(__file__).resolve().parents[2] / "web")))
+def _resolve_web_dir() -> Path:
+    """Vind de webmap in bron-, Docker- en HA App-installaties.
+
+    Bij een non-editable install staat ``hems`` in ``site-packages``; de webmap
+    staat dan niet naast de package maar in ``/app/web`` (Docker) of in de
+    projectroot (ontwikkeling). Daarom zoeken we op meerdere bekende plekken.
+    """
+    configured = os.getenv("HEMS_WEB_DIR")
+    if configured:
+        return Path(configured)
+    candidates = [
+        Path(__file__).resolve().parents[2] / "web",
+        Path.cwd() / "web",
+        Path("/app/web"),
+        Path(__file__).resolve().parent / "web",
+    ]
+    for candidate in candidates:
+        if (candidate / "index.html").is_file():
+            return candidate
+    return candidates[0]
+
+
+WEB_DIR = _resolve_web_dir()
 AUTH_COOKIE = "hems_auth"
 
 
