@@ -193,10 +193,12 @@ Dezelfde image draait zelfstandig en als HA App:
 
 * `Dockerfile` — multi-stage, non-root, healthcheck, `/data`-volume.
 * `docker-compose.yml` — lokale installatie met OCPP-poort.
-* `ha-app/config.yaml` — App-manifest met Ingress, opties en schema.
-* `ha-app/Dockerfile` — App-buildcontext, identiek aan de Docker-first image.
-* `scripts/stage_ha_app.sh` — kopieert de broncode naar een lokale App-context en
-  verwijdert de registry-image zodat Supervisor lokaal bouwt.
+* `ha-app/config.yaml` — App-manifest met Ingress, opties en schema (zonder image).
+* `ha-app/Dockerfile` — bouwt de App lokaal uit `ha-app/src`.
+* `ha-app/src/` — versiegebonden kopie van `hems/`, `web/`, `pyproject.toml` en
+  `uv.lock`, zodat de App-repository self-contained is.
+* `scripts/sync_ha_app_src.sh` — houdt die kopie gelijk aan de rootbron.
+* `scripts/stage_ha_app.sh` — kopieert de complete App naar `/addons` of `dist/`.
 
 De App draait niet privileged en gebruikt geen host-netwerk. P1-over-IP, OCPP en Modbus
 verlopen via gewone TCP-poorten; USB-serieel vereist in HA OS een expliciete device-mapping

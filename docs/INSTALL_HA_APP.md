@@ -1,101 +1,121 @@
 # Installatie als Home Assistant App
 
-De App-verpakking staat in [`../ha-app/`](../ha-app/). Dezelfde container draait ook
-zelfstandig via Docker Compose; de App voegt Ingress, App-opties, persistentie in `/data`
-en de Supervisor-levenscyclus toe.
+De repository is een complete Home Assistant App-repository. Home Assistant bouwt de App
+lokaal uit de broncode in `ha-app/src`; er is **geen vooraf gepubliceerde image nodig**.
+Daardoor werkt installeren via **repository toevoegen → zoeken → installeren**.
 
 ## Vereisten
 
-* Home Assistant OS of Supervised, met de Advanced SSH & Web Terminal add-on (of een
-  andere manier om bestanden in `/addons` te plaatsen).
+* Home Assistant OS of Home Assistant Supervised.
+* De GitHub-repository moet **publiek** zijn:
+  <https://github.com/boronz/KD-Energy-Control>. Een private repository kan Supervisor
+  niet zonder extra credentials klonen.
 * Architectuur `amd64` of `aarch64`.
-* Voor OCPP: een laadpaal die naar de HA-host kan verbinden op poort 9000.
-* Voor P1: bij voorkeur P1-over-IP. USB-serieel vereist een device-mapping in de
-  App-configuratie en is niet standaard ingeschakeld.
+* Internet tijdens de eerste build (PyPI, GitHub Container Registry voor het uv-image).
+* Voor OCPP: een laadpaal die de HA-host op poort 9000 kan bereiken.
+* Voor P1: bij voorkeur P1-over-IP. USB-serieel vereist een device-mapping en is niet
+  standaard ingeschakeld.
 
-## Route A — lokaal bouwen (zonder registry-image)
+## Route A — repository toevoegen (aanbevolen)
 
-1. Kopieer de repository naar de HA-host:
+1. Open Home Assistant.
+2. Ga naar **Instellingen → Add-ons → Add-on Store**.
+3. Klik rechtsboven op **⋮ → Repositories**.
+4. Plak de URL en klik **Toevoegen**:
 
-   ```bash
-   git clone <deze-repo> /tmp/kd-energy-control
-   cd /tmp/kd-energy-control
+   ```
+   https://github.com/boronz/KD-Energy-Control
    ```
 
-2. Stage de App naar `/addons`:
+5. Sluit het venster. Ververs de Add-on Store indien nodig
+   (**⋮ → Check for updates**).
+6. Zoek naar **KD Energy Control** en open de App.
+7. Klik **Installeren**. Supervisor clone't de repository en bouwt de image lokaal.
+   De eerste build duurt doorgaans 5–15 minuten (CVXPY, HiGHS, SciPy, scikit-learn,
+   PVLib).
+8. Na de build: **Start**. Open de App via het zijpaneel (Ingress) of via
+   **Open webinterface**.
 
-   ```bash
-   scripts/stage_ha_app.sh /addons/kd_energy_control
-   ```
+De App-map `ha-app/` bevat:
 
-   Het script:
+```
+config.yaml            App-manifest, opties, Ingress, poorten
+Dockerfile             lokale build uit src/
+src/hems/              volledige HEMS-bron
+src/web/               webinterface
+src/pyproject.toml     dependencies
+src/uv.lock            lockfile
+docker/entrypoint.sh   privilege-drop en /data-voorbereiding
+```
 
-   * kopieert `ha-app/config.yaml`, `Dockerfile`, `icon.png`, `logo.png`;
-   * kopieert `hems/`, `web/`, `pyproject.toml`, `uv.lock` en de entrypoint;
-   * verwijdert de `image:`-regel, zodat Supervisor lokaal bouwt;
-   * verwijdert `__pycache__`-bestanden.
-
-3. In Home Assistant: **Instellingen → Add-ons → Add-on store → ⋮ → Check for updates**.
-   Onder **Local add-ons** verschijnt **KD Energy Control**.
-
-4. Kies **Installeren**. De eerste build duurt enkele minuten (CVXPY, SciPy,
-   scikit-learn, PVLib). Daarna: **Start**.
-
-5. Open de App via het zijpaneel (Ingress) of via **Open webinterface**.
-
-6. Stel eventueel de App-opties in bij **Configuratie** en herstart. De webinterface is
-   daarna de primaire plek voor contract-, batterij-, EV- en adapterinstellingen.
+Er staat bewust **geen `image:`** in `config.yaml`. Daardoor bouwt Supervisor lokaal in
+plaats van een niet-bestaande registry-image te pullen.
 
 ### Updaten
 
+1. Push een nieuwe commit naar `main`.
+2. **Instellingen → Add-ons → Add-on Store → ⋮ → Check for updates**.
+3. Open **KD Energy Control** en kies **Bijwerken**.
+4. Supervisor bouwt opnieuw. `/data` (config, database, logs, exports) blijft bewaard.
+
+### Eerste configuratie
+
+De App start in demo/simulatiemodus. Ga naar **Instellingen → Apparaten & adapters** om:
+
+* de simulator uit te zetten;
+* DSMR P1, OCPP, Modbus of de Home Assistant-bridge te activeren;
+* bij **Apparaattoewijzing** elk apparaat aan de juiste adapter te koppelen;
+* daarna de App te herstarten.
+
+De webinterface is de primaire plek voor contract, batterij, EV, optimizer en adapters.
+De Supervisor-opties zijn een startpunt en worden bij wijziging toegepast.
+
+## Route B — lokale App zonder GitHub
+
+Als de repository privé is of je wilt ontwikkelen zonder te pushen:
+
 ```bash
+git clone https://github.com/boronz/KD-Energy-Control.git /tmp/kd-energy-control
 cd /tmp/kd-energy-control
-git pull
 scripts/stage_ha_app.sh /addons/kd_energy_control
 ```
 
-Daarna in de Add-on Store **Check for updates** en de App bijwerken. `/data` blijft
-bewaard.
+Daarna: **Add-on Store → ⋮ → Check for updates → Local add-ons → KD Energy Control →
+Installeren**. Het stage-script synchroniseert `ha-app/src` met de rootbron en kopieert
+de complete App-context naar `/addons`.
 
-## Route B — repository met gepubliceerde image
+## Route C — optionele registry-image
 
-1. Publiceer de repository op GitHub.
-2. De workflow `.github/workflows/docker.yml` bouwt bij een tag of push naar `main`
-   multi-arch images naar GHCR.
-3. Pas in `ha-app/config.yaml` de `image:` aan naar uw eigen pad, bijvoorbeeld:
+De CI-workflow `.github/workflows/docker.yml` bouwt multi-arch images naar
+`ghcr.io/<owner>/kd-energy-control`. Voor snellere installaties kun je:
+
+1. de workflow laten draaien (push naar `main` of een tag);
+2. het GHCR-package openbaar maken;
+3. in `ha-app/config.yaml` een `image:`-regel toevoegen, bijvoorbeeld:
 
    ```yaml
-   image: ghcr.io/mijn-gebruikersnaam/kd-energy-control:1.0.0
+   image: ghcr.io/boronz/kd-energy-control:1.0.0
    ```
 
-4. Voeg in Home Assistant de repository-URL toe:
-   **Instellingen → Add-ons → Add-on store → ⋮ → Repositories**.
-5. Installeer **KD Energy Control** uit de repository.
+4. de repository opnieuw toevoegen/verversen.
 
-De image moet publiek of voor de HA-host toegankelijk zijn. Bij een private GHCR-image
-moet u in Supervisor eerst een registry-referentie configureren.
+Dit is optioneel; zonder image bouwt Home Assistant lokaal.
 
 ## App-opties
 
-De opties worden bij de eerste start en na wijziging toegepast. Daarna blijven
-UI-wijzigingen in `/data/config.json` behouden. Zie
-[`CONFIGURATION.md`](CONFIGURATION.md) voor de velden.
+| Optie | Betekenis |
+|---|---|
+| `demo` | Virtuele woning aan/uit. |
+| `auth_token` | Optionele toegangscode bovenop Ingress. |
+| `strategy` | `cost_minimization`, `max_self_consumption`, `peak_guard`, `comfort`. |
+| `contract_type`, `tax_year`, `supplier_markup`, `teruglever_kosten` | Contract en tarief. |
+| `grid_operator`, `fuse_a` | Netbeheerder en hoofdzekering. |
+| `battery_*` | Capaciteit, laadvermogen, netladen (met fiscale bevestiging). |
+| `ev_*` | Doel-SoC, vertrektijd, maximumstroom. |
+| `pv_*`, `latitude`, `longitude` | PV-model en locatie. |
+| `dry_run` | Alleen plannen, niet schakelen. |
 
-```yaml
-demo: true
-strategy: cost_minimization
-contract_type: dynamic_quarter
-grid_operator: liander
-fuse_a: 25
-tax_year: 2027
-battery_capacity_kwh: 10
-ev_target_soc: 80
-ev_departure_time: "07:30"
-pv_kwp: 4
-latitude: 52.3676
-longitude: 4.9041
-dry_run: false
-```
+Zie [`CONFIGURATION.md`](CONFIGURATION.md) voor alle velden.
 
 ## Poorten en netwerk
 
@@ -104,8 +124,8 @@ dry_run: false
 | `8099/tcp` | Webinterface; via Ingress niet rechtstreeks nodig. |
 | `9000/tcp` | OCPP 1.6J Central System voor de laadpaal. |
 
-De App gebruikt **geen host-netwerk** en is niet privileged. P1-over-IP en Modbus gaan
-via gewone TCP-verbindingen. Publiceer poort 9000 niet naar internet.
+De App gebruikt geen host-netwerk en is niet privileged. Publiceer poort 9000 niet naar
+internet.
 
 ### USB-P1 in Home Assistant OS
 
@@ -118,13 +138,12 @@ devices:
   - /dev/ttyUSB0:/dev/ttyUSB0
 ```
 
-en kies in de webinterface `dsmr_p1` met `mode: serial`. Controleer het device-pad in
-Home Assistant (Hardware → Systeemhardware).
+en kies in de webinterface `dsmr_p1` met `mode: serial`.
 
-## Ingress en relatieve paden
+## Ingress
 
-De webinterface laadt CSS/JS via `static/...` en roept `api/...` relatief aan. Daardoor
-werkt zij onder `/api/hassio_ingress/<token>/`. De API vertrouwt Ingress-requests wanneer
+De webinterface gebruikt relatieve paden (`static/...`, `api/...`) en werkt daardoor
+onder `/api/hassio_ingress/<token>/`. De API vertrouwt Ingress-headers wanneer
 `trust_ingress` aan staat (standaard). Zonder Ingress en met `auth_token` is een login
 nodig.
 
@@ -132,13 +151,13 @@ nodig.
 
 | Symptoom | Oorzaak/oplossing |
 |---|---|
-| App start niet | Controleer het Supervisor-log; meestal een build- of poortfout. |
-| Geen gegevens | Staat `demo` uit en is er geen echte adapter actief? Activeer DSMR/Modbus/HA. |
+| App verschijnt niet in de store | Repo-URL fout, repo privé, of `repository.yaml`/`ha-app/config.yaml` niet op `main`. |
+| Installatie stopt bij pullen | Er staat nog een `image:` in `config.yaml`; verwijder die regel. |
+| Build faalt op `COPY src/...` | `ha-app/src` ontbreekt; voer `scripts/sync_ha_app_src.sh` uit en push opnieuw. |
+| Build duurt lang | Eerste build van wetenschappelijke wheels; latere builds zijn sneller. |
+| Geen gegevens | Demo staat uit en er is geen echte adapter actief. |
 | OCPP-laadpaal verbindt niet | Controleer `ws://<host>:9000/ocpp/<id>`, subprotocol `ocpp1.6` en firewall. |
-| Verkeerde tarieven | Controleer contracttype, `tax_year`, opslag en terugleverkosten. |
-| Geen ERE | MID-meter ontbreekt of `ere.require_mid_meter` staat aan. |
 | Wijziging niet actief | Adapterwijzigingen vereisen een herstart; tarief/strategie niet. |
-| Database beschadigd | Herstel de back-up van `/data/hems.db`; SQLite gebruikt WAL-bestanden. |
 
 ## Verwijderen
 

@@ -19,6 +19,8 @@ jobs:
           enable-cache: true
       - name: Installeer Python en dependencies
         run: uv sync --frozen --extra dev
+      - name: Controleer HA App-bron
+        run: scripts/sync_ha_app_src.sh --check
       - name: Ruff
         run: uv run ruff check hems tests
       - name: Mypy

@@ -48,34 +48,49 @@ back-up van.
 
 ## Home Assistant App
 
-De repository bevat een complete App-verpakking in [`ha-app/`](ha-app/) met Ingress,
-`/data`-persistentie en een OCPP-poort. Er zijn twee installatieroutes:
+De repository is een **self-contained Home Assistant App-repository**: er is geen
+registry-image nodig. Home Assistant bouwt de App lokaal uit `ha-app/src`, inclusief de
+volledige broncode. Zo werkt “repository toevoegen → zoeken → installeren” direct.
 
-### A. Lokaal bouwen (aanbevolen zonder gepubliceerde image)
+### Installeren via de Add-on Store
 
-Op Home Assistant OS (SSH-add-on of een Linux-host met toegang tot `/addons`):
+1. Zorg dat de repository **publiek** op GitHub staat:
+   <https://github.com/boronz/KD-Energy-Control>.
+2. Open Home Assistant → **Instellingen → Add-ons → Add-on Store**.
+3. Klik rechtsboven op **⋮ → Repositories**.
+4. Voeg toe: `https://github.com/boronz/KD-Energy-Control`.
+5. Sluit het venster en zoek in de store naar **KD Energy Control**.
+6. Klik **Installeren**. Supervisor bouwt de image lokaal; de eerste build duurt
+   doorgaans 5–15 minuten (CVXPY, SciPy, scikit-learn, PVLib).
+7. Start de App en open hem via het zijpaneel (Ingress).
+
+De repository bevat `repository.yaml` en de App-map `ha-app/` met `config.yaml`,
+`Dockerfile` en `src/`. De App gebruikt geen `image:`-verwijzing, juist zodat Supervisor
+lokaal bouwt.
+
+> **Voorwaarde:** de GitHub-repository moet publiek zijn; een private repo kan Home
+> Assistant niet zonder extra credentials klonen. Is de repo privé, gebruik dan de
+> lokale stage-route of publiceer een image (zie
+> [`docs/INSTALL_HA_APP.md`](docs/INSTALL_HA_APP.md)).
+
+### Updaten
+
+Na een nieuwe commit op `main`:
+
+1. **Instellingen → Add-ons → Add-on Store → ⋮ → Check for updates**.
+2. Open **KD Energy Control** en kies **Bijwerken**. Supervisor bouwt de nieuwe versie.
+   `/data` blijft bewaard.
+
+### Lokale installatie zonder GitHub
+
+Vanaf een clone op de HA-host:
 
 ```bash
-git clone <deze-repo> /tmp/kd-energy-control
-cd /tmp/kd-energy-control
 scripts/stage_ha_app.sh /addons/kd_energy_control
 ```
 
-Daarna: **Instellingen → Add-ons → Add-on store → ⋮ → Check for updates → Local add-ons →
-KD Energy Control → Installeren**. De App verschijnt met Ingress in het zijpaneel.
-
-Het stage-script kopieert de broncode, verwijdert de registry-image uit `config.yaml`
-zodat Supervisor lokaal bouwt, en neemt `icon.png`/`logo.png` mee.
-
-### B. Gepubliceerde image via GitHub Container Registry
-
-De CI-workflow bouwt multi-arch images (`amd64`, `aarch64`) naar
-`ghcr.io/<owner>/kd-energy-control`. Pas in [`ha-app/config.yaml`](ha-app/config.yaml)
-`image:` aan naar uw eigen GHCR-pad en voeg de repository toe als add-on-repository.
-Zie [`docs/INSTALL_HA_APP.md`](docs/INSTALL_HA_APP.md) voor de volledige stappen.
-
-> De image in `config.yaml` is een placeholder. Zonder publicatie bouwt u lokaal met
-> route A; dat is de geteste route in deze repository.
+Daarna: **Add-on Store → ⋮ → Check for updates → Local add-ons → KD Energy Control**.
+Dit is handig voor ontwikkeling of een private fork.
 
 ### App-opties
 

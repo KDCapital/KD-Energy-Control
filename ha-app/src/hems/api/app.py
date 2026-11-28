@@ -1,0 +1,549 @@
+"""FastAPI-backend en statische webinterface.
+
+De API is bewust dun: alle domeinlogica zit in ``hems.core`` en ``hems.runtime``.
+Authenticatie is optioneel; binnen Home Assistant Ingress wordt de request door
+de Supervisor vertrouwd. Zonder Ingress en met een ingestelde token is een
+Bearer-token of login-cookie verplicht.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hmac
+import logging
+import os
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from ..config import (
+    CAPACITY_TARIFFS,
+    TAX_TABLES,
+    VERSION,
+    HemsConfig,
+    Settings,
+    save_config,
+)
+from ..core.backtest import run_backtest
+from ..core.domain import (
+    Capability,
+    CommandAction,
+    ControlCommand,
+    ControlSource,
+    DeclarationReport,
+    HealthResponse,
+    StrategyName,
+)
+from ..core.ledger import LedgerStore, declaration_to_csv, declaration_to_pdf, period_bounds
+from ..core.timeutil import DEFAULT_TZ, UTC, local_day_bounds, parse_datetime
+from ..runtime.engine import HemsRuntime
+
+logger = logging.getLogger(__name__)
+
+WEB_DIR = Path(os.getenv("HEMS_WEB_DIR", str(Path(__file__).resolve().parents[2] / "web")))
+AUTH_COOKIE = "hems_auth"
+
+
+class LoginRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=512)
+
+
+class CommandRequest(BaseModel):
+    action: CommandAction
+    value: float | None = None
+    reason: str = "Handmatige bediening via webinterface"
+    force: bool = True
+
+
+class StrategyRequest(BaseModel):
+    strategy: StrategyName
+
+
+def _model(value: Any) -> Any:
+    if hasattr(value, "model_dump"):
+        return value.model_dump(mode="json")
+    return value
+
+
+def _client_token(request: Request) -> str:
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        return header[7:].strip()
+    explicit = request.headers.get("x-hems-token", "")
+    if explicit:
+        return explicit
+    return request.cookies.get(AUTH_COOKIE, "")
+
+
+def _is_trusted_ingress(request: Request, settings: Settings) -> bool:
+    return bool(
+        settings.trust_ingress
+        and (request.headers.get("x-ingress-path") or request.headers.get("x-hass-source"))
+    )
+
+
+def _authorized(request: Request, settings: Settings) -> bool:
+    if not settings.auth_token:
+        return True
+    if _is_trusted_ingress(request, settings):
+        return True
+    return hmac.compare_digest(_client_token(request), settings.auth_token)
+
+
+def _period(period: str | None, tz=DEFAULT_TZ) -> tuple[datetime, datetime]:
+    now_local = datetime.now(tz)
+    value = (period or "today").strip().lower()
+    if value in ("today", "vandaag"):
+        return local_day_bounds(now_local.date(), tz)
+    if value in ("yesterday", "gisteren"):
+        return local_day_bounds(now_local.date() - timedelta(days=1), tz)
+    if value in ("month", "deze-maand", "maand"):
+        return period_bounds(now_local.strftime("%Y-%m"))
+    if value in ("week", "7d", "7-dagen"):
+        start = now_local - timedelta(days=7)
+        return start.astimezone(UTC), now_local.astimezone(UTC)
+    if value in ("30d", "30-dagen"):
+        start = now_local - timedelta(days=30)
+        return start.astimezone(UTC), now_local.astimezone(UTC)
+    try:
+        return period_bounds(period or "today")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _standing_charges(runtime: HemsRuntime, start: datetime, end: datetime) -> float:
+    days = max(0.0, (end - start).total_seconds() / 86400.0)
+    yearly = runtime.price_service.engine.standing_charges_year()
+    return yearly * days / 365.0
+
+
+def create_app(
+    runtime: HemsRuntime,
+    settings: Settings,
+    store: LedgerStore,
+    *,
+    start_runtime: bool = True,
+) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        if start_runtime:
+            await runtime.start()
+        yield
+        if start_runtime:
+            await runtime.stop()
+
+    app = FastAPI(
+        title="KD Energy Control",
+        version=VERSION,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        lifespan=lifespan,
+    )
+    app.state.runtime = runtime
+    app.state.store = store
+    app.state.settings = settings
+
+    @app.middleware("http")
+    async def security_and_auth(request: Request, call_next):
+        path = request.url.path
+        public = (
+            path == "/"
+            or path.startswith("/static")
+            or path.startswith("/api/auth/")
+            or path == "/api/health"
+            or path in ("/favicon.svg", "/manifest.webmanifest")
+        )
+        if not public and not _authorized(request, settings):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Authenticatie vereist", "auth_required": True},
+            )
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "same-origin")
+        if path.startswith("/api/"):
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
+    # ------------------------------------------------------------------
+    # Authenticatie en gezondheid
+    # ------------------------------------------------------------------
+    @app.get("/api/health")
+    async def health() -> dict[str, Any]:
+        database_ok = True
+        try:
+            store.db.scalar("SELECT 1", default=1)
+        except Exception:
+            database_ok = False
+        status = runtime.status()
+        payload = HealthResponse(
+            status="ok" if database_ok and not status.warnings else "degraded",
+            version=VERSION,
+            uptime_s=round((datetime.now(UTC) - runtime.started_at).total_seconds(), 1),
+            database=database_ok,
+            optimizer=runtime.optimizer_status.feasible,
+            adapters=runtime.adapters.health_map(),
+        )
+        data = payload.model_dump(mode="json")
+        data["auth_required"] = bool(settings.auth_token)
+        data["mode"] = runtime.mode
+        return data
+
+    @app.get("/api/auth/status")
+    async def auth_status(request: Request) -> dict[str, Any]:
+        return {
+            "auth_required": bool(settings.auth_token),
+            "authenticated": _authorized(request, settings),
+            "ingress": _is_trusted_ingress(request, settings),
+        }
+
+    @app.post("/api/auth/login")
+    async def login(body: LoginRequest, response: Response) -> dict[str, Any]:
+        if not settings.auth_token:
+            return {"ok": True, "auth_required": False}
+        if not hmac.compare_digest(body.token, settings.auth_token):
+            raise HTTPException(status_code=401, detail="Onjuiste toegangscode")
+        response.set_cookie(
+            AUTH_COOKIE,
+            settings.auth_token,
+            httponly=True,
+            samesite="strict",
+            max_age=60 * 60 * 24 * 30,
+        )
+        return {"ok": True}
+
+    @app.post("/api/auth/logout")
+    async def logout(response: Response) -> dict[str, Any]:
+        response.delete_cookie(AUTH_COOKIE)
+        return {"ok": True}
+
+    # ------------------------------------------------------------------
+    # Status, configuratie en meta
+    # ------------------------------------------------------------------
+    @app.get("/api/status")
+    async def status() -> dict[str, Any]:
+        return _model(runtime.status())
+
+    @app.get("/api/config")
+    async def get_config() -> dict[str, Any]:
+        return {
+            "config": _model(runtime.config),
+            "restart_required": runtime.restart_required,
+            "mode": runtime.mode,
+        }
+
+    @app.put("/api/config")
+    async def put_config(config: HemsConfig) -> dict[str, Any]:
+        try:
+            save_config(config, settings.resolved_config_file)
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail=f"Configuratie opslaan mislukt: {exc}") from exc
+        restart = runtime.update_config(config)
+        store.audit("ui", "config_updated", {"restart_required": restart})
+        return {"ok": True, "restart_required": restart, "config": _model(config)}
+
+    @app.get("/api/meta")
+    async def meta() -> dict[str, Any]:
+        return {
+            "version": VERSION,
+            "strategies": [{"value": item.value, "label": _strategy_label(item)} for item in StrategyName],
+            "contract_types": ["dynamic_quarter", "dynamic_hour", "fixed", "variable"],
+            "tax_tables": {str(year): _model(table) for year, table in TAX_TABLES.items()},
+            "capacity_tariffs": {f"{operator}_{year}": _model(tariff) for (operator, year), tariff in CAPACITY_TARIFFS.items()},
+            "operators": ["liander", "enexis", "stedin", "custom"],
+            "demo": runtime.demo,
+            "auth_required": bool(settings.auth_token),
+            "restart_required": runtime.restart_required,
+            "data_dir": str(settings.data_dir),
+        }
+
+    @app.put("/api/strategy")
+    async def set_strategy(body: StrategyRequest) -> dict[str, Any]:
+        config = runtime.config.model_copy(deep=True)
+        config.optimizer.strategy = body.strategy
+        save_config(config, settings.resolved_config_file)
+        runtime.update_config(config)
+        store.audit("ui", "strategy_changed", {"strategy": body.strategy.value})
+        return {"ok": True, "strategy": body.strategy}
+
+    # ------------------------------------------------------------------
+    # Prijzen, voorspelling en planning
+    # ------------------------------------------------------------------
+    @app.get("/api/prices")
+    async def prices(hours: int = Query(48, ge=1, le=168)) -> dict[str, Any]:
+        now = datetime.now(UTC)
+        series = runtime.prices
+        if not series.slots:
+            series = store.price_series(now - timedelta(hours=1), now + timedelta(hours=hours))
+        return {
+            "series": _model(series),
+            "current": _model(store.price_at(now)) if store.price_at(now) else None,
+            "negative_slots": sum(1 for slot in series.slots if slot.import_eur_kwh < 0),
+        }
+
+    @app.get("/api/forecast")
+    async def forecast() -> dict[str, Any]:
+        if runtime.forecast is not None:
+            return _model(runtime.forecast)
+        pv = store.latest_forecast("pv")
+        baseload = store.latest_forecast("baseload")
+        temperature = store.latest_forecast("temperature")
+        return {
+            "pv_series": _model(pv) if pv else None,
+            "baseload_series": _model(baseload) if baseload else None,
+            "temperature_series": _model(temperature) if temperature else None,
+        }
+
+    @app.get("/api/plan")
+    async def plan() -> dict[str, Any]:
+        latest = runtime.latest_plan()
+        return {"plan": _model(latest), "optimizer": _model(runtime.optimizer_status)}
+
+    @app.get("/api/plan/history")
+    async def plan_history(limit: int = Query(20, ge=1, le=100)) -> dict[str, Any]:
+        return {"plans": store.plan_history(limit)}
+
+    @app.post("/api/plan/run")
+    async def run_plan() -> dict[str, Any]:
+        plan = await runtime.run_optimizer()
+        return {"ok": plan is not None, "plan": _model(plan), "optimizer": _model(runtime.optimizer_status)}
+
+    # ------------------------------------------------------------------
+    # Apparaten
+    # ------------------------------------------------------------------
+    @app.get("/api/devices")
+    async def devices() -> dict[str, Any]:
+        states = {state.asset_id: state for state in runtime.house.assets}
+        items = []
+        for asset in runtime.config.assets:
+            state = states.get(asset.id)
+            items.append(
+                {
+                    "config": _model(asset),
+                    "state": _model(state) if state else None,
+                    "adapter_health": runtime.adapters.health_map().get(asset.adapter, "unknown"),
+                    "writable": bool(
+                        {Capability.SET_POWER, Capability.SET_CURRENT, Capability.SET_ON_OFF, Capability.CURTAIL}
+                        & set(asset.capabilities)
+                    ),
+                }
+            )
+        return {"devices": items, "adapters": runtime.adapters.health_map()}
+
+    @app.post("/api/devices/{asset_id}/command")
+    async def device_command(asset_id: str, body: CommandRequest) -> dict[str, Any]:
+        asset = runtime.config.asset(asset_id)
+        if asset is None:
+            raise HTTPException(status_code=404, detail="Onbekend apparaat")
+        command = ControlCommand(
+            asset_id=asset_id,
+            action=body.action,
+            value=body.value,
+            source=ControlSource.USER,
+            reason=body.reason,
+        )
+        runtime.gate.mark(asset_id, body.action.value, float(body.value or 0.0))
+        result = await runtime.adapters.apply(command)
+        store.log_command(command, result)
+        store.audit("ui", "manual_command", {"asset_id": asset_id, "action": body.action.value, "value": body.value})
+        return _model(result)
+
+    # ------------------------------------------------------------------
+    # Grootboek en kosten
+    # ------------------------------------------------------------------
+    @app.get("/api/ledger/summary")
+    async def ledger_summary(period: str = "today") -> dict[str, Any]:
+        start, end = _period(period, runtime.tz)
+        summary = store.summary(start, end, _standing_charges(runtime, start, end))
+        names = {asset.id: asset.name for asset in runtime.config.assets}
+        data = _model(summary)
+        data["per_asset_names"] = {asset_id: names.get(asset_id, asset_id) for asset_id in summary.per_asset}
+        tariff = runtime.price_service.engine.capacity_tariff()
+        data["capacity_tariff"] = _model(tariff) if tariff else None
+        return data
+
+    @app.get("/api/ledger/intervals")
+    async def ledger_intervals(start: str, end: str) -> dict[str, Any]:
+        try:
+            start_dt, end_dt = parse_datetime(start), parse_datetime(end)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "intervals": [
+                {key: value for key, value in row.items() if key != "detail_json"}
+                for row in store.energy_intervals(start_dt, end_dt)
+            ],
+            "allocations": store.allocations_between(start_dt, end_dt),
+        }
+
+    @app.get("/api/ledger/daily")
+    async def ledger_daily(days: int = Query(30, ge=1, le=365)) -> dict[str, Any]:
+        end = datetime.now(UTC) + timedelta(hours=1)
+        start = end - timedelta(days=days)
+        return {"days": store.daily_costs(start, end)}
+
+    @app.get("/api/commands")
+    async def commands(limit: int = Query(30, ge=1, le=200)) -> dict[str, Any]:
+        return {"commands": store.recent_commands(limit)}
+
+    # ------------------------------------------------------------------
+    # EV-sessies en declaraties
+    # ------------------------------------------------------------------
+    @app.get("/api/ev/sessions")
+    async def ev_sessions(limit: int = Query(50, ge=1, le=200)) -> dict[str, Any]:
+        sessions = store.recent_ev_sessions(limit)
+        return {"sessions": [_model(session) for session in sessions]}
+
+    @app.get("/api/ev/sessions/{session_id}")
+    async def ev_session(session_id: str) -> dict[str, Any]:
+        session = store.get_ev_session(session_id)
+        if session is None:
+            raise HTTPException(status_code=404, detail="Sessie niet gevonden")
+        return {"session": _model(session), "meter_values": store.ev_meter_values(session_id)}
+
+    @app.post("/api/ev/sessions/{session_id}/finalize")
+    async def finalize_session(session_id: str) -> dict[str, Any]:
+        session = runtime.ledger.ev_costs.finalize_session(session_id)
+        if session is None:
+            raise HTTPException(status_code=404, detail="Sessie niet gevonden")
+        return {"ok": True, "session": _model(session)}
+
+    def _report(period: str, employee: str, vehicle: str, apply_ere: bool, market_doorlevering: bool) -> DeclarationReport:
+        try:
+            return runtime.ledger.ev_costs.declaration(
+                period,
+                employee=employee,
+                vehicle=vehicle,
+                apply_ere=apply_ere,
+                market_doorlevering=market_doorlevering,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/ev/declaration")
+    async def declaration(
+        period: str = Query(..., pattern=r"^\d{4}-\d{2}(-\d{2}(\.\.\d{4}-\d{2}-\d{2})?)?$"),
+        employee: str = "",
+        vehicle: str = "",
+        apply_ere: bool = True,
+        market_doorlevering: bool = False,
+    ) -> dict[str, Any]:
+        report = _report(period, employee, vehicle, apply_ere, market_doorlevering)
+        return _model(report)
+
+    @app.get("/api/ev/declaration.csv")
+    async def declaration_csv(
+        period: str = Query(..., pattern=r"^\d{4}-\d{2}(-\d{2}(\.\.\d{4}-\d{2}-\d{2})?)?$"),
+        employee: str = "",
+        vehicle: str = "",
+        apply_ere: bool = True,
+        market_doorlevering: bool = False,
+    ) -> Response:
+        report = _report(period, employee, vehicle, apply_ere, market_doorlevering)
+        return Response(
+            content=declaration_to_csv(report),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="laaddeclaratie-{period}.csv"'},
+        )
+
+    @app.get("/api/ev/declaration.pdf")
+    async def declaration_pdf(
+        period: str = Query(..., pattern=r"^\d{4}-\d{2}(-\d{2}(\.\.\d{4}-\d{2}-\d{2})?)?$"),
+        employee: str = "",
+        vehicle: str = "",
+        apply_ere: bool = True,
+        market_doorlevering: bool = False,
+    ) -> Response:
+        report = _report(period, employee, vehicle, apply_ere, market_doorlevering)
+        return Response(
+            content=declaration_to_pdf(report),
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="laaddeclaratie-{period}.pdf"'},
+        )
+
+    # ------------------------------------------------------------------
+    # Backtest en noodbesturing
+    # ------------------------------------------------------------------
+    @app.get("/api/backtest")
+    async def backtest(days: int = Query(7, ge=1, le=90)) -> dict[str, Any]:
+        end = datetime.now(UTC)
+        start = end - timedelta(days=days)
+        result = await asyncio.to_thread(run_backtest, store, runtime.config, start, end)
+        return _model(result)
+
+    @app.post("/api/safety/safe")
+    async def safe_defaults() -> dict[str, Any]:
+        results = await runtime.adapters.safe_defaults()
+        store.audit("ui", "safe_defaults", {})
+        return {"results": [_model(result) for result in results]}
+
+    # ------------------------------------------------------------------
+    # WebSocket voor live status
+    # ------------------------------------------------------------------
+    @app.websocket("/ws/status")
+    async def websocket_status(websocket: WebSocket) -> None:
+        if settings.auth_token and not _is_trusted_ingress_ws(websocket, settings):
+            token = websocket.query_params.get("token", "") or websocket.cookies.get(AUTH_COOKIE, "")
+            if not hmac.compare_digest(token, settings.auth_token):
+                await websocket.close(code=1008)
+                return
+        await websocket.accept()
+        try:
+            while True:
+                await websocket.send_json(_model(runtime.status()))
+                await asyncio.sleep(2.0)
+        except (WebSocketDisconnect, RuntimeError):
+            return
+
+    # ------------------------------------------------------------------
+    # Statische webinterface
+    # ------------------------------------------------------------------
+    web_dir = WEB_DIR
+    if web_dir.exists():
+        assets_dir = web_dir / "static"
+        if assets_dir.exists():
+            app.mount("/static", StaticFiles(directory=assets_dir), name="static")
+
+        @app.get("/")
+        async def index() -> FileResponse:
+            return FileResponse(web_dir / "index.html", headers={"Cache-Control": "no-cache"})
+
+        @app.get("/favicon.svg")
+        async def favicon() -> FileResponse:
+            return FileResponse(web_dir / "static" / "favicon.svg")
+
+        @app.get("/manifest.webmanifest")
+        async def manifest() -> FileResponse:
+            return FileResponse(web_dir / "static" / "manifest.webmanifest")
+    else:  # pragma: no cover - alleen bij een kapotte installatie
+        @app.get("/")
+        async def missing_web() -> dict[str, str]:
+            return {"detail": "Webinterface niet gevonden", "web_dir": str(web_dir)}
+
+    return app
+
+
+def _is_trusted_ingress_ws(websocket: WebSocket, settings: Settings) -> bool:
+    return bool(
+        settings.trust_ingress
+        and (websocket.headers.get("x-ingress-path") or websocket.headers.get("x-hass-source"))
+    )
+
+
+def _strategy_label(strategy: StrategyName) -> str:
+    return {
+        StrategyName.COST_MINIMIZATION: "Kostenminimalisatie (dynamisch)",
+        StrategyName.MAX_SELF_CONSUMPTION: "Maximale zelfconsumptie",
+        StrategyName.PEAK_GUARD: "Piekbewaking en netbescherming",
+        StrategyName.COMFORT: "Comfort en vertrektijd",
+    }[strategy]
+
+
+__all__ = ["AUTH_COOKIE", "WEB_DIR", "create_app"]

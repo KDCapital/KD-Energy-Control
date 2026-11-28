@@ -2,7 +2,9 @@ name: ha-app
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -13,14 +15,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Controleer bron-synchronisatie
+        run: scripts/sync_ha_app_src.sh --check
       - name: Stage App
         run: scripts/stage_ha_app.sh dist/kd_energy_control
       - name: Controleer staging
         run: |
           test -f dist/kd_energy_control/config.yaml
           test -f dist/kd_energy_control/Dockerfile
-          test -f dist/kd_energy_control/hems/__main__.py
-          test -f dist/kd_energy_control/web/index.html
+          test -f dist/kd_energy_control/src/hems/__main__.py
+          test -f dist/kd_energy_control/src/web/index.html
+          test -f dist/kd_energy_control/docker/entrypoint.sh
           ! grep -q '^image:' dist/kd_energy_control/config.yaml
           echo "HA App-staging OK"
       - uses: actions/upload-artifact@v4

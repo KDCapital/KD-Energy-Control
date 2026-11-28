@@ -16,6 +16,5 @@ data/
 dist/
 build/
 *.egg-info/
-ha-app/src/
 node_modules/
 .DS_Store
