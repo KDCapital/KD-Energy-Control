@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.13.5] — 2026-11-28
+
+### Toegevoegd
+
+- **Power+SOC-test**: `1105 = 5`, `1110` op +2% SOC en een **positief**
+  `1109`-setpoint van ongeveer 300 W. Dit test of mode 5 een positief setpoint
+  als laadrichting gebruikt wanneer de doel-SOC boven de huidige SOC ligt.
+- API: `POST /api/diagnostics/{adapter_id}/remote-power-soc-test`.
+
+### Veiligheid
+
+- Testduur 5 seconden, maximaal 300 W setpoint.
+- Noodstop schakelt eerst grid charge, stroom, power en mode uit.
+
 ## [1.13.4] — 2026-11-28
 
 ### Veiligheid en werking

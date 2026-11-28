@@ -72,6 +72,7 @@ waarschuwing in de status.
 | POST | `/api/diagnostics/{adapter_id}/remote-charge-test` | Tijdelijke laadtest in mode 5, max. 300 W en 5–15 s. |
 | POST | `/api/diagnostics/{adapter_id}/remote-current-charge-test` | Tijdelijke laadstroomtest in mode 1, 0,1–10 A en 5–15 s. |
 | POST | `/api/diagnostics/{adapter_id}/remote-soc-charge-test` | Tijdelijke SOC-laadtest in mode 3, doel-SOC +2%. |
+| POST | `/api/diagnostics/{adapter_id}/remote-power-soc-test` | Tijdelijke Power+SOC-test in mode 5 met positief setpoint. |
 | POST | `/api/diagnostics/{adapter_id}/remote-stop` | Noodstop: setpoint 0 en Remote Mode uit, met controle. |
 
 ## Plugins en discovery

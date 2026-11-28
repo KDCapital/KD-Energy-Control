@@ -1283,6 +1283,7 @@ function renderDiagnostics(data) {
       <button class="secondary-btn" type="button" id="diagHeartbeatTest">Heartbeat-test (2 min, 0 W)</button>
       <button class="secondary-btn" type="button" id="diagCurrentChargeTest">Laadstroomtest (5.7 A, 10 s)</button>
       <button class="secondary-btn" type="button" id="diagSocChargeTest">SOC+stroomtest (+2%, 5.7 A, 10 s)</button>
+      <button class="secondary-btn" type="button" id="diagPowerSocTest">Power+SOC-test (+300 W, 10 s)</button>
       <button class="secondary-btn" type="button" id="diagDischargeTest">Setpoint −300 W (10 s)</button>
       <button class="danger-btn" type="button" id="diagRemoteStop">Remote Mode uitschakelen</button>
       <pre class="diag-json" id="diagRemoteResult">Nog niet gestart.</pre>`;
@@ -1300,6 +1301,7 @@ function renderDiagnostics(data) {
   $("#diagHeartbeatTest")?.addEventListener("click", startRemoteHeartbeatTest);
   $("#diagCurrentChargeTest")?.addEventListener("click", startRemoteCurrentChargeTest);
   $("#diagSocChargeTest")?.addEventListener("click", startRemoteSocChargeTest);
+  $("#diagPowerSocTest")?.addEventListener("click", startRemotePowerSocTest);
   $("#diagDischargeTest")?.addEventListener("click", () => startRemoteSetpointTest(-300));
   $("#diagRemoteStop")?.addEventListener("click", stopRemoteMode);
   const auto = $("#diagAuto");
@@ -1361,6 +1363,21 @@ async function startRemoteHeartbeatTest() {
   if (box) box.textContent = "Starten…";
   try {
     await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-heartbeat-test`, { method: "POST" });
+    await pollRemoteModeTest();
+  } catch (error) {
+    if (box) box.textContent = error.message;
+  }
+}
+
+async function startRemotePowerSocTest() {
+  if (!state.diagnosticsAdapter) return;
+  if (!confirm("Power+SOC-test starten? Er wordt 5 seconden ongeveer 300 W setpoint gevraagd met een doel-SOC 2% hoger. Remote Mode wordt daarna uitgeschakeld.")) return;
+  const box = $("#diagRemoteResult");
+  if (box) box.textContent = "Starten…";
+  try {
+    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-power-soc-test`, {
+      method: "POST", body: { power_w: 300, duration_s: 5 },
+    });
     await pollRemoteModeTest();
   } catch (error) {
     if (box) box.textContent = error.message;
