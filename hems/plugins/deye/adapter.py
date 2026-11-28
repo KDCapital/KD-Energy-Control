@@ -450,23 +450,21 @@ class DeyeAdapter(Adapter):
         for _attempt in range(5):
             try:
                 async with self._io_lock:
-                    # Eerst de batterij-opdracht stoppen: geen grid charge,
-                    # geen stroom/power-setpoint en terug naar power-mode.
-                    await self._transport.write_holding(130, 0)
-                    await self._transport.write_holding(172, 0)
-                    await self._transport.write_holding(1108, 0)
+                    # Remote Mode eerst uitzetten. Daarna pas de charge-
+                    # enables wissen; anders kan de inverter ze opnieuw
+                    # actief maken tijdens mode 5.
                     await self._transport.write_holding(1109, 0)
-                    await self._transport.write_holding(1111, 0)
-                    await self._transport.write_holding(1110, 0)
-                    await self._transport.write_holding(1105, 2)
-                    await asyncio.sleep(0.3)
+                    await asyncio.sleep(0.2)
                     await self._transport.write_holding(1100, 0)
                     await asyncio.sleep(0.3)
-                    # Reset de control-mode-selectie. Een achtergebleven
-                    # 1104=1 verhindert op deze firmware een nieuwe sessie.
+                    await self._transport.write_holding(1110, 0)
+                    await self._transport.write_holding(172, 0)
+                    await self._transport.write_holding(130, 0)
+                    await self._transport.write_holding(1108, 0)
+                    await self._transport.write_holding(1105, 2)
+                    await self._transport.write_holding(1111, 0)
                     await self._transport.write_holding(1104, 0)
-                    await asyncio.sleep(0.3)
-                    # De watchdogwaarde moet terug naar de uit-stand.
+                    await asyncio.sleep(0.2)
                     await self._transport.write_holding(1101, 65535)
                     await asyncio.sleep(0.3)
                     enabled = await self._read_remote_register(1100)

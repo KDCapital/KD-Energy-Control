@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.16.2] — 2026-11-28
+
+### Opgelost
+
+- Remote Mode wordt nu **eerst** uitgeschakeld en pas daarna worden
+  `172`, `130`, `1108`, `1105`, `1110` en `1111` gereset. Tijdens mode 5 kon
+  Deye de charge-enable anders opnieuw actief maken.
+- Als `1100` niet direct nul wordt, blijven de herhaalpogingen behouden.
+
 ## [1.16.1] — 2026-11-28
 
 ### Opgelost
