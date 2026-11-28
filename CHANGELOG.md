@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.12.4] — 2026-11-28
+
+### Opgelost
+
+- De heartbeat- en setpointtests schreven ook registers die al de juiste
+  waarde hadden. Vooral het opnieuw schrijven van `1105`/`1109` kon Remote Mode
+  direct weer uitschakelen. Ongewijzigde registers worden nu overgeslagen,
+  net als in de werkende 60-secondentest.
+- De teststatus bevat nu de daadwerkelijk uitgevoerde writes.
+
 ## [1.12.3] — 2026-11-28
 
 ### Opgelost
