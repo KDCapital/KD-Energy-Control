@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.13.3] — 2026-11-28
+
+### Toegevoegd
+
+- **SOC-laadtest**: `1105 = 3` (battery-side SOC mode), `1110` op ongeveer
+  2% boven de huidige SOC, `1109 = 0`. Hiermee kan Deye zelf naar de doel-SOC
+  laden zonder een negatief `1109`-setpoint.
+- API: `POST /api/diagnostics/{adapter_id}/remote-soc-charge-test`.
+
+### Veiligheid
+
+- Alleen bij SOC boven 25%, doel-SOC boven de huidige SOC.
+- Na afloop worden `1105`, `1110`, `130`, Remote Mode en watchdog hersteld.
+
 ## [1.13.2] — 2026-11-28
 
 ### Opgelost

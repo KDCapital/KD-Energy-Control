@@ -123,6 +123,11 @@ class RemoteCurrentChargeTestRequest(BaseModel):
     duration_s: float = Field(default=10, ge=5, le=15)
 
 
+class RemoteSocChargeTestRequest(BaseModel):
+    target_soc_pct: float | None = Field(default=None, ge=25, le=100)
+    duration_s: float = Field(default=10, ge=5, le=15)
+
+
 class RegisterReadRequest(BaseModel):
     address: int = Field(ge=0, le=65535)
     count: int = Field(default=64, ge=1, le=125)
@@ -707,6 +712,21 @@ def create_app(
             raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen Remote Mode-test")
         result = await start()
         store.audit("diagnostics", "remote_mode_test_started", {"adapter_id": adapter_id, "result": result})
+        return result
+
+    @app.post("/api/diagnostics/{adapter_id}/remote-soc-charge-test")
+    async def start_remote_soc_charge_test(
+        adapter_id: str,
+        body: RemoteSocChargeTestRequest,
+    ) -> dict[str, Any]:
+        adapter = runtime.adapters.adapters.get(adapter_id)
+        if adapter is None:
+            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+        start = getattr(adapter, "start_remote_soc_charge_test", None)
+        if start is None:
+            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen SOC-laadtest")
+        result = await start(body.target_soc_pct, body.duration_s)
+        store.audit("diagnostics", "remote_soc_charge_test_started", {"adapter_id": adapter_id, "result": result})
         return result
 
     @app.post("/api/diagnostics/{adapter_id}/remote-current-charge-test")

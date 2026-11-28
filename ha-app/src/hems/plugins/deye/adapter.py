@@ -702,6 +702,116 @@ class DeyeAdapter(Adapter):
                 await self._transport.write_holding(1110, int(target_soc))
                 await self._transport.write_holding(1105, int(battery_mode))
 
+    async def start_remote_soc_charge_test(
+        self,
+        target_soc_pct: float | None = None,
+        duration_s: float = 10.0,
+    ) -> dict[str, Any]:
+        if self._remote_test_task is not None and not self._remote_test_task.done():
+            return dict(self._remote_test or {"status": "running"})
+        duration_s = min(15.0, max(5.0, float(duration_s)))
+        soc = self._values.get("battery_soc")
+        if soc is not None and float(soc) < 25.0:
+            return {"status": "refused", "message": "Batterij-SOC te laag voor SOC-laadtest"}
+        if target_soc_pct is None:
+            target_soc_pct = min(100.0, float(soc if soc is not None else 50.0) + 2.0)
+        target_soc_pct = max(25.0, min(100.0, float(target_soc_pct)))
+        if soc is not None and target_soc_pct <= float(soc):
+            return {"status": "refused", "message": "Doel-SOC moet boven de huidige SOC liggen"}
+        original_1105 = 2
+        original_1110 = 0
+        original_130 = 0
+        try:
+            async with self._io_lock:
+                original_1105 = await self._read_remote_register(1105)
+                original_1110 = await self._read_remote_register(1110)
+                original_130 = await self._read_remote_register(130)
+        except Exception:
+            pass
+        self._remote_test = {
+            "status": "running",
+            "test": "soc_charge",
+            "started_at": datetime.now(UTC).isoformat(),
+            "watchdog_s": 60,
+            "duration_s": duration_s,
+            "battery_mode": 3,
+            "target_soc_pct": target_soc_pct,
+            "target_soc_register": round(target_soc_pct * 10),
+            "original_1105": original_1105,
+            "original_1110": original_1110,
+            "original_130": original_130,
+            "soc_before": soc,
+            "heartbeats": 0,
+            "message": "SOC-laadtest gestart",
+        }
+        state = self._remote_test
+        ok = await self._enable_remote_for_test(
+            state,
+            setpoint=0,
+            battery_mode=3,
+            target_soc=round(target_soc_pct * 10),
+            grid_charge=True,
+        )
+        if not ok:
+            await self._restore_soc_charge_settings(original_1105, original_1110, original_130)
+            return dict(state)
+        self._remote_test_task = asyncio.create_task(
+            self._finish_remote_soc_charge_test(state, duration_s),
+            name=f"deye-remote-soc-charge-test-{self.adapter_id}",
+        )
+        return dict(state)
+
+    async def _restore_soc_charge_settings(self, battery_mode: int, target_soc: int, grid_charge: int = 0) -> None:
+        with contextlib.suppress(Exception):
+            async with self._io_lock:
+                await self._transport.write_holding(130, int(grid_charge))
+                await self._transport.write_holding(1110, int(target_soc))
+                await self._transport.write_holding(1105, int(battery_mode))
+
+    async def _finish_remote_soc_charge_test(self, state: dict[str, Any], duration_s: float) -> None:
+        samples: list[float] = []
+        try:
+            end = asyncio.get_running_loop().time() + duration_s
+            while asyncio.get_running_loop().time() < end:
+                value = await self._read_battery_power()
+                if value is not None:
+                    samples.append(value)
+                await asyncio.sleep(0.5)
+            if self._remote_heartbeat_task is not None:
+                self._remote_heartbeat_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await self._remote_heartbeat_task
+                self._remote_heartbeat_task = None
+            await self._restore_soc_charge_settings(
+                int(state.get("original_1105", 2)),
+                int(state.get("original_1110", 0)),
+                int(state.get("original_130", 0)),
+            )
+            disable = await self._disable_remote()
+            average = sum(samples) / len(samples) if samples else None
+            state.update(
+                status="passed" if disable.get("ok") else "failed",
+                battery_power_samples_w=samples,
+                battery_power_average_w=average,
+                battery_power_after_w=await self._read_battery_power(),
+                final_1100=disable.get("enabled"),
+                remote_disabled=bool(disable.get("ok")),
+                disable_errors=disable.get("errors", []),
+                message=(
+                    f"SOC-laadtest afgerond op {average:.0f} W gemiddeld"
+                    if average is not None
+                    else "SOC-laadtest afgerond; geen batterijvermogen gemeten"
+                ),
+            )
+        except Exception as exc:
+            state.update(status="failed", message=f"SOC-laadtest mislukt: {exc}")
+            await self._restore_soc_charge_settings(
+                int(state.get("original_1105", 2)),
+                int(state.get("original_1110", 0)),
+                int(state.get("original_130", 0)),
+            )
+            await self._disable_remote()
+
     async def _finish_remote_current_charge_test(
         self,
         state: dict[str, Any],
