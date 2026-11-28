@@ -100,10 +100,7 @@ class DeyeAdapter(Adapter):
                 await self._task
             self._task = None
         # Een test mag nooit Remote Mode actief achterlaten.
-        with contextlib.suppress(Exception):
-            async with self._io_lock:
-                await self._transport.write_holding(1109, 0)
-                await self._transport.write_holding(1100, 0)
+        await self._disable_remote()
         await self._transport.close()
         self._set_health(DeviceHealth.OFFLINE, "gestopt")
 
@@ -338,6 +335,12 @@ class DeyeAdapter(Adapter):
             if self._remote_test is not None:
                 self._remote_test.update(status="failed", message=f"Watchdog-test mislukt: {exc}")
 
+    async def stop_remote_mode(self) -> dict[str, Any]:
+        result = await self._disable_remote()
+        if self._remote_test is not None and self._remote_test.get("status") == "running":
+            self._remote_test.update(status="stopped", message="Remote Mode handmatig gestopt")
+        return result
+
     def remote_mode_test_status(self) -> dict[str, Any]:
         return dict(self._remote_test or {"status": "idle"})
 
@@ -387,11 +390,23 @@ class DeyeAdapter(Adapter):
             await self._disable_remote()
             return False
 
-    async def _disable_remote(self) -> None:
-        with contextlib.suppress(Exception):
-            async with self._io_lock:
-                await self._transport.write_holding(1109, 0)
-                await self._transport.write_holding(1100, 0)
+    async def _disable_remote(self) -> dict[str, Any]:
+        errors: list[str] = []
+        for _attempt in range(5):
+            try:
+                async with self._io_lock:
+                    await self._transport.write_holding(1109, 0)
+                    await asyncio.sleep(0.3)
+                    await self._transport.write_holding(1100, 0)
+                    await asyncio.sleep(0.3)
+                    enabled = await self._read_remote_register(1100)
+                    if enabled == 0:
+                        return {"ok": True, "enabled": 0}
+                    errors.append(f"1100 bleef {enabled}")
+            except Exception as exc:
+                errors.append(str(exc))
+            await asyncio.sleep(0.5)
+        return {"ok": False, "enabled": 1, "errors": errors}
 
     async def _remote_heartbeat_loop(self, state: dict[str, Any]) -> None:
         while state.get("status") == "running":
@@ -447,19 +462,26 @@ class DeyeAdapter(Adapter):
             self._remote_heartbeat_task = None
         try:
             async with self._io_lock:
-                enabled = await self._read_remote_register(1100)
+                enabled_before = await self._read_remote_register(1100)
                 watchdog = await self._read_remote_register(1101)
                 setpoint = await self._read_remote_register(1109)
-            await self._disable_remote()
-            passed = int(enabled) == 1 and int(setpoint) == 0
+            disable = await self._disable_remote()
+            passed = int(enabled_before) == 1 and int(setpoint) == 0 and bool(disable.get("ok"))
             state.update(
                 status="passed" if passed else "failed",
-                final_registers={"1100": enabled, "1101": watchdog, "1109": setpoint},
+                final_registers={
+                    "1100_before_disable": enabled_before,
+                    "1100_after_disable": disable.get("enabled"),
+                    "1101": watchdog,
+                    "1109": setpoint,
+                },
                 watchdog_ok=passed,
+                remote_disabled=bool(disable.get("ok")),
+                disable_errors=disable.get("errors", []),
                 message=(
-                    "Heartbeat hield Remote Mode in leven"
+                    "Heartbeat hield Remote Mode in leven; Remote Mode is uitgeschakeld"
                     if passed
-                    else "Remote Mode was niet meer actief; watchdog of heartbeatfout"
+                    else "Heartbeat-test uitgevoerd, maar Remote Mode kon niet betrouwbaar worden uitgeschakeld"
                 ),
             )
         except Exception as exc:
@@ -523,20 +545,16 @@ class DeyeAdapter(Adapter):
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await self._remote_heartbeat_task
                 self._remote_heartbeat_task = None
-            await self._disable_remote()
-            enabled = 0
-            try:
-                async with self._io_lock:
-                    enabled = await self._read_remote_register(1100)
-            except Exception:
-                pass
+            disable = await self._disable_remote()
             average = sum(samples) / len(samples) if samples else None
             state.update(
-                status="passed" if enabled == 0 else "failed",
+                status="passed" if disable.get("ok") else "failed",
                 battery_power_samples_w=samples,
                 battery_power_average_w=average,
                 battery_power_after_w=await self._read_battery_power(),
-                final_1100=enabled,
+                final_1100=disable.get("enabled"),
+                remote_disabled=bool(disable.get("ok")),
+                disable_errors=disable.get("errors", []),
                 message=(
                     f"Setpointtest afgerond op {average:.0f} W gemiddeld"
                     if average is not None

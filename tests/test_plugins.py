@@ -738,3 +738,27 @@ async def test_deye_remote_mode_watchdog_test() -> None:
     assert status["status"] in {"passed", "warning"}
     assert any(address == 1100 and value == 1 for address, value in transport.writes)
     assert any(address == 1100 and value == 1 for address, value in transport.writes)
+
+
+@pytest.mark.asyncio
+async def test_deye_stop_remote_mode_reports_disabled() -> None:
+    config = AdapterConfig(
+        id="deye", type="deye", enabled=True,
+        options={"host": "192.0.2.10", "profile": "deye-sun-12k-sg05lp3-eu-sm2", "transport": "modbus_tcp"},
+    )
+    adapter = DeyeAdapter(config, [])
+
+    class FakeTransport:
+        def __init__(self) -> None:
+            self.registers = {1100: 1, 1109: 0}
+
+        async def read_holding(self, address: int, count: int = 1) -> list[int]:
+            return [self.registers.get(address, 0)]
+
+        async def write_holding(self, address: int, value: int) -> None:
+            self.registers[address] = value
+
+    adapter._transport = FakeTransport()
+    result = await adapter.stop_remote_mode()
+    assert result["ok"] is True
+    assert result["enabled"] == 0

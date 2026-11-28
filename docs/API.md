@@ -69,6 +69,7 @@ waarschuwing in de status.
 | GET | `/api/diagnostics/{adapter_id}/remote-mode-test` | Status van de Remote-Mode-test. |
 | POST | `/api/diagnostics/{adapter_id}/remote-heartbeat-test` | Houdt Remote Mode 2 minuten actief met setpoint 0. |
 | POST | `/api/diagnostics/{adapter_id}/remote-setpoint-test` | Tijdelijke setpointtest, max. ±300 W en 5–15 s. |
+| POST | `/api/diagnostics/{adapter_id}/remote-stop` | Noodstop: setpoint 0 en Remote Mode uit, met controle. |
 
 ## Plugins en discovery
 

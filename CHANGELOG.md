@@ -3,6 +3,18 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.12.1] — 2026-11-28
+
+### Opgelost
+
+- Remote Mode wordt nu met herhalingen uitgeschakeld en na elke poging
+  gecontroleerd. De vorige test rapporteerde `passed` voordat de uitschakeling
+  was bevestigd.
+- **Remote Mode uitschakelen**-knop toegevoegd als noodstop.
+- Heartbeat- en setpointtests rapporteren nu `remote_disabled`, de
+  foutmeldingen en de waarde van `1100` vóór en na het uitschakelen.
+- De setpointtest controleert na afloop opnieuw of Remote Mode echt uit is.
+
 ## [1.12.0] — 2026-11-28
 
 ### Toegevoegd

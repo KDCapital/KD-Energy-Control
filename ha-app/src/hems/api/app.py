@@ -699,6 +699,18 @@ def create_app(
         store.audit("diagnostics", "remote_mode_test_started", {"adapter_id": adapter_id, "result": result})
         return result
 
+    @app.post("/api/diagnostics/{adapter_id}/remote-stop")
+    async def stop_remote_mode(adapter_id: str) -> dict[str, Any]:
+        adapter = runtime.adapters.adapters.get(adapter_id)
+        if adapter is None:
+            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+        stop = getattr(adapter, "stop_remote_mode", None)
+        if stop is None:
+            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen Remote Mode-stop")
+        result = await stop()
+        store.audit("diagnostics", "remote_mode_stopped", {"adapter_id": adapter_id, "result": result})
+        return result
+
     @app.post("/api/diagnostics/{adapter_id}/remote-heartbeat-test")
     async def start_remote_heartbeat_test(adapter_id: str) -> dict[str, Any]:
         adapter = runtime.adapters.adapters.get(adapter_id)

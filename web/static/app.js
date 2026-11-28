@@ -1283,6 +1283,7 @@ function renderDiagnostics(data) {
       <button class="secondary-btn" type="button" id="diagHeartbeatTest">Heartbeat-test (2 min, 0 W)</button>
       <button class="secondary-btn" type="button" id="diagChargeTest">Setpoint +300 W (10 s)</button>
       <button class="secondary-btn" type="button" id="diagDischargeTest">Setpoint −300 W (10 s)</button>
+      <button class="danger-btn" type="button" id="diagRemoteStop">Remote Mode uitschakelen</button>
       <pre class="diag-json" id="diagRemoteResult">Nog niet gestart.</pre>`;
     const register = state.diagnosticsRegister;
     html += `<h4>Registerblok uitlezen</h4><div class="diag-register-read">
@@ -1298,6 +1299,7 @@ function renderDiagnostics(data) {
   $("#diagHeartbeatTest")?.addEventListener("click", startRemoteHeartbeatTest);
   $("#diagChargeTest")?.addEventListener("click", () => startRemoteSetpointTest(300));
   $("#diagDischargeTest")?.addEventListener("click", () => startRemoteSetpointTest(-300));
+  $("#diagRemoteStop")?.addEventListener("click", stopRemoteMode);
   const auto = $("#diagAuto");
   if (auto) {
     auto.checked = state.diagnosticsAuto;
@@ -1332,6 +1334,19 @@ async function startRemoteModeTest() {
   try {
     await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-mode-test`, { method: "POST" });
     await pollRemoteModeTest();
+  } catch (error) {
+    if (box) box.textContent = error.message;
+  }
+}
+
+async function stopRemoteMode() {
+  if (!state.diagnosticsAdapter) return;
+  if (!confirm("Remote Mode nu uitschakelen? Setpoint wordt 0 en Remote Mode wordt uitgeschakeld.")) return;
+  const box = $("#diagRemoteResult");
+  if (box) box.textContent = "Uitschakelen…";
+  try {
+    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-stop`, { method: "POST" });
+    if (box) box.textContent = JSON.stringify(data, null, 2);
   } catch (error) {
     if (box) box.textContent = error.message;
   }
