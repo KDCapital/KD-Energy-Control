@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.15.1] — 2026-11-28
+
+### Opgelost
+
+- De noodstop zet nu ook `1111` op 0. Een achtergebleven grid-setpoint
+  verhinderde het uitschakelen van Remote Mode na de grid-side-test.
+- De grid-side-test is uit de UI/API verwijderd.
+- **Batterij-laadtest mode 5** toegevoegd met een negatief `1109`-setpoint.
+  Dit is de gedocumenteerde Power+SOC-methode; de signed encoding uit 1.15.0
+  maakt dit nu voor het eerst echt testbaar.
+
 ## [1.15.0] — 2026-11-28
 
 ### Opgelost

@@ -455,6 +455,7 @@ class DeyeAdapter(Adapter):
                     await self._transport.write_holding(130, 0)
                     await self._transport.write_holding(1108, 0)
                     await self._transport.write_holding(1109, 0)
+                    await self._transport.write_holding(1111, 0)
                     await self._transport.write_holding(1105, 2)
                     await asyncio.sleep(0.3)
                     await self._transport.write_holding(1100, 0)
@@ -1057,6 +1058,118 @@ class DeyeAdapter(Adapter):
             for address in (108, 141, 142, 178, 166, 128, 130, 172):
                 if address in originals:
                     await self._transport.write_holding(address, originals[address])
+
+    async def start_remote_battery_charge_test(
+        self,
+        power_w: float = 300.0,
+        target_soc_pct: float | None = None,
+        duration_s: float = 5.0,
+    ) -> dict[str, Any]:
+        if self._remote_test_task is not None and not self._remote_test_task.done():
+            return dict(self._remote_test or {"status": "running"})
+        if power_w <= 0 or power_w > 300.0:
+            return {"status": "refused", "message": "Batterij-laadtest staat 1-300 W toe"}
+        duration_s = min(15.0, max(5.0, float(duration_s)))
+        soc = self._values.get("battery_soc")
+        if soc is not None and float(soc) < 25.0:
+            return {"status": "refused", "message": "Batterij-SOC te laag voor batterij-laadtest"}
+        if soc is not None and float(soc) > 98.0:
+            return {"status": "refused", "message": "Batterij is te vol voor batterij-laadtest"}
+        if target_soc_pct is None:
+            target_soc_pct = min(100.0, float(soc if soc is not None else 50.0) + 2.0)
+        target_soc_pct = max(25.0, min(100.0, float(target_soc_pct)))
+        original_1105 = 2
+        original_1108 = 0
+        original_1110 = 0
+        original_130 = 0
+        try:
+            async with self._io_lock:
+                original_1105 = await self._read_remote_register(1105)
+                original_1108 = await self._read_remote_register(1108)
+                original_1110 = await self._read_remote_register(1110)
+                original_130 = await self._read_remote_register(130)
+        except Exception:
+            pass
+        setpoint = -max(1, min(1200, round(float(power_w) * 1000.0 / self.rated_power_w)))
+        self._remote_test = {
+            "status": "running",
+            "test": "battery_charge_mode5",
+            "started_at": datetime.now(UTC).isoformat(),
+            "watchdog_s": 60,
+            "duration_s": duration_s,
+            "power_w": -float(power_w),
+            "setpoint_register": setpoint,
+            "battery_mode": 5,
+            "target_soc_pct": target_soc_pct,
+            "target_soc_register": round(target_soc_pct * 10),
+            "original_1105": original_1105,
+            "original_1108": original_1108,
+            "original_1110": original_1110,
+            "original_130": original_130,
+            "soc_before": soc,
+            "heartbeats": 0,
+            "message": "Batterij-laadtest mode 5 gestart",
+        }
+        state = self._remote_test
+        ok = await self._enable_remote_for_test(
+            state,
+            setpoint=setpoint,
+            battery_mode=5,
+            target_soc=round(target_soc_pct * 10),
+            grid_charge=True,
+        )
+        if not ok:
+            await self._restore_battery_charge_settings(state)
+            return dict(state)
+        self._remote_test_task = asyncio.create_task(
+            self._finish_remote_battery_charge_test(state, duration_s),
+            name=f"deye-remote-battery-charge-test-{self.adapter_id}",
+        )
+        return dict(state)
+
+    async def _restore_battery_charge_settings(self, state: dict[str, Any]) -> None:
+        with contextlib.suppress(Exception):
+            async with self._io_lock:
+                await self._transport.write_holding(130, int(state.get("original_130", 0)))
+                await self._transport.write_holding(1108, int(state.get("original_1108", 0)))
+                await self._transport.write_holding(1110, int(state.get("original_1110", 0)))
+                await self._transport.write_holding(1105, int(state.get("original_1105", 2)))
+
+    async def _finish_remote_battery_charge_test(self, state: dict[str, Any], duration_s: float) -> None:
+        samples: list[float] = []
+        try:
+            end = asyncio.get_running_loop().time() + duration_s
+            while asyncio.get_running_loop().time() < end:
+                value = await self._read_battery_power()
+                if value is not None:
+                    samples.append(value)
+                await asyncio.sleep(0.5)
+            if self._remote_heartbeat_task is not None:
+                self._remote_heartbeat_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await self._remote_heartbeat_task
+                self._remote_heartbeat_task = None
+            disable = await self._disable_remote()
+            await self._restore_battery_charge_settings(state)
+            average = sum(samples) / len(samples) if samples else None
+            state.update(
+                status="passed" if disable.get("ok") else "failed",
+                battery_power_samples_w=samples,
+                battery_power_average_w=average,
+                battery_power_after_w=await self._read_battery_power(),
+                final_1100=disable.get("enabled"),
+                remote_disabled=bool(disable.get("ok")),
+                disable_errors=disable.get("errors", []),
+                message=(
+                    f"Batterij-laadtest afgerond op {average:.0f} W gemiddeld"
+                    if average is not None
+                    else "Batterij-laadtest afgerond; geen batterijvermogen gemeten"
+                ),
+            )
+        except Exception as exc:
+            state.update(status="failed", message=f"Batterij-laadtest mislukt: {exc}")
+            await self._disable_remote()
+            await self._restore_battery_charge_settings(state)
 
     async def start_remote_power_soc_test(
         self,

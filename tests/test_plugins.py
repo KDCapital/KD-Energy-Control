@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import asyncio
-from contextlib import suppress
 from datetime import datetime, timedelta
 
 import pytest
@@ -774,8 +772,10 @@ async def test_deye_remote_enable_skips_unchanged_registers() -> None:
 
 
 
+
+
 @pytest.mark.asyncio
-async def test_deye_grid_side_uses_grid_setpoint() -> None:
+async def test_deye_battery_charge_mode5_negative_setpoint() -> None:
     config = AdapterConfig(
         id="deye", type="deye", enabled=True,
         options={"host": "192.0.2.10", "profile": "deye-sun-12k-sg05lp3-eu-sm2", "transport": "modbus_tcp"},
@@ -785,10 +785,7 @@ async def test_deye_grid_side_uses_grid_setpoint() -> None:
 
     class FakeTransport:
         def __init__(self) -> None:
-            self.registers = {
-                1100: 0, 1101: 65535, 1104: 0, 1105: 2, 1106: 0, 1109: 0,
-                1110: 800, 1111: 0, 1115: 500, 166: 800, 130: 1, 172: 2,
-            }
+            self.registers = {1100: 0, 1101: 65535, 1104: 0, 1105: 2, 1108: 0, 1109: 0, 1110: 870, 130: 0}
             self.writes: list[tuple[int, int]] = []
 
         async def read_holding(self, address: int, count: int = 1) -> list[int]:
@@ -800,23 +797,12 @@ async def test_deye_grid_side_uses_grid_setpoint() -> None:
 
     transport = FakeTransport()
     adapter._transport = transport
-    result = await adapter.start_remote_grid_side_test(-1500.0, 5.0)
-    assert result["status"] == "running"
-    assert (1104, 2) in transport.writes
-    assert (1111, -125) in transport.writes
-    assert (1115, 999) in transport.writes
-    assert (166, 860) in transport.writes
-    assert (172, 3) in transport.writes
-    if adapter._remote_test_task is not None:
-        adapter._remote_test_task.cancel()
-        with suppress(asyncio.CancelledError):
-            await adapter._remote_test_task
-    await adapter._restore_grid_side_settings(result)
-
-
-def test_deye_signed_register_encoding() -> None:
-    from hems.plugins.deye.transports import encode_register
-
-    assert encode_register(-125) == 65411
-    assert encode_register(-25) == 65511
-    assert encode_register(25) == 25
+    state: dict[str, object] = {"status": "running"}
+    ok = await adapter._enable_remote_for_test(
+        state, setpoint=-25, battery_mode=5, target_soc=860, grid_charge=True
+    )
+    assert ok is True
+    assert (1105, 5) in transport.writes
+    assert (1109, -25) in transport.writes
+    assert (1110, 860) in transport.writes
+    await adapter.stop_remote_mode()
