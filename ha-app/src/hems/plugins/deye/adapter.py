@@ -94,6 +94,9 @@ class DeyeAdapter(Adapter):
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._remote_test_task
             self._remote_test_task = None
+        if self._remote_test and self._remote_test.get("test") == "direct_charge":
+            with contextlib.suppress(Exception):
+                await self._restore_direct_charge_settings(self._remote_test)
         if self._task is not None:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -336,9 +339,21 @@ class DeyeAdapter(Adapter):
                 self._remote_test.update(status="failed", message=f"Watchdog-test mislukt: {exc}")
 
     async def stop_remote_mode(self) -> dict[str, Any]:
+        direct_state = None
+        if self._remote_test is not None and self._remote_test.get("test") == "direct_charge":
+            direct_state = self._remote_test
+        if direct_state is not None and self._remote_test_task is not None:
+            self._remote_test_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._remote_test_task
+            self._remote_test_task = None
+            await self._restore_direct_charge_settings(direct_state)
         result = await self._disable_remote()
         if self._remote_test is not None and self._remote_test.get("status") == "running":
-            self._remote_test.update(status="stopped", message="Remote Mode handmatig gestopt")
+            self._remote_test.update(
+                status="stopped",
+                message="Test handmatig gestopt; laadopdracht en Remote Mode uitgeschakeld",
+            )
         return result
 
     def remote_mode_test_status(self) -> dict[str, Any]:
@@ -793,6 +808,117 @@ class DeyeAdapter(Adapter):
                 await self._transport.write_holding(1108, int(current))
                 await self._transport.write_holding(1110, int(target_soc))
                 await self._transport.write_holding(1105, int(battery_mode))
+
+    async def start_direct_charge_test(
+        self,
+        current_a: float = 6.0,
+        target_soc_pct: float | None = None,
+        duration_s: float = 10.0,
+    ) -> dict[str, Any]:
+        if self._remote_test_task is not None and not self._remote_test_task.done():
+            return dict(self._remote_test or {"status": "running"})
+        if current_a < 0.5 or current_a > 10.0:
+            return {"status": "refused", "message": "Directe laadtest staat 0,5-10 A toe"}
+        duration_s = min(15.0, max(5.0, float(duration_s)))
+        soc = self._values.get("battery_soc")
+        if soc is not None and float(soc) < 25.0:
+            return {"status": "refused", "message": "Batterij-SOC te laag voor directe laadtest"}
+        if target_soc_pct is None:
+            target_soc_pct = min(100.0, float(soc if soc is not None else 50.0) + 2.0)
+        target_soc_pct = max(25.0, min(100.0, float(target_soc_pct)))
+        if soc is not None and target_soc_pct <= float(soc):
+            return {"status": "refused", "message": "Doel-SOC moet boven de huidige SOC liggen"}
+        # 108/128 zijn in ampère (niet 0,1 A); gebruik hele ampères.
+        current_register = max(1, min(10, round(float(current_a))))
+        addresses = (108, 128, 130, 141, 142, 166, 172, 178)
+        originals: dict[int, int] = {}
+        try:
+            async with self._io_lock:
+                if await self._read_remote_register(1100) != 0:
+                    return {"status": "refused", "message": "Remote Mode staat aan; zet die eerst uit"}
+                for address in addresses:
+                    originals[address] = await self._read_remote_register(address)
+                if current_register == 0:
+                    return {"status": "refused", "message": "Ongeldige laadstroom"}
+                writes = {
+                    178: 11816,
+                    108: current_register,
+                    128: current_register,
+                    130: 1,
+                    141: 3,
+                    142: 2,
+                    166: round(target_soc_pct * 10),
+                    172: 3,
+                }
+                performed: list[dict[str, int]] = []
+                for address, value in writes.items():
+                    if originals.get(address) == value:
+                        continue
+                    await self._transport.write_holding(address, value)
+                    performed.append({"address": address, "value": value})
+        except Exception as exc:
+            with contextlib.suppress(Exception):
+                await self._restore_direct_charge_settings({"originals": originals})
+            return {"status": "failed", "message": f"Directe laadtest starten mislukt: {exc}"}
+        self._remote_test = {
+            "status": "running",
+            "test": "direct_charge",
+            "started_at": datetime.now(UTC).isoformat(),
+            "duration_s": duration_s,
+            "current_a": current_register,
+            "target_soc_pct": target_soc_pct,
+            "target_soc_register": round(target_soc_pct * 10),
+            "soc_before": soc,
+            "originals": {str(key): value for key, value in originals.items()},
+            "writes": performed,
+            "battery_power_before_w": await self._read_battery_power(),
+            "heartbeats": 0,
+            "message": "Directe laadtest gestart",
+        }
+        state = self._remote_test
+        self._remote_test_task = asyncio.create_task(
+            self._finish_direct_charge_test(state, duration_s),
+            name=f"deye-direct-charge-test-{self.adapter_id}",
+        )
+        return dict(state)
+
+    async def _finish_direct_charge_test(self, state: dict[str, Any], duration_s: float) -> None:
+        samples: list[float] = []
+        try:
+            end = asyncio.get_running_loop().time() + duration_s
+            while asyncio.get_running_loop().time() < end:
+                value = await self._read_battery_power()
+                if value is not None:
+                    samples.append(value)
+                await asyncio.sleep(0.5)
+            await self._restore_direct_charge_settings(state)
+            average = sum(samples) / len(samples) if samples else None
+            state.update(
+                status="passed",
+                battery_power_samples_w=samples,
+                battery_power_average_w=average,
+                battery_power_after_w=await self._read_battery_power(),
+                message=(
+                    f"Directe laadtest afgerond op {average:.0f} W gemiddeld"
+                    if average is not None
+                    else "Directe laadtest afgerond; geen batterijvermogen gemeten"
+                ),
+            )
+        except Exception as exc:
+            state.update(status="failed", message=f"Directe laadtest mislukt: {exc}")
+            with contextlib.suppress(Exception):
+                await self._restore_direct_charge_settings(state)
+
+    async def _restore_direct_charge_settings(self, state: dict[str, Any]) -> None:
+        originals = {int(key): int(value) for key, value in dict(state.get("originals", {})).items()}
+        async with self._io_lock:
+            # Stop de laadopdracht eerst.
+            await self._transport.write_holding(108, 0)
+            await self._transport.write_holding(130, 0)
+            await self._transport.write_holding(172, 0)
+            for address in (108, 141, 142, 178, 166, 128, 130, 172):
+                if address in originals:
+                    await self._transport.write_holding(address, originals[address])
 
     async def start_remote_power_soc_test(
         self,

@@ -1277,14 +1277,9 @@ function renderDiagnostics(data) {
     html += `<h4>Gedecodeerd</h4><pre class="diag-json">${esc(JSON.stringify(data.decoded, null, 2))}</pre>`;
   }
   if (data.plugin === "deye") {
-    html += `<h4>Remote Mode watchdog-test</h4>
-      <p class="muted">Schrijft 60 s Remote Mode met setpoint 0 (geen batterijvermogen), controleert of de watchdog Remote Mode automatisch uitschakelt.</p>
-      <button class="secondary-btn" type="button" id="diagRemoteTest">Start Remote Mode-test (60 s)</button>
+    html += `<h4>Deye-testen</h4>
       <button class="secondary-btn" type="button" id="diagHeartbeatTest">Heartbeat-test (2 min, 0 W)</button>
-      <button class="secondary-btn" type="button" id="diagCurrentChargeTest">Laadstroomtest (5.7 A, 10 s)</button>
-      <button class="secondary-btn" type="button" id="diagSocChargeTest">SOC+stroomtest (+2%, 5.7 A, 10 s)</button>
-      <button class="secondary-btn" type="button" id="diagPowerSocTest">Power+SOC-test (+300 W, 10 s)</button>
-      <button class="secondary-btn" type="button" id="diagDischargeTest">Setpoint −300 W (10 s)</button>
+      <button class="secondary-btn" type="button" id="diagDirectChargeTest">Directe laadtest (6 A, 10 s)</button>
       <button class="danger-btn" type="button" id="diagRemoteStop">Remote Mode uitschakelen</button>
       <pre class="diag-json" id="diagRemoteResult">Nog niet gestart.</pre>`;
     const register = state.diagnosticsRegister;
@@ -1297,12 +1292,8 @@ function renderDiagnostics(data) {
   html += `<details><summary>Volledige diagnostiek</summary><pre class="diag-json">${esc(JSON.stringify(data, null, 2))}</pre></details>`;
   body.innerHTML = html;
   $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
-  $("#diagRemoteTest")?.addEventListener("click", startRemoteModeTest);
   $("#diagHeartbeatTest")?.addEventListener("click", startRemoteHeartbeatTest);
-  $("#diagCurrentChargeTest")?.addEventListener("click", startRemoteCurrentChargeTest);
-  $("#diagSocChargeTest")?.addEventListener("click", startRemoteSocChargeTest);
-  $("#diagPowerSocTest")?.addEventListener("click", startRemotePowerSocTest);
-  $("#diagDischargeTest")?.addEventListener("click", () => startRemoteSetpointTest(-300));
+  $("#diagDirectChargeTest")?.addEventListener("click", startDirectChargeTest);
   $("#diagRemoteStop")?.addEventListener("click", stopRemoteMode);
   const auto = $("#diagAuto");
   if (auto) {
@@ -1326,19 +1317,6 @@ async function pollRemoteModeTest() {
     if (data.status === "running") remoteTestPoll = setTimeout(pollRemoteModeTest, 3000);
   } catch (error) {
     const box = $("#diagRemoteResult");
-    if (box) box.textContent = error.message;
-  }
-}
-
-async function startRemoteModeTest() {
-  if (!state.diagnosticsAdapter) return;
-  if (!confirm("Remote Mode-test starten? Er wordt 60 seconden een watchdog met setpoint 0 ingesteld. Er wordt geen batterijvermogen opgewekt.")) return;
-  const box = $("#diagRemoteResult");
-  if (box) box.textContent = "Starten…";
-  try {
-    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-mode-test`, { method: "POST" });
-    await pollRemoteModeTest();
-  } catch (error) {
     if (box) box.textContent = error.message;
   }
 }
@@ -1369,60 +1347,14 @@ async function startRemoteHeartbeatTest() {
   }
 }
 
-async function startRemotePowerSocTest() {
+async function startDirectChargeTest() {
   if (!state.diagnosticsAdapter) return;
-  if (!confirm("Power+SOC-test starten? Er wordt 5 seconden ongeveer 300 W setpoint gevraagd met een doel-SOC 2% hoger. Remote Mode wordt daarna uitgeschakeld.")) return;
+  if (!confirm("Directe laadtest starten? Er wordt 10 seconden ongeveer 6 A laadstroom met grid charge gevraagd. Alle EMS-registers worden daarna hersteld.")) return;
   const box = $("#diagRemoteResult");
   if (box) box.textContent = "Starten…";
   try {
-    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-power-soc-test`, {
-      method: "POST", body: { power_w: 300, duration_s: 5 },
-    });
-    await pollRemoteModeTest();
-  } catch (error) {
-    if (box) box.textContent = error.message;
-  }
-}
-
-async function startRemoteSocChargeTest() {
-  if (!state.diagnosticsAdapter) return;
-  if (!confirm("SOC+stroomtest starten? Deye probeert 10 seconden naar ongeveer 2% hogere SOC te laden, met 5,7 A stroombegrenzing. Remote Mode wordt daarna uitgeschakeld.")) return;
-  const box = $("#diagRemoteResult");
-  if (box) box.textContent = "Starten…";
-  try {
-    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-soc-charge-test`, {
-      method: "POST", body: { duration_s: 10, current_a: 5.7 },
-    });
-    await pollRemoteModeTest();
-  } catch (error) {
-    if (box) box.textContent = error.message;
-  }
-}
-
-async function startRemoteCurrentChargeTest() {
-  if (!state.diagnosticsAdapter) return;
-  if (!confirm("Laadstroomtest starten? Er wordt 10 seconden ongeveer 5,7 A laadstroom gevraagd. Remote Mode wordt daarna uitgeschakeld.")) return;
-  const box = $("#diagRemoteResult");
-  if (box) box.textContent = "Starten…";
-  try {
-    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-current-charge-test`, {
-      method: "POST", body: { current_a: 5.7, duration_s: 10 },
-    });
-    await pollRemoteModeTest();
-  } catch (error) {
-    if (box) box.textContent = error.message;
-  }
-}
-
-async function startRemoteSetpointTest(powerW) {
-  if (!state.diagnosticsAdapter) return;
-  const label = powerW > 0 ? "+300 W laden" : "−300 W ontladen";
-  if (!confirm(`Setpointtest ${label} starten? Er wordt 10 seconden echt batterijvermogen aangestuurd.`)) return;
-  const box = $("#diagRemoteResult");
-  if (box) box.textContent = "Starten…";
-  try {
-    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-setpoint-test`, {
-      method: "POST", body: { power_w: powerW, duration_s: 10 },
+    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/direct-charge-test`, {
+      method: "POST", body: { current_a: 6, duration_s: 10 },
     });
     await pollRemoteModeTest();
   } catch (error) {

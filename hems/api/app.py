@@ -108,29 +108,8 @@ class PairRequest(BaseModel):
     api_version: str = "2"
 
 
-class RemoteSetpointTestRequest(BaseModel):
-    power_w: float = Field(ge=-300, le=300)
-    duration_s: float = Field(default=10, ge=5, le=15)
-
-
-class RemoteChargeTestRequest(BaseModel):
-    power_w: float = Field(default=300, ge=1, le=300)
-    duration_s: float = Field(default=10, ge=5, le=15)
-
-
-class RemoteCurrentChargeTestRequest(BaseModel):
-    current_a: float = Field(default=5.7, ge=0.1, le=10)
-    duration_s: float = Field(default=10, ge=5, le=15)
-
-
-class RemoteSocChargeTestRequest(BaseModel):
-    target_soc_pct: float | None = Field(default=None, ge=25, le=100)
-    duration_s: float = Field(default=10, ge=5, le=15)
-    current_a: float = Field(default=5.7, ge=0.1, le=10)
-
-
-class RemotePowerSocTestRequest(BaseModel):
-    power_w: float = Field(default=300, ge=1, le=300)
+class DirectChargeTestRequest(BaseModel):
+    current_a: float = Field(default=6.0, ge=0.5, le=10)
     target_soc_pct: float | None = Field(default=None, ge=25, le=100)
     duration_s: float = Field(default=10, ge=5, le=15)
 
@@ -709,76 +688,19 @@ def create_app(
             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
         return data
 
-    @app.post("/api/diagnostics/{adapter_id}/remote-mode-test")
-    async def start_remote_mode_test(adapter_id: str) -> dict[str, Any]:
-        adapter = runtime.adapters.adapters.get(adapter_id)
-        if adapter is None:
-            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
-        start = getattr(adapter, "start_remote_mode_test", None)
-        if start is None:
-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen Remote Mode-test")
-        result = await start()
-        store.audit("diagnostics", "remote_mode_test_started", {"adapter_id": adapter_id, "result": result})
-        return result
-
-    @app.post("/api/diagnostics/{adapter_id}/remote-power-soc-test")
-    async def start_remote_power_soc_test(
+    @app.post("/api/diagnostics/{adapter_id}/direct-charge-test")
+    async def start_direct_charge_test(
         adapter_id: str,
-        body: RemotePowerSocTestRequest,
+        body: DirectChargeTestRequest,
     ) -> dict[str, Any]:
         adapter = runtime.adapters.adapters.get(adapter_id)
         if adapter is None:
             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
-        start = getattr(adapter, "start_remote_power_soc_test", None)
+        start = getattr(adapter, "start_direct_charge_test", None)
         if start is None:
-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen Power+SOC-test")
-        result = await start(body.power_w, body.target_soc_pct, body.duration_s)
-        store.audit("diagnostics", "remote_power_soc_test_started", {"adapter_id": adapter_id, "result": result})
-        return result
-
-    @app.post("/api/diagnostics/{adapter_id}/remote-soc-charge-test")
-    async def start_remote_soc_charge_test(
-        adapter_id: str,
-        body: RemoteSocChargeTestRequest,
-    ) -> dict[str, Any]:
-        adapter = runtime.adapters.adapters.get(adapter_id)
-        if adapter is None:
-            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
-        start = getattr(adapter, "start_remote_soc_charge_test", None)
-        if start is None:
-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen SOC-laadtest")
-        result = await start(body.target_soc_pct, body.duration_s, body.current_a)
-        store.audit("diagnostics", "remote_soc_charge_test_started", {"adapter_id": adapter_id, "result": result})
-        return result
-
-    @app.post("/api/diagnostics/{adapter_id}/remote-current-charge-test")
-    async def start_remote_current_charge_test(
-        adapter_id: str,
-        body: RemoteCurrentChargeTestRequest,
-    ) -> dict[str, Any]:
-        adapter = runtime.adapters.adapters.get(adapter_id)
-        if adapter is None:
-            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
-        start = getattr(adapter, "start_remote_current_charge_test", None)
-        if start is None:
-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen laadstroomtest")
-        result = await start(body.current_a, body.duration_s)
-        store.audit("diagnostics", "remote_current_charge_test_started", {"adapter_id": adapter_id, "result": result})
-        return result
-
-    @app.post("/api/diagnostics/{adapter_id}/remote-charge-test")
-    async def start_remote_charge_test(
-        adapter_id: str,
-        body: RemoteChargeTestRequest,
-    ) -> dict[str, Any]:
-        adapter = runtime.adapters.adapters.get(adapter_id)
-        if adapter is None:
-            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
-        start = getattr(adapter, "start_remote_charge_test", None)
-        if start is None:
-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen laadtest")
-        result = await start(body.power_w, body.duration_s)
-        store.audit("diagnostics", "remote_charge_test_started", {"adapter_id": adapter_id, "result": result})
+            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen directe laadtest")
+        result = await start(body.current_a, body.target_soc_pct, body.duration_s)
+        store.audit("diagnostics", "direct_charge_test_started", {"adapter_id": adapter_id, "result": result})
         return result
 
     @app.post("/api/diagnostics/{adapter_id}/remote-stop")
@@ -803,21 +725,6 @@ def create_app(
             raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen heartbeat-test")
         result = await start()
         store.audit("diagnostics", "remote_heartbeat_test_started", {"adapter_id": adapter_id})
-        return result
-
-    @app.post("/api/diagnostics/{adapter_id}/remote-setpoint-test")
-    async def start_remote_setpoint_test(
-        adapter_id: str,
-        body: RemoteSetpointTestRequest,
-    ) -> dict[str, Any]:
-        adapter = runtime.adapters.adapters.get(adapter_id)
-        if adapter is None:
-            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
-        start = getattr(adapter, "start_remote_setpoint_test", None)
-        if start is None:
-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen setpointtest")
-        result = await start(body.power_w, body.duration_s)
-        store.audit("diagnostics", "remote_setpoint_test_started", {"adapter_id": adapter_id, "result": result})
         return result
 
     @app.get("/api/diagnostics/{adapter_id}/remote-mode-test")

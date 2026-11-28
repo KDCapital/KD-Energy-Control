@@ -3,6 +3,22 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.14.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Directe Deye-laadtest** met beperkte laadstroom via de EMS-registers:
+  `108`, `128`, `130`, `141`, `142`, `166`, `172` en `178`. De test gebruikt
+  6 A, een target-SOC van +2% en duurt 10 seconden.
+- De noodstop stopt nu ook een actieve directe laadopdracht en herstelt de
+  oorspronkelijke EMS-waarden.
+
+### Verwijderd
+
+- De oude Remote-Mode-experimenten voor setpoint, mode 1, mode 3, mode 5,
+  SOC+stroom en Power+SOC zijn uit de diagnostiek en API verwijderd. Alleen de
+  heartbeat-test, de directe laadtest en de noodstop blijven over.
+
 ## [1.13.6] — 2026-11-28
 
 ### Opgelost
