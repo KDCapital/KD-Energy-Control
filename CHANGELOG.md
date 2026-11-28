@@ -3,6 +3,21 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.13.1] — 2026-11-28
+
+### Toegevoegd
+
+- **Laadstroomtest in mode 1**: `1105 = 1`, `1108 = 57` (5,7 A),
+  `1110 = 1000`, `1109 = 0`. Dit omzeilt het door de firmware geweigerde
+  negatieve `1109`-setpoint.
+- API: `POST /api/diagnostics/{adapter_id}/remote-current-charge-test`.
+
+### Veiligheid
+
+- Laadstroomtest alleen 0,1–10 A, 5–15 seconden, SOC tussen 25% en 98%.
+- Na afloop worden `1105`, `1108`, `1110`, setpoint, Remote Mode en watchdog
+  hersteld.
+
 ## [1.13.0] — 2026-11-28
 
 ### Toegevoegd

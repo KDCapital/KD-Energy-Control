@@ -70,6 +70,7 @@ waarschuwing in de status.
 | POST | `/api/diagnostics/{adapter_id}/remote-heartbeat-test` | Houdt Remote Mode 2 minuten actief met setpoint 0. |
 | POST | `/api/diagnostics/{adapter_id}/remote-setpoint-test` | Tijdelijke setpointtest, max. ±300 W en 5–15 s. |
 | POST | `/api/diagnostics/{adapter_id}/remote-charge-test` | Tijdelijke laadtest in mode 5, max. 300 W en 5–15 s. |
+| POST | `/api/diagnostics/{adapter_id}/remote-current-charge-test` | Tijdelijke laadstroomtest in mode 1, 0,1–10 A en 5–15 s. |
 | POST | `/api/diagnostics/{adapter_id}/remote-stop` | Noodstop: setpoint 0 en Remote Mode uit, met controle. |
 
 ## Plugins en discovery
