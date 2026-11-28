@@ -502,3 +502,43 @@ def test_diagnostics_api_redacts_and_returns_404(tmp_path) -> None:
         assert response.status_code == 200
         assert response.json()["adapters"] == {}
         assert client.get("/api/diagnostics/onbekend").status_code == 404
+
+
+def test_setup_update_changes_ip_and_ct(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'deye-update.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
+    config.setup_completed = True
+    runtime = HemsRuntime(settings, config, store)
+    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
+    with client:
+        added = client.post(
+            "/api/setup/complete",
+            json={
+                "plugin_id": "deye",
+                "model": "deye-sun-12k-sg05lp3-eu-sm2",
+                "profile": "deye-sun-12k-sg05lp3-eu-sm2",
+                "transport": "modbus_tcp",
+                "host": "127.0.0.1",
+                "port": 1,
+                "ct_as_grid_meter": True,
+            },
+        ).json()
+        adapter_id = added["adapter_id"]
+        updated = client.put(
+            f"/api/setup/devices/{adapter_id}",
+            json={
+                "plugin_id": "deye",
+                "model": "deye-sun-12k-sg05lp3-eu-sm2",
+                "profile": "deye-sun-12k-sg05lp3-eu-sm2",
+                "transport": "modbus_tcp",
+                "host": "192.0.2.20",
+                "port": 502,
+                "ct_as_grid_meter": False,
+            },
+        )
+        assert updated.status_code == 200
+        adapter = next(item for item in runtime.config.adapters if item.id == adapter_id)
+        assert adapter.options["host"] == "192.0.2.20"
+        assert adapter.options["ct_as_grid_meter"] is False
+        assert not any(asset.adapter == adapter_id and asset.kind is AssetKind.GRID_METER for asset in runtime.config.assets)

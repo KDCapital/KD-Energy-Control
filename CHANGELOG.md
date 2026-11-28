@@ -3,6 +3,25 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.8.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Bewerken** per adapter: dezelfde wizard wordt vooraf ingevuld met de huidige
+  host, poort, transport, unit ID, logger-serial, model/profiel, token/API-versie,
+  CT-optie en actief-status.
+- `PUT /api/setup/devices/{adapter_id}` werkt een bestaande adapter bij zonder
+  een dubbele adapter of dubbele assets aan te maken.
+- De CT-optie kan later weer worden uitgezet; de Deye-CT-gridasset wordt dan
+  verwijderd en de P1 blijft als netmeter.
+- Wijzigingen worden live herladen; geen herstart nodig.
+
+### Nog niet
+
+- De **werkmodus van de Deye-omvormer** is geen app-instelling en blijft
+  read-only. Schrijven naar werkmodus/TOU wordt pas toegevoegd na validatie op
+  echte hardware.
+
 ## [1.7.0] — 2026-11-28
 
 ### Toegevoegd

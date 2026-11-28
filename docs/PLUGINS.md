@@ -73,8 +73,9 @@ kaart in de UI. Zo kan een bestaande DSMR-meter niet stilzwijgend worden
 vervangen. In de testconfiguratie blijft de simulator voor PV/accu/EV beschikbaar;
 de productieconfiguratie bevat geen simulator.
 
-Een adapter of los apparaat verwijderen kan met **Verwijderen** in
-**Instellingen → Apparaten & adapters**. De API-endpoints zijn
+Een adapter bewerken kan met **Bewerken** op de adapterkaart; de wizard wordt
+vooraf ingevuld. Wijzigingen worden live herladen. Verwijderen kan met
+**Verwijderen**. De API-endpoints zijn
 `DELETE /api/adapters/{id}` en `DELETE /api/assets/{id}`. Na verwijderen is een
 herstart nodig.
 

@@ -31,6 +31,7 @@ const state = {
   setup: {
     categories: [], plugins: [], models: [], step: "category",
     category: "", plugin: null, model: "", transport: "", values: {}, preview: null,
+    editingAdapterId: "", assetNames: {},
   },
 };
 
@@ -1227,6 +1228,7 @@ function renderAdapterForms() {
         <div><strong>${esc(adapter.id)}</strong><br><span>${esc(adapter.type)}</span></div>
         <div class="adapter-card-actions">
           <label class="check-line"><input type="checkbox" data-adapter="${esc(adapter.id)}" data-adapter-enabled="1" ${adapter.enabled ? "checked" : ""}><span>Actief</span></label>
+          <button class="secondary-btn" type="button" data-edit-adapter="${esc(adapter.id)}">Bewerken</button>
           <button class="secondary-btn" type="button" data-diagnostics="${esc(adapter.id)}">Ruwe data</button>
           <button class="danger-btn" type="button" data-delete-adapter="${esc(adapter.id)}">Verwijderen</button>
         </div>
@@ -1239,6 +1241,9 @@ function renderAdapterForms() {
   });
   $$("#adapterForms [data-diagnostics]").forEach((button) => {
     button.addEventListener("click", () => openDiagnostics(button.dataset.diagnostics));
+  });
+  $$("#adapterForms [data-edit-adapter]").forEach((button) => {
+    button.addEventListener("click", () => openDeviceEdit(button.dataset.editAdapter));
   });
   $$("#adapterForms [data-delete-asset]").forEach((button) => {
     button.addEventListener("click", () => deleteAsset(button.dataset.deleteAsset));
@@ -1448,7 +1453,9 @@ function renderDeviceWizard() {
   const setup = state.setup;
   if (!setup) return;
   const badge = $("#deviceWizardBadge");
-  if (badge) badge.textContent = `Stap ${Math.max(1, deviceStepIndex() + 1)}`;
+  if (badge) badge.textContent = setup.editingAdapterId ? "Bewerken" : `Stap ${Math.max(1, deviceStepIndex() + 1)}`;
+  const saveButton = $("#deviceSaveBtn");
+  if (saveButton) saveButton.textContent = setup.editingAdapterId ? "Wijzigingen opslaan" : "Apparaat toevoegen";
   $$("#deviceWizard [data-device-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.devicePanel === setup.step));
   $$("#deviceWizard [data-device-indicator]").forEach((item) => {
     const index = DEVICE_STEP_ORDER.indexOf(item.dataset.deviceIndicator);
@@ -1532,6 +1539,7 @@ function collectDeviceConnection() {
     api_version: $("#deviceApiVersion")?.value || setup.values.api_version || "2",
     token: $("#deviceToken")?.value?.trim() || "",
     ct_as_grid_meter: setup.values.ct_as_grid_meter === true,
+    enabled: setup.values.enabled !== false,
   };
   return setup.values;
 }
@@ -1551,6 +1559,10 @@ function renderDeviceReview() {
     <div><span>Host</span><strong>${esc(setup.values.host || "—")}</strong></div>
     <div><span>Modus</span><strong>${model?.read_only ? "Alleen lezen" : "Standaard"}</strong></div>
   `;
+  if (setup.editingAdapterId) {
+    container.insertAdjacentHTML("beforeend", `<label class="check-line"><input type="checkbox" id="deviceEnabled" ${setup.values.enabled !== false ? "checked" : ""}><span>Adapter actief</span></label>`);
+    $("#deviceEnabled")?.addEventListener("change", () => { state.setup.values.enabled = $("#deviceEnabled").checked; });
+  }
   if (plugin?.id === "deye") {
     container.insertAdjacentHTML("beforeend", `<label class="check-line device-ct-option"><input type="checkbox" id="deviceCt" ${setup.values.ct_as_grid_meter ? "checked" : ""}><span>Externe CT-klemmen zitten direct na de hoofdzekeringen en mogen de P1 als netmeter vervangen.</span></label>
       <p class="form-note">Alleen aanvinken als de drie CT-klemmen volgens de Deye-handleiding op L1/L2/L3 na de hoofdzekeringen zijn geplaatst. De P1 blijft als fallback beschikbaar als de CT tijdelijk wegvalt.</p>`);
@@ -1581,6 +1593,44 @@ async function selectDevicePlugin(plugin) {
   state.setup.values = { port: plugin.transports?.[0]?.default_port || (plugin.id === "deye" ? 8899 : 443), api_version: "1" };
   state.setup.step = "model";
   renderDeviceWizard();
+}
+
+async function openDeviceEdit(adapterId) {
+  const adapter = (state.config?.adapters || []).find((item) => item.id === adapterId);
+  if (!adapter) return;
+  try {
+    const data = await api("setup/plugins");
+    const plugin = (data.plugins || []).find((item) => item.id === adapter.type);
+    if (!plugin) { toast("Geen plugin voor deze adapter.", "err"); return; }
+    const options = adapter.options || {};
+    const models = plugin.models || [];
+    const model = options.profile || models[0]?.id || "";
+    const transports = plugin.transports || [];
+    const transport = adapter.type === "homewizard_p1"
+      ? (options.api_version === "1" ? "v1" : "v2")
+      : (options.transport || transports[0]?.id || "");
+    const assets = (state.config.assets || []).filter((asset) => asset.adapter === adapterId);
+    state.setup.editingAdapterId = adapterId;
+    state.setup.plugin = plugin;
+    state.setup.models = models;
+    state.setup.model = model;
+    state.setup.category = plugin.categories?.[0] || "hybrid_inverter";
+    state.setup.transport = transport;
+    state.setup.values = {
+      host: options.host || "",
+      port: options.port || (adapter.type === "homewizard_p1" ? (options.api_version === "1" ? 80 : 443) : (options.transport === "modbus_tcp" ? 502 : 8899)),
+      unit_id: options.unit_id || 1,
+      logger_serial: options.logger_serial || 0,
+      token: options.token || "",
+      api_version: options.api_version || "2",
+      ct_as_grid_meter: options.ct_as_grid_meter === true,
+      enabled: adapter.enabled !== false,
+    };
+    state.setup.assetNames = Object.fromEntries(assets.map((asset) => [asset.id, asset.name]));
+    state.setup.step = "connection";
+    renderDeviceWizard();
+    $("#deviceWizard")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (error) { toast(error.message, "err", 6000); }
 }
 
 async function previewDevice() {
@@ -1622,8 +1672,10 @@ async function saveDevice() {
   const button = $("#deviceSaveBtn");
   if (button) button.disabled = true;
   try {
-    const result = await api("setup/complete", {
-      method: "POST",
+    const editing = Boolean(setup.editingAdapterId);
+    const endpoint = editing ? `setup/devices/${encodeURIComponent(setup.editingAdapterId)}` : "setup/complete";
+    const result = await api(endpoint, {
+      method: editing ? "PUT" : "POST",
       body: {
         plugin_id: setup.plugin.id,
         model: setup.model,
@@ -1636,15 +1688,19 @@ async function saveDevice() {
         token: values.token,
         api_version: values.api_version,
         ct_as_grid_meter: Boolean(values.ct_as_grid_meter),
+        enabled: values.enabled !== false,
+        asset_names: state.setup.assetNames || {},
       },
     });
-    toast(`Apparaat toegevoegd als ${result.adapter_id}; de adapter start direct.`, "ok", 7000);
+    toast(editing ? "Apparaat bijgewerkt; de adapter start direct." : `Apparaat toegevoegd als ${result.adapter_id}; de adapter start direct.`, "ok", 7000);
     await loadConfig();
     await loadDiscovery();
     renderSettings();
     state.setup.step = "category";
     state.setup.plugin = null;
     state.setup.values = {};
+    state.setup.editingAdapterId = "";
+    state.setup.assetNames = {};
     renderDeviceWizard();
   } catch (error) { toast(error.message, "err", 7000); }
   finally { if (button) button.disabled = false; }
@@ -1839,6 +1895,7 @@ function initSettings() {
   deviceWizard?.addEventListener("click", async (event) => {
     const category = event.target.closest("[data-device-category]");
     if (category) {
+      state.setup.editingAdapterId = "";
       state.setup.category = category.dataset.deviceCategory;
       await loadDeviceBrands();
       return;

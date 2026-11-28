@@ -47,6 +47,17 @@ waarschuwing in de status.
 | GET | `/api/plan/history?limit=20` | Planmetadata. |
 | POST | `/api/plan/run` | Voert direct een MPC-cyclus uit. |
 
+## Device-setup
+
+| Methode | Pad | Omschrijving |
+|---|---|---|
+| GET | `/api/setup/categories` | Apparaattypen voor de wizard. |
+| GET | `/api/setup/plugins?category=...` | Beschikbare merken/plugins voor een type. |
+| GET | `/api/setup/plugins/{id}/models` | Modelprofielen en transporten. |
+| POST | `/api/setup/preview` | Lees een apparaat eenmalig uit zonder op te slaan. |
+| POST | `/api/setup/complete` | Voeg een apparaat toe; adapters worden live geladen. |
+| PUT | `/api/setup/devices/{adapter_id}` | Bewerk een bestaande adapter, inclusief host/CT/token. |
+
 ## Diagnostiek
 
 | Methode | Pad | Omschrijving |

@@ -124,6 +124,11 @@ class SetupCompleteRequest(SetupPreviewRequest):
     name: str = ""
     profile: str = ""
     ct_as_grid_meter: bool = False
+    asset_names: dict[str, str] = {}
+
+
+class SetupUpdateRequest(SetupCompleteRequest):
+    enabled: bool = True
 
 
 class AddDiscoveredDeviceRequest(BaseModel):
@@ -590,6 +595,65 @@ def create_app(
         restart = await runtime.apply_config(config)
         store.audit("ui", "asset_deleted", {"asset_id": asset_id})
         return {"ok": True, "asset_id": asset_id, "restart_required": restart, "config": _model(config)}
+
+    @app.put("/api/setup/devices/{adapter_id}")
+    async def setup_update(adapter_id: str, body: SetupUpdateRequest) -> dict[str, Any]:
+        plugin = plugin_for(body.plugin_id)
+        if plugin is None:
+            raise HTTPException(status_code=404, detail="Onbekende plugin")
+        config = runtime.config.model_copy(deep=True)
+        adapter = next((item for item in config.adapters if item.id == adapter_id), None)
+        if adapter is None:
+            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+        existing = dict(adapter.options)
+        existing_token = str(existing.get("token", ""))
+        options = {
+            **existing,
+            "host": body.host,
+            "port": body.port or existing.get("port") or (8899 if body.transport == "solarman_v5" else 502),
+            "transport": body.transport or existing.get("transport", ""),
+            "unit_id": body.unit_id,
+            "logger_serial": body.logger_serial,
+            "profile": body.profile or body.model or existing.get("profile", ""),
+            "token": body.token or existing_token,
+            "api_version": body.api_version,
+            "ct_as_grid_meter": body.ct_as_grid_meter,
+        }
+        adapter.options = options
+        adapter.enabled = body.enabled
+        own_assets = [asset for asset in config.assets if asset.adapter == adapter_id]
+        for asset in own_assets:
+            if asset.id in body.asset_names and body.asset_names[asset.id].strip():
+                asset.name = body.asset_names[asset.id].strip()
+        if body.plugin_id == "deye":
+            grid_assets = [asset for asset in own_assets if asset.kind is AssetKind.GRID_METER]
+            if body.ct_as_grid_meter and not grid_assets:
+                config.assets.append(
+                    AssetConfig(
+                        id="grid_deye",
+                        name=body.asset_names.get("grid_deye", "Deye CT netmeter"),
+                        kind=AssetKind.GRID_METER,
+                        adapter=adapter_id,
+                        capabilities=[Capability.MEASURE_POWER, Capability.MEASURE_PHASES],
+                        limits=AssetLimits(phases=3, max_current_a=25.0),
+                        brand="Deye",
+                        model=body.model,
+                    )
+                )
+            elif not body.ct_as_grid_meter:
+                config.assets = [
+                    asset for asset in config.assets
+                    if not (asset.adapter == adapter_id and asset.kind is AssetKind.GRID_METER)
+                ]
+        if AssetKind.BATTERY in {asset.kind for asset in config.assets}:
+            config.battery.enabled = True
+        try:
+            save_config(config, settings.resolved_config_file)
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail=f"Configuratie opslaan mislukt: {exc}") from exc
+        await runtime.apply_config(config)
+        store.audit("setup", "device_updated", {"plugin_id": body.plugin_id, "adapter_id": adapter_id})
+        return {"ok": True, "adapter_id": adapter_id, "restart_required": False, "config": _model(config)}
 
     # ------------------------------------------------------------------
     # Diagnostiek: veilige ruwe data per adapter
