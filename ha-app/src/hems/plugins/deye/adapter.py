@@ -399,8 +399,11 @@ class DeyeAdapter(Adapter):
                     await asyncio.sleep(0.3)
                     await self._transport.write_holding(1100, 0)
                     await asyncio.sleep(0.3)
-                    # De watchdogwaarde moet terug naar de uit-stand. Anders
-                    # kan een volgende Remote-Mode-sessie soms niet starten.
+                    # Reset de control-mode-selectie. Een achtergebleven
+                    # 1104=1 verhindert op deze firmware een nieuwe sessie.
+                    await self._transport.write_holding(1104, 0)
+                    await asyncio.sleep(0.3)
+                    # De watchdogwaarde moet terug naar de uit-stand.
                     await self._transport.write_holding(1101, 65535)
                     await asyncio.sleep(0.3)
                     enabled = await self._read_remote_register(1100)

@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.12.3] — 2026-11-28
+
+### Opgelost
+
+- Bij het uitschakelen van Remote Mode wordt nu ook `1104` teruggezet naar
+  `0`. Een achtergebleven `1104 = 1` verhinderde op deze firmware dat een
+  nieuwe Remote-Mode-sessie werd geactiveerd.
+- De noodstop reset daarmee `1100`, `1101`, `1104` en `1109`.
+
 ## [1.12.2] — 2026-11-28
 
 ### Opgelost
