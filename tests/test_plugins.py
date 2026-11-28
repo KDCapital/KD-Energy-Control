@@ -9,6 +9,7 @@ from hems.config import APP_DEFAULT_CONFIG, AdapterConfig, Settings
 from hems.core.domain import AssetConfig, AssetKind, AssetLimits, Capability, DeviceHealth
 from hems.core.ledger import LedgerStore
 from hems.core.timeutil import UTC
+from hems.plugins.alfen.adapter import AlfenAdapter
 from hems.plugins.deye.adapter import DeyeAdapter
 from hems.plugins.deye.profiles import profile_for
 from hems.plugins.homewizard_p1.adapter import HomeWizardP1Adapter
@@ -24,6 +25,7 @@ def test_plugin_registry_contains_all_builtins() -> None:
     plugins = get_plugins()
     assert set(plugins) == {
         "deye",
+        "alfen",
         "homewizard_p1",
         "raedian",
         "simulator",
@@ -580,7 +582,7 @@ def test_setup_categories_include_ev_charger(tmp_path) -> None:
         categories = client.get("/api/setup/categories").json()["categories"]
         assert any(item["id"] == "ev_charger" for item in categories)
         plugins = client.get("/api/setup/plugins?category=ev_charger").json()["plugins"]
-        assert [item["id"] for item in plugins] == ["raedian"]
+        assert {item["id"] for item in plugins} == {"alfen", "raedian"}
 
 
 def test_raedian_writes_current_and_phase_mode() -> None:
@@ -652,3 +654,33 @@ def test_raedian_rtu_over_tcp_transport() -> None:
     adapter = RaedianAdapter(config, [asset])
     assert adapter._transport.rtu is True
     assert adapter.transport_name == "rtu_tcp"
+
+
+def test_alfen_state_mapping() -> None:
+    config = AdapterConfig(
+        id="ev", type="alfen", enabled=True,
+        options={"host": "192.0.2.30", "port": 502, "unit_id": 1},
+    )
+    asset = AssetConfig(id="ev_charger", name="Auto", kind=AssetKind.EV_CHARGER, adapter="ev", limits=AssetLimits(phases=3))
+    adapter = AlfenAdapter(config, [asset])
+    import asyncio
+    from datetime import datetime
+
+    from hems.core.timeutil import UTC
+
+    adapter._values = {
+        "voltages": [230.0, 231.0, 229.0],
+        "currents": [10.0, 10.0, 10.0],
+        "power_w": 6900.0,
+        "energy_kwh": 20.0,
+        "status": "C1",
+        "max_current_a": 10.0,
+        "phases": 3,
+    }
+    adapter._last_ok = datetime.now(UTC)
+    snapshot = asyncio.run(adapter.read())
+    state = snapshot.states[0]
+    assert state.power_w == 6900.0
+    assert state.extra["connected"] is True
+    assert state.extra["charging"] is True
+    assert state.phases == 3

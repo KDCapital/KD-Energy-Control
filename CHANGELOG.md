@@ -3,6 +3,22 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.10.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Alfen Eve-plugin** voor Modbus TCP, inclusief status, vermogen, energie,
+  L1–L3-stromen/spanningen, laadstroom, aan/uit en 1P/3P-fasekeuze.
+- Alfen heartbeat en dubbele Eve Double-ondersteuning via unit-ID 1/2.
+- De lader verschijnt onder **EV-lader → Alfen Eve** in de generieke wizard.
+
+### Opmerking
+
+- Zaptec is nog niet toegevoegd. De EVCC Zaptec-koppeling gebruikt een
+  cloud-OAuth-API met accountgegevens en is zonder hardwarevalidatie niet
+  betrouwbaar te implementeren. Zaptec-laders die OCPP ondersteunen kunnen via
+  de bestaande OCPP-adapter worden gekoppeld.
+
 ## [1.9.2] — 2026-11-28
 
 ### Opgelost

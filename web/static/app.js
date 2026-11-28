@@ -1504,6 +1504,7 @@ function renderDeviceConnection() {
   const isDeye = plugin.id === "deye";
   const isHomeWizard = plugin.id === "homewizard_p1";
   const isRaedian = plugin.id === "raedian";
+  const isAlfen = plugin.id === "alfen";
   const isSerial = isRaedian && setup.transport === "rs485";
   const transportOptions = transports.map((item) => `<option value="${esc(item.id)}" ${item.id === setup.transport ? "selected" : ""}>${esc(item.label || item.id)}</option>`).join("");
   const port = setup.values.port || (transports.find((item) => item.id === setup.transport)?.default_port ?? (isDeye ? 8899 : 443));
@@ -1512,7 +1513,7 @@ function renderDeviceConnection() {
     ${transports.length ? `<label><span>Verbinding</span><select id="deviceTransport">${transportOptions}</select></label>` : ""}
     ${!isSerial ? `<label><span>Poort</span><input type="number" id="devicePort" value="${esc(port)}"></label>` : ""}
     ${isSerial ? `<label><span>Seriële poort</span><input type="text" id="deviceSerialPort" value="${esc(setup.values.device || "/dev/ttyUSB0")}" placeholder="/dev/ttyUSB0"></label><label><span>Baudrate</span><input type="number" id="deviceBaudrate" value="${esc(setup.values.baudrate || 9600)}"></label>` : ""}
-    ${(isDeye || isRaedian) ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>` : ""}
+    ${(isDeye || isRaedian || isAlfen) ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>` : ""}
     ${isDeye ? `<label><span>Solarman logger-serial</span><input type="number" id="deviceSerial" value="${esc(setup.values.logger_serial || "")}" placeholder="alleen bij Solarman"></label>` : ""}
     ${isHomeWizard ? `<label><span>API-versie</span><select id="deviceApiVersion"><option value="1" ${setup.values.api_version === "1" ? "selected" : ""}>v1 · lokaal, geen token</option><option value="2" ${setup.values.api_version !== "1" ? "selected" : ""}>v2 · HTTPS + token</option></select></label>
     <label><span>API-token (v2)</span><input type="password" id="deviceToken" value="${esc(setup.values.token || "")}"></label>` : ""}

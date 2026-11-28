@@ -126,6 +126,16 @@ spanningen en kan max. stroom, start/stop en 1P/3P-fasekeuze schrijven.
 De EV-lader wordt als EV-asset toegevoegd; de ingebouwde meter is geen netmeter.
 Zie [`hems/plugins/raedian/README.md`](../hems/plugins/raedian/README.md).
 
+## Alfen Eve
+
+De Alfen-plugin gebruikt Modbus TCP. Voor externe aansturing moet **Active Load
+Balancing** op de lader zijn geactiveerd en als databron **Energy Management
+System** zijn gekozen. Een Eve Double heeft twee Modbus-unit-ID's: 1 en 2.
+
+De plugin leest status, vermogen, energie, stromen en spanningen en kan
+laadstroom en 1P/3P-fasekeuze schrijven. Er is een heartbeat van 25 seconden,
+zoals Alfen vereist. Zie `hems/plugins/alfen/`.
+
 ## HomeWizard P1-plugin
 
 De plugin ondersteunt beide lokale HomeWizard-API's:
