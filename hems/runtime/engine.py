@@ -95,6 +95,7 @@ class HemsRuntime:
         self.safety_status = self.safety.evaluate(None, None, None)[0]
         self.watchdog_status = self.deadman.check()[1]
         self.warnings: list[str] = []
+        self._adapter_warnings: list[str] = []
         self.restart_required = False
         self._last_house_read = 0.0
         self._last_sample = 0.0
@@ -175,9 +176,13 @@ class HemsRuntime:
             self._snapshot = await self.adapters.read_all()
             self.house = self._build_house(self._snapshot)
             self._last_house_read = time.monotonic()
+            # Adapterwaarschuwingen zijn vluchtig: ze gelden alleen voor de
+            # laatst gelezen snapshot. Een oude "nog geen meting" mag dus niet
+            # blijven hangen nadat de meter wel data levert.
+            self._adapter_warnings = []
             for warning in self._snapshot.warnings[-5:]:
-                if warning not in self.warnings:
-                    self.warnings.append(warning)
+                if warning not in self._adapter_warnings:
+                    self._adapter_warnings.append(warning)
         return self.house
 
     def _build_house(self, snapshot: AggregatedSnapshot) -> HouseState:
@@ -706,7 +711,7 @@ class HemsRuntime:
     def status(self) -> RuntimeStatus:
         self.warnings = self.warnings[-200:]
         warnings: list[str] = []
-        for warning in self.warnings[-25:]:
+        for warning in (self.warnings + self._adapter_warnings)[-25:]:
             if warning not in warnings:
                 warnings.append(warning)
         return RuntimeStatus(

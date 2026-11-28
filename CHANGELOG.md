@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.4.3] — 2026-11-28
+
+### Opgelost
+
+- Een oude adapterwaarschuwing zoals “nog geen HomeWizard-meting” bleef in de
+  systeemstatus staan nadat de meter al wel data leverde. Adapterwaarschuwingen
+  worden nu per meetcyclus vervangen en verdwijnen automatisch zodra de meting
+  succesvol is.
+- De dashboardbanner toont daardoor geen verouderde metingswaarschuwing meer.
+
 ## [1.4.2] — 2026-11-28
 
 ### Gewijzigd

@@ -321,3 +321,15 @@ def test_discovery_add_v1_creates_adapter_without_token(tmp_path) -> None:
         assert adapter.options["api_version"] == "1"
         assert adapter.options["token"] == ""
         assert adapter.options["port"] == 80
+
+
+def test_adapter_warnings_clear_after_recovery(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'warnings.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
+    config.setup_completed = True
+    runtime = HemsRuntime(settings, config, store)
+    runtime._adapter_warnings = ["nog geen HomeWizard-meting"]
+    assert "nog geen HomeWizard-meting" in runtime.status().warnings
+    runtime._adapter_warnings = []
+    assert "nog geen HomeWizard-meting" not in runtime.status().warnings
