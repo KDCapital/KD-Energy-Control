@@ -3,6 +3,14 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.13.6] — 2026-11-28
+
+### Opgelost
+
+- Mode 5 (Power+SOC) schrijft `1110` nu altijd expliciet, ook als de target-SOC
+  al gelijk was. Zonder die write werd Remote Mode niet actief.
+- De write-log toont de geforceerde target-SOC-write.
+
 ## [1.13.5] — 2026-11-28
 
 ### Toegevoegd

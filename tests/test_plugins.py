@@ -872,7 +872,7 @@ async def test_deye_remote_soc_charge_writes_target_soc() -> None:
 
     class FakeTransport:
         def __init__(self) -> None:
-            self.registers = {1100: 0, 1101: 65535, 1104: 0, 1105: 2, 1108: 0, 1109: 0, 1110: 800, 130: 1}
+            self.registers = {1100: 0, 1101: 65535, 1104: 0, 1105: 2, 1108: 0, 1109: 0, 1110: 870, 130: 1}
             self.writes: list[tuple[int, int]] = []
 
         async def read_holding(self, address: int, count: int = 1) -> list[int]:
@@ -905,7 +905,7 @@ async def test_deye_remote_power_soc_uses_positive_setpoint() -> None:
 
     class FakeTransport:
         def __init__(self) -> None:
-            self.registers = {1100: 0, 1101: 65535, 1104: 0, 1105: 2, 1108: 0, 1109: 0, 1110: 800, 130: 1}
+            self.registers = {1100: 0, 1101: 65535, 1104: 0, 1105: 2, 1108: 0, 1109: 0, 1110: 870, 130: 1}
             self.writes: list[tuple[int, int]] = []
 
         async def read_holding(self, address: int, count: int = 1) -> list[int]:

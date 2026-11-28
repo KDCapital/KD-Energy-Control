@@ -385,8 +385,11 @@ class DeyeAdapter(Adapter):
                 if grid_charge:
                     writes[130] = 1
                 performed: list[dict[str, int]] = []
+                # Mode 5 (Power+SOC) vereist een expliciete target-SOC-write,
+                # ook als de waarde al gelijk is.
+                force_writes = {1110} if target_soc is not None and battery_mode == 5 else set()
                 for address, value in writes.items():
-                    if current.get(address) == value:
+                    if current.get(address) == value and address not in force_writes:
                         continue
                     await self._transport.write_holding(address, value)
                     performed.append({"address": address, "value": value})
