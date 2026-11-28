@@ -3,6 +3,14 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.17.2] — 2026-11-28
+
+### Opgelost
+
+- De fallback-test armeert de watchdog nu **na** de laatste charge-writes
+  (`108`, `172`). Eerdere writes kunnen `1101` resetten, waardoor de watchdog
+  niet aftelde tijdens actief laden.
+
 ## [1.17.1] — 2026-11-28
 
 ### Opgelost

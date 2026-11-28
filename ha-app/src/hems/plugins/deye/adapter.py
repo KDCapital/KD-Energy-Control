@@ -1127,6 +1127,9 @@ class DeyeAdapter(Adapter):
             async with self._io_lock:
                 await self._transport.write_holding(108, 6)
                 await self._transport.write_holding(172, 3)
+                # De watchdog pas als laatste armeren: eerdere mode/charge-
+                # writes kunnen hem resetten.
+                await self._transport.write_holding(1101, 60)
         except Exception as exc:
             state.update(status="failed", message=f"Fallback-test charge-enable mislukt: {exc}")
             await self._disable_remote()
