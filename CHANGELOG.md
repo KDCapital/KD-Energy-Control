@@ -3,6 +3,14 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.17.1] — 2026-11-28
+
+### Opgelost
+
+- De fallback-test gebruikt nu dezelfde +2%-doel-SOC als de werkende sweep en
+  probeert Remote Mode bij een mislukte eerste activatie nog één keer na een
+  korte reset. De vorige test stopte vóór de eigenlijke watchdogtest.
+
 ## [1.17.0] — 2026-11-28
 
 ### Toegevoegd

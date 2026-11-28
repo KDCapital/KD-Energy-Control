@@ -1077,7 +1077,7 @@ class DeyeAdapter(Adapter):
         soc = self._values.get("battery_soc")
         if soc is not None and float(soc) < 25.0:
             return {"status": "refused", "message": "Batterij-SOC te laag voor fallback-test"}
-        target_soc_pct = min(100.0, float(soc if soc is not None else 50.0) + 1.0)
+        target_soc_pct = min(100.0, float(soc if soc is not None else 50.0) + 2.0)
         originals: dict[int, int] = {}
         try:
             async with self._io_lock:
@@ -1108,6 +1108,18 @@ class DeyeAdapter(Adapter):
             target_soc=round(target_soc_pct * 10),
             grid_charge=True,
         )
+        if not ok:
+            # Soms weigert de eerste activatie na een eerdere Remote-sessie.
+            # Een korte reset + tweede poging voorkomt een valse fallback-test.
+            await asyncio.sleep(2.0)
+            state["attempts"] = 2
+            ok = await self._enable_remote_for_test(
+                state,
+                setpoint=-25,
+                battery_mode=5,
+                target_soc=round(target_soc_pct * 10),
+                grid_charge=True,
+            )
         if not ok:
             await self._restore_fallback_settings(state)
             return dict(state)
