@@ -1374,8 +1374,13 @@ async function loadDeviceSetup() {
     if (!state.setup.category && state.setup.categories.length) {
       state.setup.category = state.setup.categories[0].id;
     }
+    state.setup.error = "";
     renderDeviceWizard();
-  } catch (error) { console.warn("Device setup:", error); }
+  } catch (error) {
+    console.warn("Device setup:", error);
+    state.setup.error = error.message;
+    renderDeviceWizard();
+  }
 }
 
 function deviceStepIndex() {
@@ -1399,7 +1404,7 @@ function renderDeviceWizard() {
   if (categories) {
     categories.innerHTML = setup.categories.length
       ? setup.categories.map((category) => `<button class="device-type-card ${category.id === setup.category ? "active" : ""}" type="button" data-device-category="${esc(category.id)}"><strong>${esc(category.label)}</strong><span>${category.plugins} plugin(s)</span></button>`).join("")
-      : `<p class="muted">Geen apparaattypen beschikbaar.</p>`;
+      : `<p class="muted">${setup.error ? `Kon apparaattypen niet laden: ${esc(setup.error)}` : "Geen apparaattypen beschikbaar."}</p>`;
   }
 
   const brands = $("#deviceBrands");

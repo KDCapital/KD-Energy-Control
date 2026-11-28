@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.5.1] — 2026-11-28
+
+### Opgelost
+
+- De device-wizard bleef op “Laden…” staan wanneer de browser nog een oude
+  `app.js` uit de cache gebruikte. Statische assets krijgen nu een versie-URL en
+  `Cache-Control: no-cache, must-revalidate`.
+- Als `/api/setup/categories` toch mislukt, toont de wizard nu de foutmelding in
+  plaats van eindeloos te laden.
+
 ## [1.5.0] — 2026-11-28
 
 ### Toegevoegd

@@ -256,6 +256,8 @@ def create_app(
         response.headers.setdefault("Referrer-Policy", "same-origin")
         if path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-store")
+        elif path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache, must-revalidate"
         return response
 
     # ------------------------------------------------------------------
