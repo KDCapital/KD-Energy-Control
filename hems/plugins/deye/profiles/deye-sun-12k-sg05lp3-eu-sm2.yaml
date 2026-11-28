@@ -10,6 +10,7 @@ port: 8899
 unit_id: 1
 read_only: true
 verified: false
+rated_power_w: 12000
 battery_power_sign: -1.0
 description: >
   Deye 12 kW drie-fase hybride omvormer, low-voltage batterij, via Solarman

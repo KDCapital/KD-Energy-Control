@@ -45,6 +45,7 @@ class DeyeAdapter(Adapter):
         if profile is None:
             raise ValueError("Geen Deye-modelprofiel gevonden")
         self.profile: DeyeProfile = profile
+        self.rated_power_w = max(1, int(profile.rated_power_w or 12000))
         self.pv_assets = [asset for asset in assets if asset.kind is AssetKind.PV_INVERTER]
         self.battery_assets = [asset for asset in assets if asset.kind is AssetKind.BATTERY]
         self.grid_assets = [asset for asset in assets if asset.kind is AssetKind.GRID_METER]
@@ -58,6 +59,8 @@ class DeyeAdapter(Adapter):
         self._io_lock = asyncio.Lock()
         self._remote_test: dict[str, Any] | None = None
         self._remote_test_task: asyncio.Task[None] | None = None
+        self._remote_heartbeat_task: asyncio.Task[None] | None = None
+        self._remote_heartbeat_count = 0
 
     def _build_transport(self) -> Any:
         if self.transport_name == "modbus_tcp":
@@ -81,6 +84,11 @@ class DeyeAdapter(Adapter):
 
     async def stop(self) -> None:
         self._stop.set()
+        if self._remote_heartbeat_task is not None:
+            self._remote_heartbeat_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._remote_heartbeat_task
+            self._remote_heartbeat_task = None
         if self._remote_test_task is not None:
             self._remote_test_task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -332,6 +340,212 @@ class DeyeAdapter(Adapter):
 
     def remote_mode_test_status(self) -> dict[str, Any]:
         return dict(self._remote_test or {"status": "idle"})
+
+    async def _read_remote_register(self, address: int) -> int:
+        return int((await self._transport.read_holding(address, 1))[0])
+
+    async def _enable_remote_for_test(
+        self,
+        state: dict[str, Any],
+        *,
+        setpoint: int = 0,
+        watchdog_s: int = 60,
+    ) -> bool:
+        try:
+            async with self._io_lock:
+                if await self._read_remote_register(1100) != 0:
+                    state.update(
+                        status="refused",
+                        message="Remote Mode stond al aan; test afgebroken zonder wijzigingen",
+                    )
+                    return False
+                writes = {1100: 1, 1101: watchdog_s, 1104: 1, 1105: 2, 1109: setpoint}
+                for address, value in writes.items():
+                    await self._transport.write_holding(address, value)
+                readback: dict[str, int] = {}
+                for _attempt in range(10):
+                    await asyncio.sleep(0.5)
+                    readback = {
+                        str(address): await self._read_remote_register(address)
+                        for address in (1100, 1101, 1104, 1105, 1109)
+                    }
+                    if readback.get("1100") == 1:
+                        break
+                state["registers"] = readback
+            if readback.get("1100") != 1:
+                state.update(status="failed", message="Remote Mode werd niet actief na de writes")
+                await self._disable_remote()
+                return False
+            self._remote_heartbeat_count = 0
+            self._remote_heartbeat_task = asyncio.create_task(
+                self._remote_heartbeat_loop(state),
+                name=f"deye-remote-heartbeat-{self.adapter_id}",
+            )
+            return True
+        except Exception as exc:
+            state.update(status="failed", message=f"Remote Mode starten mislukt: {exc}")
+            await self._disable_remote()
+            return False
+
+    async def _disable_remote(self) -> None:
+        with contextlib.suppress(Exception):
+            async with self._io_lock:
+                await self._transport.write_holding(1109, 0)
+                await self._transport.write_holding(1100, 0)
+
+    async def _remote_heartbeat_loop(self, state: dict[str, Any]) -> None:
+        while state.get("status") == "running":
+            await asyncio.sleep(10.0)
+            if state.get("status") != "running":
+                return
+            try:
+                async with self._io_lock:
+                    await self._transport.write_holding(1101, 60)
+                self._remote_heartbeat_count += 1
+                state["heartbeats"] = self._remote_heartbeat_count
+                state["last_heartbeat"] = datetime.now(UTC).isoformat()
+            except Exception as exc:
+                state.update(status="failed", message=f"Remote Mode-heartbeat mislukt: {exc}")
+                return
+
+    async def _read_battery_power(self) -> float | None:
+        try:
+            async with self._io_lock:
+                registers = await self._transport.read_holding(590, 1)
+            return self.profile.decode("battery_power", registers)
+        except Exception:
+            return None
+
+    async def start_remote_heartbeat_test(self, duration_s: float = 120.0) -> dict[str, Any]:
+        if self._remote_test_task is not None and not self._remote_test_task.done():
+            return dict(self._remote_test or {"status": "running"})
+        self._remote_test = {
+            "status": "running",
+            "test": "heartbeat",
+            "started_at": datetime.now(UTC).isoformat(),
+            "watchdog_s": 60,
+            "duration_s": duration_s,
+            "setpoint": 0,
+            "heartbeats": 0,
+            "message": "Heartbeat-test gestart; setpoint blijft 0",
+        }
+        state = self._remote_test
+        if not await self._enable_remote_for_test(state):
+            return dict(state)
+        self._remote_test_task = asyncio.create_task(
+            self._finish_remote_heartbeat_test(state, duration_s),
+            name=f"deye-remote-heartbeat-test-{self.adapter_id}",
+        )
+        return dict(state)
+
+    async def _finish_remote_heartbeat_test(self, state: dict[str, Any], duration_s: float) -> None:
+        await asyncio.sleep(max(1.0, duration_s))
+        if self._remote_heartbeat_task is not None:
+            self._remote_heartbeat_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._remote_heartbeat_task
+            self._remote_heartbeat_task = None
+        try:
+            async with self._io_lock:
+                enabled = await self._read_remote_register(1100)
+                watchdog = await self._read_remote_register(1101)
+                setpoint = await self._read_remote_register(1109)
+            await self._disable_remote()
+            passed = int(enabled) == 1 and int(setpoint) == 0
+            state.update(
+                status="passed" if passed else "failed",
+                final_registers={"1100": enabled, "1101": watchdog, "1109": setpoint},
+                watchdog_ok=passed,
+                message=(
+                    "Heartbeat hield Remote Mode in leven"
+                    if passed
+                    else "Remote Mode was niet meer actief; watchdog of heartbeatfout"
+                ),
+            )
+        except Exception as exc:
+            state.update(status="failed", message=f"Heartbeat-test mislukt: {exc}")
+            await self._disable_remote()
+
+    async def start_remote_setpoint_test(
+        self,
+        power_w: float,
+        duration_s: float = 10.0,
+    ) -> dict[str, Any]:
+        if self._remote_test_task is not None and not self._remote_test_task.done():
+            return dict(self._remote_test or {"status": "running"})
+        if abs(power_w) > 300.0 or abs(power_w) < 1.0:
+            return {"status": "refused", "message": "Alleen een test tussen 1 en 300 W is toegestaan"}
+        duration_s = min(15.0, max(5.0, float(duration_s)))
+        soc = self._values.get("battery_soc")
+        if soc is not None and float(soc) < 25.0:
+            return {"status": "refused", "message": "Batterij-SOC te laag voor setpointtest"}
+        setpoint_register = round(-float(power_w) * 1000.0 / self.rated_power_w)
+        setpoint_register = max(-1200, min(1200, setpoint_register))
+        before_power = await self._read_battery_power()
+        self._remote_test = {
+            "status": "running",
+            "test": "setpoint",
+            "started_at": datetime.now(UTC).isoformat(),
+            "watchdog_s": 60,
+            "duration_s": duration_s,
+            "power_w": float(power_w),
+            "setpoint_register": setpoint_register,
+            "battery_power_before_w": before_power,
+            "soc_before": soc,
+            "heartbeats": 0,
+            "message": "Setpointtest gestart",
+        }
+        state = self._remote_test
+        if not await self._enable_remote_for_test(state, setpoint=setpoint_register):
+            return dict(state)
+        self._remote_test_task = asyncio.create_task(
+            self._finish_remote_setpoint_test(state, power_w, duration_s),
+            name=f"deye-remote-setpoint-test-{self.adapter_id}",
+        )
+        return dict(state)
+
+    async def _finish_remote_setpoint_test(
+        self,
+        state: dict[str, Any],
+        power_w: float,
+        duration_s: float,
+    ) -> None:
+        samples: list[float] = []
+        try:
+            end = asyncio.get_running_loop().time() + duration_s
+            while asyncio.get_running_loop().time() < end:
+                value = await self._read_battery_power()
+                if value is not None:
+                    samples.append(value)
+                await asyncio.sleep(0.5)
+            if self._remote_heartbeat_task is not None:
+                self._remote_heartbeat_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await self._remote_heartbeat_task
+                self._remote_heartbeat_task = None
+            await self._disable_remote()
+            enabled = 0
+            try:
+                async with self._io_lock:
+                    enabled = await self._read_remote_register(1100)
+            except Exception:
+                pass
+            average = sum(samples) / len(samples) if samples else None
+            state.update(
+                status="passed" if enabled == 0 else "failed",
+                battery_power_samples_w=samples,
+                battery_power_average_w=average,
+                battery_power_after_w=await self._read_battery_power(),
+                final_1100=enabled,
+                message=(
+                    f"Setpointtest afgerond op {average:.0f} W gemiddeld"
+                    if average is not None
+                    else "Setpointtest afgerond; geen batterijvermogen gemeten"
+                ),
+            )
+        except Exception as exc:
+            state.update(status="failed", message=f"Setpointtest mislukt: {exc}")
+            await self._disable_remote()
 
     def diagnostics(self) -> dict[str, Any]:
         data = super().diagnostics()

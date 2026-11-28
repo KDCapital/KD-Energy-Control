@@ -45,6 +45,7 @@ class DeyeProfile(BaseModel):
     unit_id: int = 1
     read_only: bool = True
     verified: bool = False
+    rated_power_w: int = 0
     battery_power_sign: float = 1.0
     description: str = ""
     points: list[ProfilePoint] = Field(default_factory=list)

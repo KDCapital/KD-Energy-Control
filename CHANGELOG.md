@@ -3,6 +3,21 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.12.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Remote Mode-heartbeattest**: houdt Remote Mode 2 minuten actief met
+  setpoint `0`, ververst de 60-secondenwatchdog elke 10 seconden en controleert
+  dat Remote Mode actief blijft.
+- **Remote Mode-setpointtest**: tijdelijke test van +300 W laden of −300 W
+  ontladen gedurende 10 seconden, met batterijvermogen-samples en automatische
+  uitschakeling.
+- Deye-profielveld `rated_power_w` (12 kW voor het SG05LP3-profiel) voor de
+  setpointberekening.
+- Veiligheid: setpointtest alleen tussen 1 en 300 W, 5–15 seconden, SOC boven
+  25%, en altijd setpoint 0 + Remote Mode uit na afloop.
+
 ## [1.11.2] — 2026-11-28
 
 ### Opgelost

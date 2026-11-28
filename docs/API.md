@@ -67,6 +67,8 @@ waarschuwing in de status.
 | POST | `/api/diagnostics/{adapter_id}/registers` | Lees een registerblok (max. 125 registers) voor Deye-diagnostiek. |
 | POST | `/api/diagnostics/{adapter_id}/remote-mode-test` | Start de Deye Remote-Mode-watchdogtest (setpoint 0, 60 s). |
 | GET | `/api/diagnostics/{adapter_id}/remote-mode-test` | Status van de Remote-Mode-test. |
+| POST | `/api/diagnostics/{adapter_id}/remote-heartbeat-test` | Houdt Remote Mode 2 minuten actief met setpoint 0. |
+| POST | `/api/diagnostics/{adapter_id}/remote-setpoint-test` | Tijdelijke setpointtest, max. ±300 W en 5–15 s. |
 
 ## Plugins en discovery
 

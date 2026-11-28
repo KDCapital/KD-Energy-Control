@@ -108,6 +108,11 @@ class PairRequest(BaseModel):
     api_version: str = "2"
 
 
+class RemoteSetpointTestRequest(BaseModel):
+    power_w: float = Field(ge=-300, le=300)
+    duration_s: float = Field(default=10, ge=5, le=15)
+
+
 class RegisterReadRequest(BaseModel):
     address: int = Field(ge=0, le=65535)
     count: int = Field(default=64, ge=1, le=125)
@@ -692,6 +697,33 @@ def create_app(
             raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen Remote Mode-test")
         result = await start()
         store.audit("diagnostics", "remote_mode_test_started", {"adapter_id": adapter_id, "result": result})
+        return result
+
+    @app.post("/api/diagnostics/{adapter_id}/remote-heartbeat-test")
+    async def start_remote_heartbeat_test(adapter_id: str) -> dict[str, Any]:
+        adapter = runtime.adapters.adapters.get(adapter_id)
+        if adapter is None:
+            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+        start = getattr(adapter, "start_remote_heartbeat_test", None)
+        if start is None:
+            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen heartbeat-test")
+        result = await start()
+        store.audit("diagnostics", "remote_heartbeat_test_started", {"adapter_id": adapter_id})
+        return result
+
+    @app.post("/api/diagnostics/{adapter_id}/remote-setpoint-test")
+    async def start_remote_setpoint_test(
+        adapter_id: str,
+        body: RemoteSetpointTestRequest,
+    ) -> dict[str, Any]:
+        adapter = runtime.adapters.adapters.get(adapter_id)
+        if adapter is None:
+            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+        start = getattr(adapter, "start_remote_setpoint_test", None)
+        if start is None:
+            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen setpointtest")
+        result = await start(body.power_w, body.duration_s)
+        store.audit("diagnostics", "remote_setpoint_test_started", {"adapter_id": adapter_id, "result": result})
         return result
 
     @app.get("/api/diagnostics/{adapter_id}/remote-mode-test")

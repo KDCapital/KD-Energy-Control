@@ -1280,6 +1280,9 @@ function renderDiagnostics(data) {
     html += `<h4>Remote Mode watchdog-test</h4>
       <p class="muted">Schrijft 60 s Remote Mode met setpoint 0 (geen batterijvermogen), controleert of de watchdog Remote Mode automatisch uitschakelt.</p>
       <button class="secondary-btn" type="button" id="diagRemoteTest">Start Remote Mode-test (60 s)</button>
+      <button class="secondary-btn" type="button" id="diagHeartbeatTest">Heartbeat-test (2 min, 0 W)</button>
+      <button class="secondary-btn" type="button" id="diagChargeTest">Setpoint +300 W (10 s)</button>
+      <button class="secondary-btn" type="button" id="diagDischargeTest">Setpoint −300 W (10 s)</button>
       <pre class="diag-json" id="diagRemoteResult">Nog niet gestart.</pre>`;
     const register = state.diagnosticsRegister;
     html += `<h4>Registerblok uitlezen</h4><div class="diag-register-read">
@@ -1292,6 +1295,9 @@ function renderDiagnostics(data) {
   body.innerHTML = html;
   $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
   $("#diagRemoteTest")?.addEventListener("click", startRemoteModeTest);
+  $("#diagHeartbeatTest")?.addEventListener("click", startRemoteHeartbeatTest);
+  $("#diagChargeTest")?.addEventListener("click", () => startRemoteSetpointTest(300));
+  $("#diagDischargeTest")?.addEventListener("click", () => startRemoteSetpointTest(-300));
   const auto = $("#diagAuto");
   if (auto) {
     auto.checked = state.diagnosticsAuto;
@@ -1325,6 +1331,35 @@ async function startRemoteModeTest() {
   if (box) box.textContent = "Starten…";
   try {
     await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-mode-test`, { method: "POST" });
+    await pollRemoteModeTest();
+  } catch (error) {
+    if (box) box.textContent = error.message;
+  }
+}
+
+async function startRemoteHeartbeatTest() {
+  if (!state.diagnosticsAdapter) return;
+  if (!confirm("Heartbeat-test starten? Remote Mode blijft 2 minuten actief met setpoint 0. Er wordt geen batterijvermogen aangestuurd.")) return;
+  const box = $("#diagRemoteResult");
+  if (box) box.textContent = "Starten…";
+  try {
+    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-heartbeat-test`, { method: "POST" });
+    await pollRemoteModeTest();
+  } catch (error) {
+    if (box) box.textContent = error.message;
+  }
+}
+
+async function startRemoteSetpointTest(powerW) {
+  if (!state.diagnosticsAdapter) return;
+  const label = powerW > 0 ? "+300 W laden" : "−300 W ontladen";
+  if (!confirm(`Setpointtest ${label} starten? Er wordt 10 seconden echt batterijvermogen aangestuurd.`)) return;
+  const box = $("#diagRemoteResult");
+  if (box) box.textContent = "Starten…";
+  try {
+    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-setpoint-test`, {
+      method: "POST", body: { power_w: powerW, duration_s: 10 },
+    });
     await pollRemoteModeTest();
   } catch (error) {
     if (box) box.textContent = error.message;
