@@ -1675,7 +1675,11 @@ async function previewDevice() {
     const valuesHtml = Object.entries(result.values || {}).slice(0, 12).map(([key, value]) =>
       `<div><strong>${esc(num(value, 2))}</strong><span>${esc(key)}</span></div>`
     ).join("");
-    const ctText = result.ct_available ? `<p class="muted">CT-registers gevonden; je kunt de CT-netmeter optie aanvinken.</p>` : `<p class="muted">Geen volledige CT-registers gevonden; de P1 blijft de netmeter.</p>`;
+    const ctText = setup.plugin.id === "deye"
+      ? (result.ct_available
+        ? `<p class="muted">CT-registers gevonden; je kunt de CT-netmeter optie aanvinken.</p>`
+        : `<p class="muted">Geen volledige CT-registers gevonden; de P1 blijft de netmeter.</p>`)
+      : "";
     box.innerHTML = `<strong>Verbinding OK · ${esc(result.model || setup.model)}</strong><div class="preview-values">${valuesHtml}</div>${ctText}`;
   } catch (error) { box.innerHTML = `<p class="muted">${esc(error.message)}</p>`; }
 }

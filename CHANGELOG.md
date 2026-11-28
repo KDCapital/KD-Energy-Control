@@ -3,6 +3,13 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.9.2] — 2026-11-28
+
+### Opgelost
+
+- De CT-melding werd ook bij niet-Deye-apparaten getoond. Voor RAEDIAN en
+  andere plugins verschijnt nu geen “geen CT-registers”-melding meer.
+
 ## [1.9.1] — 2026-11-28
 
 ### Opgelost
