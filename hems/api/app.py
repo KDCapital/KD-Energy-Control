@@ -113,6 +113,11 @@ class RemoteSetpointTestRequest(BaseModel):
     duration_s: float = Field(default=10, ge=5, le=15)
 
 
+class RemoteChargeTestRequest(BaseModel):
+    power_w: float = Field(default=300, ge=1, le=300)
+    duration_s: float = Field(default=10, ge=5, le=15)
+
+
 class RegisterReadRequest(BaseModel):
     address: int = Field(ge=0, le=65535)
     count: int = Field(default=64, ge=1, le=125)
@@ -697,6 +702,21 @@ def create_app(
             raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen Remote Mode-test")
         result = await start()
         store.audit("diagnostics", "remote_mode_test_started", {"adapter_id": adapter_id, "result": result})
+        return result
+
+    @app.post("/api/diagnostics/{adapter_id}/remote-charge-test")
+    async def start_remote_charge_test(
+        adapter_id: str,
+        body: RemoteChargeTestRequest,
+    ) -> dict[str, Any]:
+        adapter = runtime.adapters.adapters.get(adapter_id)
+        if adapter is None:
+            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+        start = getattr(adapter, "start_remote_charge_test", None)
+        if start is None:
+            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen laadtest")
+        result = await start(body.power_w, body.duration_s)
+        store.audit("diagnostics", "remote_charge_test_started", {"adapter_id": adapter_id, "result": result})
         return result
 
     @app.post("/api/diagnostics/{adapter_id}/remote-stop")

@@ -795,3 +795,34 @@ async def test_deye_remote_enable_skips_unchanged_registers() -> None:
     assert (1109, 0) not in transport.writes
     assert (1100, 1) in transport.writes
     await adapter.stop_remote_mode()
+
+
+@pytest.mark.asyncio
+async def test_deye_remote_charge_mode5_writes_target_soc() -> None:
+    config = AdapterConfig(
+        id="deye", type="deye", enabled=True,
+        options={"host": "192.0.2.10", "profile": "deye-sun-12k-sg05lp3-eu-sm2", "transport": "modbus_tcp"},
+    )
+    adapter = DeyeAdapter(config, [])
+
+    class FakeTransport:
+        def __init__(self) -> None:
+            self.registers = {1100: 0, 1101: 65535, 1104: 0, 1105: 2, 1109: 0, 1110: 0}
+            self.writes: list[tuple[int, int]] = []
+
+        async def read_holding(self, address: int, count: int = 1) -> list[int]:
+            return [self.registers.get(address, 0)]
+
+        async def write_holding(self, address: int, value: int) -> None:
+            self.writes.append((address, value))
+            self.registers[address] = value
+
+    transport = FakeTransport()
+    adapter._transport = transport
+    state: dict[str, object] = {"status": "running"}
+    ok = await adapter._enable_remote_for_test(state, setpoint=-25, battery_mode=5, target_soc=1000)
+    assert ok is True
+    assert (1105, 5) in transport.writes
+    assert (1110, 1000) in transport.writes
+    assert (1109, -25) in transport.writes
+    await adapter.stop_remote_mode()

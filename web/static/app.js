@@ -1281,7 +1281,7 @@ function renderDiagnostics(data) {
       <p class="muted">Schrijft 60 s Remote Mode met setpoint 0 (geen batterijvermogen), controleert of de watchdog Remote Mode automatisch uitschakelt.</p>
       <button class="secondary-btn" type="button" id="diagRemoteTest">Start Remote Mode-test (60 s)</button>
       <button class="secondary-btn" type="button" id="diagHeartbeatTest">Heartbeat-test (2 min, 0 W)</button>
-      <button class="secondary-btn" type="button" id="diagChargeTest">Setpoint +300 W (10 s)</button>
+      <button class="secondary-btn" type="button" id="diagChargeTest">Charge-test mode 5 (+300 W, 10 s)</button>
       <button class="secondary-btn" type="button" id="diagDischargeTest">Setpoint −300 W (10 s)</button>
       <button class="danger-btn" type="button" id="diagRemoteStop">Remote Mode uitschakelen</button>
       <pre class="diag-json" id="diagRemoteResult">Nog niet gestart.</pre>`;
@@ -1297,7 +1297,7 @@ function renderDiagnostics(data) {
   $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
   $("#diagRemoteTest")?.addEventListener("click", startRemoteModeTest);
   $("#diagHeartbeatTest")?.addEventListener("click", startRemoteHeartbeatTest);
-  $("#diagChargeTest")?.addEventListener("click", () => startRemoteSetpointTest(300));
+  $("#diagChargeTest")?.addEventListener("click", startRemoteChargeTest);
   $("#diagDischargeTest")?.addEventListener("click", () => startRemoteSetpointTest(-300));
   $("#diagRemoteStop")?.addEventListener("click", stopRemoteMode);
   const auto = $("#diagAuto");
@@ -1359,6 +1359,21 @@ async function startRemoteHeartbeatTest() {
   if (box) box.textContent = "Starten…";
   try {
     await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-heartbeat-test`, { method: "POST" });
+    await pollRemoteModeTest();
+  } catch (error) {
+    if (box) box.textContent = error.message;
+  }
+}
+
+async function startRemoteChargeTest() {
+  if (!state.diagnosticsAdapter) return;
+  if (!confirm("Laadtest mode 5 starten? Er wordt 10 seconden ongeveer 300 W laadvermogen gevraagd. Remote Mode wordt daarna uitgeschakeld.")) return;
+  const box = $("#diagRemoteResult");
+  if (box) box.textContent = "Starten…";
+  try {
+    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-charge-test`, {
+      method: "POST", body: { power_w: 300, duration_s: 10 },
+    });
     await pollRemoteModeTest();
   } catch (error) {
     if (box) box.textContent = error.message;

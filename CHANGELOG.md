@@ -3,6 +3,22 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.13.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Deye laadtest in mode 5** (`Power + SOC`) via de diagnostiek. De test zet
+  tijdelijk `1105 = 5`, `1110 = 1000` en `1109 = -25` (ongeveer 300 W laden)
+  voor 10 seconden, meet het batterijvermogen en herstelt daarna de
+  oorspronkelijke mode en target-SOC.
+- API: `POST /api/diagnostics/{adapter_id}/remote-charge-test`.
+
+### Veiligheid
+
+- Laadtest alleen tussen 1 en 300 W, 5–15 seconden, SOC tussen 25% en 98%.
+- Na afloop worden setpoint, target-SOC, batterijmode, Remote Mode en watchdog
+  hersteld.
+
 ## [1.12.4] — 2026-11-28
 
 ### Opgelost
