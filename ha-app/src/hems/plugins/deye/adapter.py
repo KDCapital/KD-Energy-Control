@@ -399,9 +399,13 @@ class DeyeAdapter(Adapter):
                     await asyncio.sleep(0.3)
                     await self._transport.write_holding(1100, 0)
                     await asyncio.sleep(0.3)
+                    # De watchdogwaarde moet terug naar de uit-stand. Anders
+                    # kan een volgende Remote-Mode-sessie soms niet starten.
+                    await self._transport.write_holding(1101, 65535)
+                    await asyncio.sleep(0.3)
                     enabled = await self._read_remote_register(1100)
                     if enabled == 0:
-                        return {"ok": True, "enabled": 0}
+                        return {"ok": True, "enabled": 0, "watchdog": 65535}
                     errors.append(f"1100 bleef {enabled}")
             except Exception as exc:
                 errors.append(str(exc))

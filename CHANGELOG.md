@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.12.2] — 2026-11-28
+
+### Opgelost
+
+- Bij het uitschakelen van Remote Mode wordt nu ook de watchdogwaarde
+  (`1101`) teruggezet naar `65535`. Een achtergebleven waarde zoals `60` kon
+  verhinderen dat een volgende Remote-Mode-sessie werd geactiveerd.
+- De noodstop controleert en reset daarmee de volledige Remote-Mode-status.
+
 ## [1.12.1] — 2026-11-28
 
 ### Opgelost
