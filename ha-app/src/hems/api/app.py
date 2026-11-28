@@ -682,6 +682,28 @@ def create_app(
             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
         return data
 
+    @app.post("/api/diagnostics/{adapter_id}/remote-mode-test")
+    async def start_remote_mode_test(adapter_id: str) -> dict[str, Any]:
+        adapter = runtime.adapters.adapters.get(adapter_id)
+        if adapter is None:
+            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+        start = getattr(adapter, "start_remote_mode_test", None)
+        if start is None:
+            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen Remote Mode-test")
+        result = await start()
+        store.audit("diagnostics", "remote_mode_test_started", {"adapter_id": adapter_id, "result": result})
+        return result
+
+    @app.get("/api/diagnostics/{adapter_id}/remote-mode-test")
+    async def remote_mode_test_status(adapter_id: str) -> dict[str, Any]:
+        adapter = runtime.adapters.adapters.get(adapter_id)
+        if adapter is None:
+            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+        status = getattr(adapter, "remote_mode_test_status", None)
+        if status is None:
+            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen Remote Mode-test")
+        return status()
+
     @app.post("/api/diagnostics/{adapter_id}/registers")
     async def read_registers(adapter_id: str, body: RegisterReadRequest) -> dict[str, Any]:
         adapter = runtime.adapters.adapters.get(adapter_id)

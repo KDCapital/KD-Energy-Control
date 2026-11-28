@@ -3,6 +3,25 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.11.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Deye Remote Mode watchdog-test** in de diagnostiek. De test schrijft
+  tijdelijk Remote Mode in met setpoint `0` en een watchdog van 60 seconden,
+  wacht daarna op de automatische uitschakeling en herstelt Remote Mode als dat
+  nodig is. Er wordt geen batterijvermogen aangestuurd.
+- API: `POST /api/diagnostics/{adapter_id}/remote-mode-test` en
+  `GET /api/diagnostics/{adapter_id}/remote-mode-test`.
+
+### Veiligheid
+
+- De test weigert als Remote Mode al actief is.
+- Bij fouten of het stoppen van de adapter wordt setpoint 0 en Remote Mode uit
+  geschreven.
+- De test kan alleen handmatig vanuit **Ruwe data** worden gestart, na
+  bevestiging.
+
 ## [1.10.2] — 2026-11-28
 
 ### Opgelost

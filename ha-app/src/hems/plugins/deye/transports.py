@@ -66,6 +66,14 @@ class SolarmanV5Transport(DeyeTransport):
             raise DeyeTransportError(f"Solarman lezen mislukt: {exc}") from exc
         return [int(value) for value in values]
 
+    async def write_holding(self, address: int, value: int) -> None:
+        if self._client is None:
+            raise DeyeTransportError("Solarman-transport is niet gestart")
+        try:
+            await asyncio.to_thread(self._client.write_holding_register, address, int(value))
+        except Exception as exc:
+            raise DeyeTransportError(f"Solarman schrijven mislukt: {exc}") from exc
+
     async def close(self) -> None:
         if self._client is not None:
             with contextlib.suppress(Exception):
@@ -102,6 +110,13 @@ class ModbusTcpTransport(DeyeTransport):
         if result.isError():
             raise DeyeTransportError(f"Modbus lezen mislukt: {result}")
         return [int(value) for value in result.registers]
+
+    async def write_holding(self, address: int, value: int) -> None:
+        if self._client is None:
+            raise DeyeTransportError("Modbus-transport is niet gestart")
+        result = await self._client.write_register(address, int(value), device_id=self.unit_id)
+        if result.isError():
+            raise DeyeTransportError(f"Modbus schrijven mislukt: {result}")
 
     async def close(self) -> None:
         if self._client is not None:

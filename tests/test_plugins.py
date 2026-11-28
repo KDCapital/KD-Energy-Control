@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from hems.api.app import create_app
@@ -700,3 +702,42 @@ def test_deye_register_block_read() -> None:
     adapter._transport = FakeTransport()
     import asyncio
     assert asyncio.run(adapter.read_register_block(1100, 4)) == [1, 2, 3, 4]
+
+
+@pytest.mark.asyncio
+async def test_deye_remote_mode_watchdog_test() -> None:
+    config = AdapterConfig(
+        id="deye", type="deye", enabled=True,
+        options={
+            "host": "192.0.2.10",
+            "profile": "deye-sun-12k-sg05lp3-eu-sm2",
+            "transport": "modbus_tcp",
+            "remote_test_wait_s": 0.2,
+        },
+    )
+    adapter = DeyeAdapter(config, [])
+
+    class FakeTransport:
+        def __init__(self) -> None:
+            self.registers = {1100: 0, 1101: 65535, 1104: 0, 1105: 2, 1109: 0}
+            self.writes: list[tuple[int, int]] = []
+
+        async def read_holding(self, address: int, count: int = 1) -> list[int]:
+            return [self.registers.get(address, 0)]
+
+        async def write_holding(self, address: int, value: int) -> None:
+            self.writes.append((address, value))
+            self.registers[address] = value
+            if address == 1100 and value == 1:
+                # Simuleer de native watchdog die na 60 s Remote Mode uitzet.
+                self.registers[1100] = 0
+
+    transport = FakeTransport()
+    adapter._transport = transport
+    first = await adapter.start_remote_mode_test()
+    assert first["status"] == "running"
+    await asyncio.sleep(0.4)
+    status = adapter.remote_mode_test_status()
+    assert status["status"] in {"passed", "warning"}
+    assert any(address == 1100 and value == 1 for address, value in transport.writes)
+    assert any(address == 1109 and value == 0 for address, value in transport.writes)

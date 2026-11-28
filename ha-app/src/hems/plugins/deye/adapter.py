@@ -38,6 +38,7 @@ class DeyeAdapter(Adapter):
         default_interval = 1.0 if self.ct_as_grid_meter else 5.0
         self.interval_s = max(1.0 if self.ct_as_grid_meter else 2.0, self._option_float(opts, "interval_s", default_interval))
         self.timeout_s = max(2.0, self._option_float(opts, "timeout_s", 10.0))
+        self.remote_test_wait_s = max(0.1, self._option_float(opts, "remote_test_wait_s", 65.0))
         default_stale = 3.0 if self.ct_as_grid_meter else 30.0
         self.stale_after_s = max(self.interval_s * 2, self._option_float(opts, "stale_after_s", default_stale))
         profile = profile_for(str(opts.get("profile", ""))) or profile_for("deye-sun-12k-sg05lp3-eu-sm2")
@@ -54,6 +55,9 @@ class DeyeAdapter(Adapter):
         self._raw_values: dict[str, list[int]] = {}
         self._last_ok: datetime | None = None
         self._last_warnings: list[str] = []
+        self._io_lock = asyncio.Lock()
+        self._remote_test: dict[str, Any] | None = None
+        self._remote_test_task: asyncio.Task[None] | None = None
 
     def _build_transport(self) -> Any:
         if self.transport_name == "modbus_tcp":
@@ -77,11 +81,21 @@ class DeyeAdapter(Adapter):
 
     async def stop(self) -> None:
         self._stop.set()
+        if self._remote_test_task is not None:
+            self._remote_test_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._remote_test_task
+            self._remote_test_task = None
         if self._task is not None:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._task
             self._task = None
+        # Een test mag nooit Remote Mode actief achterlaten.
+        with contextlib.suppress(Exception):
+            async with self._io_lock:
+                await self._transport.write_holding(1109, 0)
+                await self._transport.write_holding(1100, 0)
         await self._transport.close()
         self._set_health(DeviceHealth.OFFLINE, "gestopt")
 
@@ -90,10 +104,11 @@ class DeyeAdapter(Adapter):
             try:
                 values: dict[str, float] = {}
                 raw_values: dict[str, list[int]] = {}
-                for point in self.profile.points:
-                    registers = await self._transport.read_holding(point.address, point.count)
-                    raw_values[point.key] = list(registers)
-                    values[point.key] = self.profile.decode(point.key, registers)
+                async with self._io_lock:
+                    for point in self.profile.points:
+                        registers = await self._transport.read_holding(point.address, point.count)
+                        raw_values[point.key] = list(registers)
+                        values[point.key] = self.profile.decode(point.key, registers)
                 self._values = values
                 self._raw_values = raw_values
                 self._last_ok = datetime.now(UTC)
@@ -215,7 +230,85 @@ class DeyeAdapter(Adapter):
     async def read_register_block(self, address: int, count: int) -> list[int]:
         if not 0 <= address <= 65535 or not 1 <= count <= 125:
             raise ValueError("ongeldig registerbereik")
-        return await self._transport.read_holding(address, count)
+        async with self._io_lock:
+            return await self._transport.read_holding(address, count)
+
+    async def start_remote_mode_test(self) -> dict[str, Any]:
+        """Schakel Remote Mode 60 s in met setpoint 0 en test de watchdog.
+
+        Deze test schrijft géén batterijvermogen. Hij controleert alleen of de
+        Remote-Mode-registers reageren en of de Deye na de watchdog terugvalt.
+        """
+        if self._remote_test_task is not None and not self._remote_test_task.done():
+            return dict(self._remote_test or {"status": "running"})
+        self._remote_test = {
+            "status": "running",
+            "started_at": datetime.now(UTC).isoformat(),
+            "watchdog_s": 60,
+            "setpoint": 0,
+            "message": "Remote Mode test gestart",
+        }
+        try:
+            async with self._io_lock:
+                before = await self._transport.read_holding(1100, 1)
+                if before and int(before[0]) != 0:
+                    self._remote_test.update(
+                        status="refused",
+                        message="Remote Mode stond al aan; test afgebroken zonder wijzigingen",
+                    )
+                    return dict(self._remote_test)
+                writes = {1100: 1, 1101: 60, 1104: 1, 1105: 2, 1109: 0}
+                for address, value in writes.items():
+                    await self._transport.write_holding(address, value)
+                await asyncio.sleep(0.2)
+                readback = {}
+                for address in (1100, 1101, 1104, 1105, 1109):
+                    readback[str(address)] = (await self._transport.read_holding(address, 1))[0]
+                self._remote_test["registers"] = readback
+                self._remote_test["message"] = "Remote Mode actief; wacht op watchdog"
+        except Exception as exc:
+            self._remote_test.update(status="failed", message=f"Remote Mode test mislukt: {exc}")
+            with contextlib.suppress(Exception):
+                async with self._io_lock:
+                    await self._transport.write_holding(1109, 0)
+                    await self._transport.write_holding(1100, 0)
+            return dict(self._remote_test)
+        self._remote_test_task = asyncio.create_task(self._finish_remote_test(), name=f"deye-remote-test-{self.adapter_id}")
+        return dict(self._remote_test)
+
+    async def _finish_remote_test(self) -> None:
+        await asyncio.sleep(self.remote_test_wait_s)
+        try:
+            async with self._io_lock:
+                enabled = (await self._transport.read_holding(1100, 1))[0]
+                setpoint = (await self._transport.read_holding(1109, 1))[0]
+                watchdog_ok = int(enabled) == 0 and int(setpoint) == 0
+                restored = int(enabled) == 0
+                if not restored:
+                    await self._transport.write_holding(1109, 0)
+                    await self._transport.write_holding(1100, 0)
+                    await asyncio.sleep(0.2)
+                    enabled_after = (await self._transport.read_holding(1100, 1))[0]
+                    restored = int(enabled_after) == 0
+                if self._remote_test is None:
+                    return
+                self._remote_test.update(
+                    status="passed" if watchdog_ok else ("failed" if not restored else "warning"),
+                    watchdog_ok=watchdog_ok,
+                    restored=restored,
+                    final_registers={"1100": int(enabled), "1109": int(setpoint)},
+                    message=(
+                        "Watchdog werkte: Remote Mode is automatisch uitgeschakeld"
+                        if watchdog_ok
+                        else ("Remote Mode is handmatig hersteld" if restored else "Remote Mode kon niet worden uitgeschakeld")
+                    ),
+                )
+        except Exception as exc:
+            if self._remote_test is not None:
+                self._remote_test.update(status="failed", message=f"Watchdog-test mislukt: {exc}")
+
+    def remote_mode_test_status(self) -> dict[str, Any]:
+        return dict(self._remote_test or {"status": "idle"})
 
     def diagnostics(self) -> dict[str, Any]:
         data = super().diagnostics()

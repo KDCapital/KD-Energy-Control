@@ -65,6 +65,8 @@ waarschuwing in de status.
 | GET | `/api/diagnostics` | Veilige technische momentopname van alle actieve adapters. |
 | GET | `/api/diagnostics/{adapter_id}` | Ruwe registers/payload en gedecodeerde waarden per adapter. Tokens worden geredigeerd. |
 | POST | `/api/diagnostics/{adapter_id}/registers` | Lees een registerblok (max. 125 registers) voor Deye-diagnostiek. |
+| POST | `/api/diagnostics/{adapter_id}/remote-mode-test` | Start de Deye Remote-Mode-watchdogtest (setpoint 0, 60 s). |
+| GET | `/api/diagnostics/{adapter_id}/remote-mode-test` | Status van de Remote-Mode-test. |
 
 ## Plugins en discovery
 

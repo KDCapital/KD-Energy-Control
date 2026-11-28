@@ -1277,6 +1277,10 @@ function renderDiagnostics(data) {
     html += `<h4>Gedecodeerd</h4><pre class="diag-json">${esc(JSON.stringify(data.decoded, null, 2))}</pre>`;
   }
   if (data.plugin === "deye") {
+    html += `<h4>Remote Mode watchdog-test</h4>
+      <p class="muted">Schrijft 60 s Remote Mode met setpoint 0 (geen batterijvermogen), controleert of de watchdog Remote Mode automatisch uitschakelt.</p>
+      <button class="secondary-btn" type="button" id="diagRemoteTest">Start Remote Mode-test (60 s)</button>
+      <pre class="diag-json" id="diagRemoteResult">Nog niet gestart.</pre>`;
     const register = state.diagnosticsRegister;
     html += `<h4>Registerblok uitlezen</h4><div class="diag-register-read">
       <label><span>Startadres</span><input type="number" id="diagRegAddress" value="${esc(register.address)}"></label>
@@ -1287,6 +1291,7 @@ function renderDiagnostics(data) {
   html += `<details><summary>Volledige diagnostiek</summary><pre class="diag-json">${esc(JSON.stringify(data, null, 2))}</pre></details>`;
   body.innerHTML = html;
   $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
+  $("#diagRemoteTest")?.addEventListener("click", startRemoteModeTest);
   const auto = $("#diagAuto");
   if (auto) {
     auto.checked = state.diagnosticsAuto;
@@ -1294,6 +1299,35 @@ function renderDiagnostics(data) {
       state.diagnosticsAuto = auto.checked;
       startDiagnosticsTimer();
     });
+  }
+}
+
+let remoteTestPoll = null;
+
+async function pollRemoteModeTest() {
+  if (!state.diagnosticsAdapter) return;
+  if (remoteTestPoll) { clearTimeout(remoteTestPoll); remoteTestPoll = null; }
+  try {
+    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-mode-test`);
+    const box = $("#diagRemoteResult");
+    if (box) box.textContent = JSON.stringify(data, null, 2);
+    if (data.status === "running") remoteTestPoll = setTimeout(pollRemoteModeTest, 3000);
+  } catch (error) {
+    const box = $("#diagRemoteResult");
+    if (box) box.textContent = error.message;
+  }
+}
+
+async function startRemoteModeTest() {
+  if (!state.diagnosticsAdapter) return;
+  if (!confirm("Remote Mode-test starten? Er wordt 60 seconden een watchdog met setpoint 0 ingesteld. Er wordt geen batterijvermogen opgewekt.")) return;
+  const box = $("#diagRemoteResult");
+  if (box) box.textContent = "Starten…";
+  try {
+    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-mode-test`, { method: "POST" });
+    await pollRemoteModeTest();
+  } catch (error) {
+    if (box) box.textContent = error.message;
   }
 }
 
@@ -1320,6 +1354,7 @@ async function readDeyeRegisters() {
 function startDiagnosticsTimer() {
   if (diagnosticsTimer) clearInterval(diagnosticsTimer);
   diagnosticsTimer = null;
+  if (remoteTestPoll) { clearTimeout(remoteTestPoll); remoteTestPoll = null; }
   state.diagnosticsAuto = false;
   if (state.diagnosticsAuto && state.diagnosticsAdapter) {
     diagnosticsTimer = setInterval(refreshDiagnostics, 3000);
@@ -1349,6 +1384,7 @@ function closeDiagnostics() {
   $("#diagnosticsModal").classList.add("hidden");
   if (diagnosticsTimer) clearInterval(diagnosticsTimer);
   diagnosticsTimer = null;
+  if (remoteTestPoll) { clearTimeout(remoteTestPoll); remoteTestPoll = null; }
   state.diagnosticsAuto = false;
 }
 
