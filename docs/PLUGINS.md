@@ -103,7 +103,13 @@ Ondersteunde transporten:
 
 Het eerste profiel is **SUN-12K-SG05LP3-EU-SM2**. Het is read-only en
 experimenteel tot de waarden tegen de omvormer zijn gecontroleerd. De plugin
-maakt PV- en batterij-assets aan; de P1 blijft de veiligheidsmeter voor het net.
+maakt PV- en batterij-assets aan.
+
+Met de optie **externe CT-klemmen** (alleen na bevestiging dat ze direct na de
+hoofdzekeringen op L1/L2/L3 zijn geplaatst) levert Deye ook een netmeter met
+totaal- en fasewaarden. Die krijgt voorrang boven de HomeWizard P1 en voedt ook de veiligheidslaag. De
+P1 blijft als fallback als de CT tijdelijk wegvalt. Zonder CT blijft de P1 de
+netmeter.
 
 Een nieuw Deye-model toevoegen is een YAML-profiel toevoegen, niet de adapter
 aanpassen. De wizard toont de beschikbare profielen en de transportkeuze.

@@ -29,6 +29,7 @@ class HomeWizardP1Adapter(Adapter):
     """Lees-only adapter voor de Wi-Fi P1-meter (HomeWizard API v2)."""
 
     type = "homewizard_p1"
+    meter_priority = 10
 
     def __init__(self, adapter_config: Any, assets: list[Any], tz: ZoneInfo = DEFAULT_TZ) -> None:
         super().__init__(adapter_config.id, adapter_config, assets, tz)

@@ -83,6 +83,8 @@ class Adapter(ABC):
 
     #: Naam die in de configuratie als ``AdapterConfig.type`` gebruikt wordt.
     type: ClassVar[str] = "base"
+    #: Hogere waarde wint als meerdere adapters een netmeter leveren.
+    meter_priority: ClassVar[int] = 0
 
     def __init__(
         self,

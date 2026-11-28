@@ -88,8 +88,9 @@ afgerond.
 
 Profielgestuurde hybride omvormeradapter. Opties: `host`, `transport`
 (`solarman_v5` of `modbus_tcp`), `port`, `unit_id`, `logger_serial`, `profile`,
-`interval_s`, `timeout_s`. Het profiel bepaalt de registers; de adapter is in deze
-versie read-only.
+`ct_as_grid_meter`, `interval_s`, `timeout_s`. Het profiel bepaalt de registers;
+de adapter is in deze versie read-only. Met `ct_as_grid_meter` levert de adapter
+een netmeter met fasewaarden; de P1 blijft fallback.
 
 ### Apparaatplugins
 

@@ -103,6 +103,7 @@ class AdapterManager:
             return_exceptions=True,
         )
         aggregated = AggregatedSnapshot()
+        meter_priority = -1
         for (adapter_id, adapter), result in zip(ordered, results, strict=True):
             aggregated.health[adapter_id] = adapter.health().value
             if isinstance(result, BaseException):
@@ -111,8 +112,9 @@ class AdapterManager:
             snapshot: AdapterSnapshot = result
             aggregated.states.extend(snapshot.states)
             aggregated.warnings.extend(snapshot.warnings)
-            if snapshot.meter is not None and aggregated.meter is None:
+            if snapshot.meter is not None and adapter.meter_priority >= meter_priority:
                 aggregated.meter = snapshot.meter
+                meter_priority = adapter.meter_priority
         return aggregated
 
     async def apply(self, command: ControlCommand, timeout_s: float = 10.0) -> CommandResult:

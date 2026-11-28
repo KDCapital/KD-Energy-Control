@@ -3,6 +3,26 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.6.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Deye externe-CT-netmeter**: in de Deye-wizard kan de gebruiker bevestigen dat
+  de drie CT-klemmen direct na de hoofdzekeringen zijn geplaatst. De plugin leest
+  dan het Deye-gridvermogen (totaal en L1/L2/L3) en levert een echte
+  `MeterReading` met fasecurrenten.
+- De Deye-CT krijgt voorrang boven de HomeWizard P1 en voedt de veiligheidslaag.
+  De P1 blijft fallback als de CT tijdelijk wegvalt.
+- De CT-poll gebruikt een korter interval en een kortere stale-time zodat de
+  veiligheidslaag tijdig terugvalt op de P1.
+- De wizard toont na de test of de CT-registers gevonden zijn.
+
+### Gewijzigd
+
+- Deye-profiel uitgebreid met grid L1/L2/L3-vermogen (622–624) en
+  netspanningen (598–600).
+- Adapterprioriteit: een adapter kan een netmeter met hogere prioriteit leveren.
+
 ## [1.5.1] — 2026-11-28
 
 ### Opgelost

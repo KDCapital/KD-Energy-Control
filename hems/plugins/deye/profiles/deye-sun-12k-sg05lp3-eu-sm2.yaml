@@ -19,6 +19,12 @@ points:
   - {key: pv1_power, address: 672, data_type: uint16, unit: W, role: pv, kind: power}
   - {key: pv2_power, address: 673, data_type: uint16, unit: W, role: pv, kind: power}
   - {key: grid_power, address: 625, data_type: int16, unit: W, role: grid, kind: power}
+  - {key: grid_l1_power, address: 622, data_type: int16, unit: W, role: grid, kind: power}
+  - {key: grid_l2_power, address: 623, data_type: int16, unit: W, role: grid, kind: power}
+  - {key: grid_l3_power, address: 624, data_type: int16, unit: W, role: grid, kind: power}
+  - {key: grid_l1_voltage, address: 598, data_type: uint16, scale: 0.1, unit: V, role: grid, kind: voltage}
+  - {key: grid_l2_voltage, address: 599, data_type: uint16, scale: 0.1, unit: V, role: grid, kind: voltage}
+  - {key: grid_l3_voltage, address: 600, data_type: uint16, scale: 0.1, unit: V, role: grid, kind: voltage}
   - {key: load_power, address: 653, data_type: int16, unit: W, role: load, kind: power}
   - {key: output_power, address: 636, data_type: int16, unit: W, role: inverter, kind: power}
   - {key: battery_soc, address: 588, data_type: uint16, unit: '%', role: battery, kind: soc}

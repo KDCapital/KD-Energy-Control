@@ -1474,6 +1474,7 @@ function collectDeviceConnection() {
     logger_serial: Number($("#deviceSerial")?.value || 0),
     api_version: $("#deviceApiVersion")?.value || setup.values.api_version || "2",
     token: $("#deviceToken")?.value?.trim() || "",
+    ct_as_grid_meter: setup.values.ct_as_grid_meter === true,
   };
   return setup.values;
 }
@@ -1493,6 +1494,13 @@ function renderDeviceReview() {
     <div><span>Host</span><strong>${esc(setup.values.host || "—")}</strong></div>
     <div><span>Modus</span><strong>${model?.read_only ? "Alleen lezen" : "Standaard"}</strong></div>
   `;
+  if (plugin?.id === "deye") {
+    container.insertAdjacentHTML("beforeend", `<label class="check-line device-ct-option"><input type="checkbox" id="deviceCt" ${setup.values.ct_as_grid_meter ? "checked" : ""}><span>Externe CT-klemmen zitten direct na de hoofdzekeringen en mogen de P1 als netmeter vervangen.</span></label>
+      <p class="form-note">Alleen aanvinken als de drie CT-klemmen volgens de Deye-handleiding op L1/L2/L3 na de hoofdzekeringen zijn geplaatst. De P1 blijft als fallback beschikbaar als de CT tijdelijk wegvalt.</p>`);
+    $("#deviceCt")?.addEventListener("change", () => {
+      state.setup.values.ct_as_grid_meter = $("#deviceCt").checked;
+    });
+  }
 }
 
 async function loadDeviceBrands() {
@@ -1545,7 +1553,8 @@ async function previewDevice() {
     const valuesHtml = Object.entries(result.values || {}).slice(0, 12).map(([key, value]) =>
       `<div><strong>${esc(num(value, 2))}</strong><span>${esc(key)}</span></div>`
     ).join("");
-    box.innerHTML = `<strong>Verbinding OK · ${esc(result.model || setup.model)}</strong><div class="preview-values">${valuesHtml}</div>`;
+    const ctText = result.ct_available ? `<p class="muted">CT-registers gevonden; je kunt de CT-netmeter optie aanvinken.</p>` : `<p class="muted">Geen volledige CT-registers gevonden; de P1 blijft de netmeter.</p>`;
+    box.innerHTML = `<strong>Verbinding OK · ${esc(result.model || setup.model)}</strong><div class="preview-values">${valuesHtml}</div>${ctText}`;
   } catch (error) { box.innerHTML = `<p class="muted">${esc(error.message)}</p>`; }
 }
 
@@ -1569,6 +1578,7 @@ async function saveDevice() {
         logger_serial: values.logger_serial,
         token: values.token,
         api_version: values.api_version,
+        ct_as_grid_meter: Boolean(values.ct_as_grid_meter),
       },
     });
     toast(`Apparaat toegevoegd als ${result.adapter_id}; de adapter start direct.`, "ok", 7000);

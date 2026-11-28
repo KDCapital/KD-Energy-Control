@@ -123,6 +123,7 @@ class SetupPreviewRequest(BaseModel):
 class SetupCompleteRequest(SetupPreviewRequest):
     name: str = ""
     profile: str = ""
+    ct_as_grid_meter: bool = False
 
 
 class AddDiscoveredDeviceRequest(BaseModel):
@@ -677,10 +678,24 @@ def create_app(
             "profile": body.profile or body.model,
             "token": body.token,
             "api_version": body.api_version,
+            "ct_as_grid_meter": body.ct_as_grid_meter,
         }
         config.adapters.append(AdapterConfig(id=adapter_id, type=body.plugin_id, enabled=True, options=options))
         device = DiscoveredDevice(plugin_id=body.plugin_id, device_id=suffix, host=body.host, port=body.port)
         assets = plugin.default_assets(device)
+        if body.ct_as_grid_meter and body.plugin_id == "deye":
+            assets.append(
+                AssetConfig(
+                    id="grid_deye",
+                    name="Deye CT netmeter",
+                    kind=AssetKind.GRID_METER,
+                    adapter="deye",
+                    capabilities=[Capability.MEASURE_POWER, Capability.MEASURE_PHASES],
+                    limits=AssetLimits(phases=3, max_current_a=25.0),
+                    brand="Deye",
+                    model=body.model,
+                )
+            )
         created: list[str] = []
         for asset in assets:
             asset_id = asset.id

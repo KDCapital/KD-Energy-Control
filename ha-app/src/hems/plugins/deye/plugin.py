@@ -42,6 +42,7 @@ class DeyePlugin(DevicePlugin):
             "unit_id": {"type": "integer", "default": 1},
             "logger_serial": {"type": "integer", "description": "Serienummer op de Solarman-dongle"},
             "profile": {"type": "string"},
+            "ct_as_grid_meter": {"type": "boolean", "default": False},
         },
     )
 
@@ -73,6 +74,10 @@ class DeyePlugin(DevicePlugin):
                 "model": profile.model,
                 "profile": profile.id,
                 "read_only": profile.read_only,
+                "ct_available": all(
+                    key in values
+                    for key in ("grid_power", "grid_l1_power", "grid_l2_power", "grid_l3_power")
+                ),
                 "values": values,
             }
         except (DeyeTransportError, ValueError, OSError) as exc:

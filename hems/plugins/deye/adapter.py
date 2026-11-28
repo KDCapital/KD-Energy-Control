@@ -15,6 +15,7 @@ from ...core.domain import (
     CommandResult,
     ControlCommand,
     DeviceHealth,
+    MeterReading,
 )
 from ...core.timeutil import DEFAULT_TZ, UTC
 from .profiles import DeyeProfile, profile_for
@@ -23,6 +24,7 @@ from .transports import DeyeTransportError, ModbusTcpTransport, SolarmanV5Transp
 
 class DeyeAdapter(Adapter):
     type = "deye"
+    meter_priority = 100
 
     def __init__(self, adapter_config: Any, assets: list[Any], tz: ZoneInfo = DEFAULT_TZ) -> None:
         super().__init__(adapter_config.id, adapter_config, assets, tz)
@@ -32,15 +34,19 @@ class DeyeAdapter(Adapter):
         self.port = self._option_int(opts, "port", 8899 if self.transport_name == "solarman_v5" else 502)
         self.unit_id = self._option_int(opts, "unit_id", 1)
         self.serial = self._option_int(opts, "logger_serial", 0)
-        self.interval_s = max(2.0, self._option_float(opts, "interval_s", 5.0))
+        self.ct_as_grid_meter = self._option_bool(opts, "ct_as_grid_meter", False)
+        default_interval = 1.0 if self.ct_as_grid_meter else 5.0
+        self.interval_s = max(1.0 if self.ct_as_grid_meter else 2.0, self._option_float(opts, "interval_s", default_interval))
         self.timeout_s = max(2.0, self._option_float(opts, "timeout_s", 10.0))
-        self.stale_after_s = max(self.interval_s * 3, self._option_float(opts, "stale_after_s", 30.0))
+        default_stale = 3.0 if self.ct_as_grid_meter else 30.0
+        self.stale_after_s = max(self.interval_s * 2, self._option_float(opts, "stale_after_s", default_stale))
         profile = profile_for(str(opts.get("profile", ""))) or profile_for("deye-sun-12k-sg05lp3-eu-sm2")
         if profile is None:
             raise ValueError("Geen Deye-modelprofiel gevonden")
         self.profile: DeyeProfile = profile
         self.pv_assets = [asset for asset in assets if asset.kind is AssetKind.PV_INVERTER]
         self.battery_assets = [asset for asset in assets if asset.kind is AssetKind.BATTERY]
+        self.grid_assets = [asset for asset in assets if asset.kind is AssetKind.GRID_METER]
         self._transport = self._build_transport()
         self._task: asyncio.Task[None] | None = None
         self._stop = asyncio.Event()
@@ -121,6 +127,21 @@ class DeyeAdapter(Adapter):
                 detail=f"Deye {self.profile.model}",
                 extra={"values": dict(self._values), "profile": self.profile.id},
             ))
+        meter = self._grid_meter(now) if online and self.ct_as_grid_meter else None
+        if meter is not None:
+            for asset in self.grid_assets:
+                states.append(AssetState(
+                    asset_id=asset.id,
+                    kind=AssetKind.GRID_METER,
+                    ts=now,
+                    online=True,
+                    power_w=meter.net_power_w,
+                    current_a=meter.max_current_a,
+                    phases=3,
+                    health=DeviceHealth.ONLINE,
+                    detail=f"Deye CT {self.profile.model}",
+                    extra={"values": dict(self._values), "profile": self.profile.id},
+                ))
         for asset in self.battery_assets:
             states.append(AssetState(
                 asset_id=asset.id,
@@ -140,7 +161,43 @@ class DeyeAdapter(Adapter):
                     "read_only": self.profile.read_only,
                 },
             ))
-        return AdapterSnapshot(states=states, warnings=warnings)
+        return AdapterSnapshot(states=states, meter=meter, warnings=warnings)
+
+    def _grid_meter(self, now: datetime) -> MeterReading | None:
+        total = self._values.get("grid_power")
+        phase_powers = [
+            self._values.get(f"grid_l{i}_power")
+            for i in (1, 2, 3)
+        ]
+        available_phase_powers = [value for value in phase_powers if value is not None]
+        if total is None and available_phase_powers:
+            total = sum(available_phase_powers)
+        if total is None:
+            return None
+        voltages = [
+            self._values.get(f"grid_l{i}_voltage") or 230.0
+            for i in (1, 2, 3)
+        ]
+        currents: list[float] = []
+        for power, voltage in zip(phase_powers, voltages, strict=True):
+            if power is None:
+                currents.append(abs(total) / 3.0 / max(voltage, 1.0))
+            else:
+                currents.append(abs(power) / max(voltage, 1.0))
+        return MeterReading(
+            ts=now,
+            power_import_w=max(0.0, total),
+            power_export_w=max(0.0, -total),
+            current_l1_a=currents[0],
+            current_l2_a=currents[1],
+            current_l3_a=currents[2],
+            voltage_l1_v=voltages[0],
+            voltage_l2_v=voltages[1],
+            voltage_l3_v=voltages[2],
+            phases=3,
+            source="deye_ct",
+            extra={"profile": self.profile.id, "values": dict(self._values)},
+        )
 
     async def apply(self, command: ControlCommand) -> CommandResult:
         return self._result(
