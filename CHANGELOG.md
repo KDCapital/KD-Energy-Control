@@ -3,6 +3,18 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.3.3] — 2026-11-28
+
+### Opgelost
+
+- HomeWizard-certificaatvalidatie leest nu de **werkelijke CN/SAN uit het
+  certificaat** en gebruikt die exacte hostnaam voor de gevalideerde verbinding.
+  De plugin is daardoor niet meer afhankelijk van de productnaam `HWE-P1` of
+  `p1dongle` en werkt ook na een firmwarewijziging van HomeWizard.
+- De koppeling zonder mDNS-serial is nu ook certificaat-gevalideerd: eerst wordt
+  alleen de certificaatnaam gelezen, daarna gaat de tokenaanvraag over een
+  verbinding die met de HomeWizard-CA en de juiste hostnaam is gevalideerd.
+
 ## [1.3.2] — 2026-11-28
 
 ### Toegevoegd

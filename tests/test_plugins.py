@@ -219,3 +219,36 @@ def test_delete_adapter_and_asset_endpoints(tmp_path) -> None:
         assert deleted_adapter.status_code == 200
         assert not any(adapter.id == adapter_id for adapter in runtime.config.adapters)
         assert client.delete(f"/api/adapters/{adapter_id}").status_code == 404
+
+
+def test_homewizard_client_auto_resolves_certificate_hostname(monkeypatch) -> None:
+    from hems.plugins.homewizard_p1 import client as client_module
+
+    async def fake_discover(host, port, timeout_s=3.0, expected_serial=""):
+        return "appliance/HWE-P1/5c2faf49137a", ["appliance/HWE-P1/5c2faf49137a"]
+
+    monkeypatch.setattr(client_module, "discover_tls_hostname", fake_discover)
+    client = client_module.HomeWizardClient(
+        "192.0.2.10",
+        serial="5c2faf49137a",
+        tls_hostname_override="appliance/p1dongle/5c2faf49137a",
+    )
+    import asyncio
+
+    asyncio.run(client._resolve_tls_hostname())
+    assert client._hostname == "appliance/HWE-P1/5c2faf49137a"
+
+
+def test_homewizard_client_derives_serial_from_certificate(monkeypatch) -> None:
+    from hems.plugins.homewizard_p1 import client as client_module
+
+    async def fake_discover(host, port, timeout_s=3.0, expected_serial=""):
+        return "appliance/p1dongle/5c2faf49137a", ["appliance/p1dongle/5c2faf49137a"]
+
+    monkeypatch.setattr(client_module, "discover_tls_hostname", fake_discover)
+    client = client_module.HomeWizardClient("192.0.2.10", serial="", verify_tls=True)
+    import asyncio
+
+    asyncio.run(client._resolve_tls_hostname())
+    assert client.serial == "5c2faf49137a"
+    assert client._hostname == "appliance/p1dongle/5c2faf49137a"

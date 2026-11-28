@@ -8,7 +8,11 @@ het apparaat via zijn IP aanspreken.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import os
 import ssl
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -58,6 +62,81 @@ def _ssl_context(verify: bool, cafile: Path | None = None) -> ssl.SSLContext:
     return context
 
 
+def certificate_names(der: bytes) -> list[str]:
+    """Lees CN en DNS-SAN's uit een DER-certificaat."""
+    pem = ssl.DER_cert_to_PEM_cert(der)
+    with tempfile.NamedTemporaryFile("w", suffix=".pem", delete=False) as handle:
+        handle.write(pem)
+        path = handle.name
+    try:
+        decoded = ssl._ssl._test_decode_cert(path)  # type: ignore[attr-defined]
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(path)
+    names: list[str] = []
+    for kind, value in decoded.get("subjectAltName", ()):
+        if kind == "DNS":
+            names.append(str(value))
+    for rdn in decoded.get("subject", ()):
+        for key, value in rdn:
+            if key == "commonName":
+                names.append(str(value))
+    result: list[str] = []
+    for name in names:
+        if name and name not in result:
+            result.append(name)
+    return result
+
+
+async def discover_tls_hostname(
+    host: str,
+    port: int,
+    timeout_s: float = 3.0,
+    expected_serial: str = "",
+) -> tuple[str, list[str]]:
+    """Haal het certificaat op en kies de exacte HomeWizard-hostnaam.
+
+    De eerste verbinding is bewust zonder certificaatvalidatie: we leren alleen
+    welke naam in het certificaat staat. De daaropvolgende API-request wordt met
+    de HomeWizard-CA én die exacte naam gevalideerd. Zo werkt het ook als
+    HomeWizard de productnaam in het certificaat wijzigt.
+    """
+    context = ssl.create_default_context()
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    writer: asyncio.StreamWriter | None = None
+    try:
+        _reader, writer = await asyncio.wait_for(
+            asyncio.open_connection(host, port, ssl=context, server_hostname=host),
+            timeout=timeout_s,
+        )
+        assert writer is not None
+        ssl_object = writer.get_extra_info("ssl_object")
+        der = ssl_object.getpeercert(binary_form=True) if ssl_object else None
+        if not der:
+            return "", []
+    except (OSError, TimeoutError, ssl.SSLError):
+        return "", []
+    finally:
+        if writer is not None:
+            writer.close()
+            with contextlib.suppress(Exception):
+                await writer.wait_closed()
+    names = certificate_names(der)
+    candidates = [name for name in names if name.lower().startswith("appliance/")]
+    if expected_serial:
+        serial_key = expected_serial.strip().lower()
+        matches = [name for name in candidates if name.lower().endswith(f"/{serial_key}")]
+        if matches:
+            return matches[0], names
+        if candidates:
+            raise HomeWizardError(
+                f"Certificaat bevat geen hostnaam voor serienummer {expected_serial}: {', '.join(candidates)}"
+            )
+        return "", names
+    return (candidates[0] if candidates else ""), names
+
+
 class HomeWizardClient:
     def __init__(
         self,
@@ -84,6 +163,7 @@ class HomeWizardClient:
     async def start(self) -> None:
         if self._session is not None:
             return
+        await self._resolve_tls_hostname()
         self._context = _ssl_context(self.verify_tls)
         connector = aiohttp.TCPConnector(ssl=self._context, keepalive_timeout=30.0)
         self._session = aiohttp.ClientSession(
@@ -95,6 +175,29 @@ class HomeWizardClient:
         if self._session is not None:
             await self._session.close()
             self._session = None
+
+    async def _resolve_tls_hostname(self) -> None:
+        try:
+            discovered, _names = await discover_tls_hostname(
+                self.host,
+                self.port,
+                self.timeout_s,
+                self.serial,
+            )
+        except HomeWizardError:
+            raise
+        if discovered:
+            self._hostname = discovered
+            if not self.serial:
+                self.serial = discovered.rsplit("/", 1)[-1]
+        elif self.serial:
+            # Geen certificaatnaam gevonden; laat de bekende naam proberen en
+            # rapporteer de mismatch via de normale TLS-fout.
+            self._hostname = tls_hostname(self.serial, self.product_type)
+
+    @property
+    def hostname(self) -> str:
+        return self._hostname
 
     @property
     def base_url(self) -> str:

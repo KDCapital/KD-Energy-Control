@@ -203,16 +203,16 @@ class HomeWizardDiscovery:
     ) -> PairingResult:
         if not host:
             return PairingResult(status="error", message="Geen IP-adres opgegeven")
-        # Zonder mDNS-serial is de certificaathostnaam nog niet bekend. Voor de
-        # eenmalige koppeling accepteren we het self-signed certificaat; daarna
-        # wordt de echte serial vastgelegd en is validatie wel mogelijk.
+        # De client leest eerst het certificaat (zonder token) en gebruikt de
+        # exacte naam uit dat certificaat voor de gevalideerde verbinding. Ook
+        # zonder mDNS-serial is de koppeling daardoor certificaat-gevalideerd.
         client = HomeWizardClient(
             host,
             port,
             serial=serial,
             product_type="p1dongle",
             timeout_s=6.0,
-            verify_tls=bool(serial),
+            verify_tls=True,
             tls_hostname_override=tls_hostname,
         )
         try:
@@ -236,7 +236,7 @@ class HomeWizardDiscovery:
                 serial_value = info.serial or serial_value
                 product_name = info.product_name or product_name
                 api_version = info.api_version or api_version
-                hostname = f"appliance/p1dongle/{serial_value}"
+                hostname = getattr(client, "hostname", "") or f"appliance/p1dongle/{serial_value}"
             except HomeWizardError:
                 hostname = f"appliance/p1dongle/{serial_value}" if serial_value else ""
             device = DiscoveredDevice(
@@ -249,7 +249,7 @@ class HomeWizardDiscovery:
                 serial=serial_value,
                 api_version=api_version,
                 auth_required=True,
-                verified=bool(serial),
+                verified=True,
                 metadata={"source": "pairing", "product_type": "p1dongle", "tls_hostname": hostname},
             )
             return PairingResult(status="paired", message="P1-meter gekoppeld", token=token, device=device, hostname=hostname)
