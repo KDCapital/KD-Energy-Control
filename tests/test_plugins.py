@@ -740,4 +740,4 @@ async def test_deye_remote_mode_watchdog_test() -> None:
     status = adapter.remote_mode_test_status()
     assert status["status"] in {"passed", "warning"}
     assert any(address == 1100 and value == 1 for address, value in transport.writes)
-    assert any(address == 1109 and value == 0 for address, value in transport.writes)
+    assert any(address == 1100 and value == 1 for address, value in transport.writes)

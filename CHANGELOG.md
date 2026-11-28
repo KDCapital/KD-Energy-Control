@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.11.1] — 2026-11-28
+
+### Opgelost
+
+- De Deye Remote-Mode-test schrijft nu eerst met Modbus **FC16** en valt
+  daarna terug op **FC6**. Sommige Deye-firmware weigert FC6 met een
+  `AcknowledgeError`.
+- Ongewijzigde Remote-Mode-registers worden overgeslagen.
+- Foutmeldingen bevatten nu het registeradres en beide schrijfmethoden.
+
 ## [1.11.0] — 2026-11-28
 
 ### Toegevoegd

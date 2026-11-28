@@ -69,10 +69,23 @@ class SolarmanV5Transport(DeyeTransport):
     async def write_holding(self, address: int, value: int) -> None:
         if self._client is None:
             raise DeyeTransportError("Solarman-transport is niet gestart")
-        try:
-            await asyncio.to_thread(self._client.write_holding_register, address, int(value))
-        except Exception as exc:
-            raise DeyeTransportError(f"Solarman schrijven mislukt: {exc}") from exc
+        errors: list[str] = []
+        # Deye accepteert op sommige firmware alleen FC16 voor deze registers;
+        # andere firmware alleen FC6. Probeer daarom beide, maar alleen als de
+        # eerste echt geweigerd is.
+        for label, method in (
+            ("FC16", self._client.write_multiple_holding_registers),
+            ("FC6", self._client.write_holding_register),
+        ):
+            try:
+                if label == "FC16":
+                    await asyncio.to_thread(method, address, [int(value)])
+                else:
+                    await asyncio.to_thread(method, address, int(value))
+                return
+            except Exception as exc:
+                errors.append(f"{label}: {exc}")
+        raise DeyeTransportError(f"Solarman schrijven van register {address} mislukt: {'; '.join(errors)}")
 
     async def close(self) -> None:
         if self._client is not None:
@@ -114,9 +127,16 @@ class ModbusTcpTransport(DeyeTransport):
     async def write_holding(self, address: int, value: int) -> None:
         if self._client is None:
             raise DeyeTransportError("Modbus-transport is niet gestart")
-        result = await self._client.write_register(address, int(value), device_id=self.unit_id)
-        if result.isError():
-            raise DeyeTransportError(f"Modbus schrijven mislukt: {result}")
+        errors: list[str] = []
+        for label, call in (
+            ("FC16", lambda: self._client.write_registers(address, [int(value)], device_id=self.unit_id)),
+            ("FC6", lambda: self._client.write_register(address, int(value), device_id=self.unit_id)),
+        ):
+            result = await call()
+            if not result.isError():
+                return
+            errors.append(f"{label}: {result}")
+        raise DeyeTransportError(f"Modbus schrijven van register {address} mislukt: {'; '.join(errors)}")
 
     async def close(self) -> None:
         if self._client is not None:

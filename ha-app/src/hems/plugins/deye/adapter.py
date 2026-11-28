@@ -257,8 +257,14 @@ class DeyeAdapter(Adapter):
                         message="Remote Mode stond al aan; test afgebroken zonder wijzigingen",
                     )
                     return dict(self._remote_test)
+                current = {}
+                for address in (1101, 1104, 1105, 1109):
+                    current[address] = int((await self._transport.read_holding(address, 1))[0])
+                # Zelfde volgorde als de bewezen Remote-Mode-initialisatie.
                 writes = {1100: 1, 1101: 60, 1104: 1, 1105: 2, 1109: 0}
                 for address, value in writes.items():
+                    if current.get(address) == value:
+                        continue
                     await self._transport.write_holding(address, value)
                 await asyncio.sleep(0.2)
                 readback = {}
