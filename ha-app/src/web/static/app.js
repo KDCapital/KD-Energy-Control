@@ -1161,6 +1161,7 @@ function showSettingsSection(section) {
   $$("#configForm .settings-section").forEach((node) => node.classList.toggle("active", node.dataset.section === section));
   $$("#settingsNav button").forEach((button) => button.classList.toggle("active", button.dataset.settings === section));
   if (section === "adapters") { loadDiscovery(); loadDeviceSetup(); }
+  if (section === "declaratie") { loadEre(); }
 }
 const ADAPTER_FIELDS = {
   homewizard_p1: [
@@ -1421,6 +1422,7 @@ function assetMappingHtml() {
 }
 function collectConfig() {
   const config = JSON.parse(JSON.stringify(state.config));
+  if (config.ere) delete config.ere.api_token_set;
   $$("#configForm [data-config]").forEach((input) => {
     let value = input.type === "checkbox" ? input.checked : input.value;
     if (input.type === "number") value = value === "" ? null : Number(value);
@@ -2000,6 +2002,49 @@ async function addDiscovered(key) {
   } catch (error) { toast(error.message, "err", 6000); }
 }
 
+async function loadEre(force = false) {
+  const box = $("#ereStatus");
+  if (!box) return;
+  const cfg = state.config?.ere;
+  if (!cfg?.enabled) { box.textContent = "ERE is niet ingeschakeld."; return; }
+  if (!cfg?.api_token_set) { box.textContent = "Vul een Joulo API-token in en sla de configuratie op."; return; }
+  box.textContent = force ? "ERE verversen…" : "ERE laden…";
+  try {
+    const data = await api(force ? "ere/refresh" : "ere");
+    if (!data.position) { box.textContent = "Joulo is niet geconfigureerd."; return; }
+    const pos = data.position;
+    const price = data.price?.current?.mid_eur;
+    const unsold = pos.unsold?.ere ?? 0;
+    const rows = [
+      `Boekjaar: ${pos.compliance_year ?? "—"}`,
+      `Verwacht dit jaar: ${num(pos.year_ere ?? 0, 2)} ERE`,
+      `Verwachte opbrengst: ${euro(pos.total_expected_eur ?? pos.ytd_expected_eur ?? 0)}`,
+      `Beschikbaar: ${num(pos.allocatable_ere ?? 0, 2)} ERE`,
+      `Openstaand: ${num(pos.pending_ere ?? 0, 2)} ERE`,
+      `Nog te verkopen: ${num(unsold, 2)} ERE`,
+      `Uitbetaald: ${num(pos.paid?.ere ?? 0, 2)} ERE · ${euro(pos.paid?.net_eur ?? 0)}`,
+      `Te ontvangen: ${num(pos.payable?.ere ?? 0, 2)} ERE · ${euro(pos.payable?.net_eur ?? 0)}`,
+      `Gereserveerd: ${num(pos.reserved?.ere ?? 0, 2)} ERE · ${euro(pos.reserved?.net_eur ?? 0)}`,
+    ];
+    if (price !== undefined && price !== null) rows.push(`Marktprijs: ${euro(price)}/ERE`);
+    if (data.fetched_at) rows.push(`Opgehaald: ${timeLabel(data.fetched_at)}`);
+    box.textContent = rows.join("\n");
+  } catch (error) {
+    box.textContent = error.message;
+  }
+}
+
+async function testEre() {
+  const box = $("#ereStatus");
+  if (box) box.textContent = "Joulo testen…";
+  try {
+    const data = await api("ere/test", { method: "POST" });
+    if (box) box.textContent = `Joulo OK · ${data.chargers} laadpaal/laadpalen gevonden`;
+  } catch (error) {
+    if (box) box.textContent = error.message;
+  }
+}
+
 function initSettings() {
   $$("#settingsNav button").forEach((button) => button.addEventListener("click", () => showSettingsSection(button.dataset.settings)));
   $("#configForm").addEventListener("submit", saveConfig);
@@ -2036,6 +2081,8 @@ function initSettings() {
     try { await navigator.clipboard.writeText(JSON.stringify(diagnosticsData, null, 2)); toast("Diagnostiek gekopieerd.", "ok"); }
     catch (error) { toast(error.message, "err"); }
   });
+  $("#ereTestBtn")?.addEventListener("click", testEre);
+  $("#ereRefreshBtn")?.addEventListener("click", () => loadEre(true));
   $("#devicePreviewBtn")?.addEventListener("click", previewDevice);
   $("#deviceSaveBtn")?.addEventListener("click", saveDevice);
   $("#discoveryScanBtn")?.addEventListener("click", scanDiscovery);

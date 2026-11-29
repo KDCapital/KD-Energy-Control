@@ -137,6 +137,19 @@ fiscale kaders. Zij zijn administratieve ondersteuning, geen fiscaal advies.
 | GET | `/api/backtest?days=7` | Perfect-optimization benchmark op historische data. |
 | POST | `/api/safety/safe` | Zet alle schrijfbare assets in veilige standen. |
 
+## ERE / Joulo
+
+| Methode | Pad | Omschrijving |
+|---|---|---|
+| GET | `/api/ere` | Joulo ERE-position en laatst bekende marktprijs. Token wordt nooit teruggegeven. |
+| POST | `/api/ere/refresh` | Forceer een nieuwe Joulo-opvraag. |
+| POST | `/api/ere/test` | Test token en lijst het aantal laadpalen. |
+| GET | `/api/ere/price` | Publieke wekelijkse ERE-marktprijs. |
+
+De persoonlijke Joulo-token wordt in de configuratie opgeslagen maar door
+`GET /api/config` geredigeerd als `ere.api_token = ""` met
+`ere.api_token_set`. Een lege token bij opslaan behoudt de bestaande token.
+
 ## WebSocket
 
 `WS /ws/status` stuurt elke 2 seconden de volledige `RuntimeStatus`. Authenticatie via

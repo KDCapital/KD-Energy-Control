@@ -3,6 +3,25 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.20.0] — 2026-11-29
+
+### Toegevoegd
+
+- **Joulo ERE-integratie**: persoonlijke API-token, ERE-position, marktprijs,
+  token-test en verversen.
+- Instellingenpagina **ERE en declaratie** met Joulo-token, API-URL,
+  verversinterval en boekjaar.
+- API: `/api/ere`, `/api/ere/refresh`, `/api/ere/test`, `/api/ere/price`.
+- De Joulo-token wordt door de config-API geredigeerd; een lege token bij
+  opslaan behoudt de bestaande token.
+
+### Opmerking
+
+- De ERE-data wordt op verzoek en met cache opgehaald; er is nog geen
+  periodieke achtergrondtaak.
+- Het ERE-tarief en de declaratieberekening blijven de bestaande lokale
+  configuratie gebruiken.
+
 ## [1.19.4] — 2026-11-29
 
 ### Opgelost

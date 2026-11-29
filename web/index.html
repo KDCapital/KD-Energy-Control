@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.19.4">
-  <script src="static/app.js?v=1.19.4" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.20.0">
+  <script src="static/app.js?v=1.20.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -563,11 +563,20 @@
             <div class="form-grid">
               <label class="check-line"><input type="checkbox" data-config="ere.enabled"><span>ERE-vergoeding registreren</span></label>
               <label><span>ERE-tarief (€/kWh)</span><input type="number" step="0.001" data-config="ere.rate_eur_kwh"></label>
-              <label><span>Inboekdienst / provider</span><input type="text" data-config="ere.provider"></label>
+              <label><span>Inboekdienst / provider</span><select data-config="ere.provider"><option value="joulo">Joulo</option><option value="">Handmatig</option></select></label>
+              <label><span>Joulo API-token</span><input type="password" data-config="ere.api_token" autocomplete="off" placeholder="leeg laten = bestaande token behouden"></label>
+              <label><span>Joulo API-URL</span><input type="text" data-config="ere.base_url"></label>
+              <label><span>Verversinterval ERE (s)</span><input type="number" step="60" data-config="ere.refresh_interval_s"></label>
+              <label><span>ERE-boekjaar</span><input type="number" step="1" data-config="ere.year" placeholder="huidig jaar"></label>
               <label class="check-line"><input type="checkbox" data-config="ere.require_mid_meter"><span>Alleen met geïntegreerde MID-meter</span></label>
               <label><span>Vaste kosten per kWh (€)</span><input type="number" step="0.001" data-config="ledger.fixed_cost_per_kwh"></label>
               <label><span>Toerekeningsregel</span><select data-config="ledger.allocation_rule"><option value="proportional">Proportioneel</option><option value="priority">Prioriteitsreeks</option></select></label>
             </div>
+            <div class="diag-actions">
+              <button class="secondary-btn" type="button" id="ereTestBtn">Test Joulo</button>
+              <button class="secondary-btn" type="button" id="ereRefreshBtn">ERE verversen</button>
+            </div>
+            <pre class="diag-json" id="ereStatus">Nog niet opgehaald.</pre>
           </section>
 
           <div class="settings-savebar">

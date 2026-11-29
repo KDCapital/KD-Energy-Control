@@ -12,6 +12,7 @@ import asyncio
 import hmac
 import logging
 import os
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -44,6 +45,7 @@ from ..core.domain import (
     HealthResponse,
     StrategyName,
 )
+from ..core.ere import JouloClient, JouloError, fetch_ere_price
 from ..core.ledger import LedgerStore, declaration_to_csv, declaration_to_pdf, period_bounds
 from ..core.pricing.catalog import VERIFIED_ON, provider_payload
 from ..core.timeutil import DEFAULT_TZ, UTC, local_day_bounds, parse_datetime
@@ -177,6 +179,15 @@ def _model(value: Any) -> Any:
     return value
 
 
+def _public_config(config: HemsConfig) -> dict[str, Any]:
+    data = _model(config)
+    ere = data.get("ere")
+    if isinstance(ere, dict):
+        ere["api_token_set"] = bool(ere.get("api_token"))
+        ere["api_token"] = ""
+    return data
+
+
 def _client_token(request: Request) -> str:
     header = request.headers.get("authorization", "")
     if header.lower().startswith("bearer "):
@@ -255,6 +266,10 @@ def create_app(
     app.state.runtime = runtime
     app.state.store = store
     app.state.settings = settings
+    ere_cache: dict[str, Any] = {"payload": None, "at": 0.0, "price": None, "price_at": 0.0}
+
+    def _clear_ere_cache() -> None:
+        ere_cache.update(payload=None, at=0.0, price=None, price_at=0.0)
 
     @app.middleware("http")
     async def security_and_auth(request: Request, call_next):
@@ -342,20 +357,105 @@ def create_app(
     @app.get("/api/config")
     async def get_config() -> dict[str, Any]:
         return {
-            "config": _model(runtime.config),
+            "config": _public_config(runtime.config),
             "restart_required": runtime.restart_required,
             "mode": runtime.mode,
         }
 
     @app.put("/api/config")
     async def put_config(config: HemsConfig) -> dict[str, Any]:
+        if not config.ere.api_token:
+            config.ere.api_token = runtime.config.ere.api_token
         try:
             save_config(config, settings.resolved_config_file)
         except OSError as exc:
             raise HTTPException(status_code=500, detail=f"Configuratie opslaan mislukt: {exc}") from exc
         restart = await runtime.apply_config(config)
+        _clear_ere_cache()
         store.audit("ui", "config_updated", {"restart_required": restart})
-        return {"ok": True, "restart_required": restart, "config": _model(config)}
+        return {"ok": True, "restart_required": restart, "config": _public_config(config)}
+
+    async def _ere_client() -> JouloClient:
+        cfg = runtime.config.ere
+        if not cfg.enabled:
+            raise HTTPException(status_code=400, detail="ERE is niet ingeschakeld")
+        if cfg.provider.strip().lower() not in ("", "joulo"):
+            raise HTTPException(status_code=400, detail="Alleen de Joulo-provider is geconfigureerd")
+        if not cfg.api_token:
+            raise HTTPException(status_code=400, detail="Joulo API-token ontbreekt")
+        return JouloClient(cfg.api_token, cfg.base_url)
+
+    async def _ere_payload(force: bool = False) -> dict[str, Any]:
+        cfg = runtime.config.ere
+        if not cfg.enabled:
+            return {"enabled": False, "configured": False, "provider": cfg.provider, "position": None, "price": None}
+        if not cfg.api_token:
+            return {"enabled": True, "configured": False, "provider": cfg.provider, "position": None, "price": None}
+        now = time.monotonic()
+        ttl = max(60, min(86400, int(cfg.refresh_interval_s)))
+        if not force and ere_cache["payload"] is not None and now - float(ere_cache["at"]) < ttl:
+            return dict(ere_cache["payload"])
+        try:
+            client = await _ere_client()
+            position = await client.ere_position(cfg.year)
+            price = None
+            if not force and ere_cache["price"] is not None and now - float(ere_cache["price_at"]) < 3600:
+                price = ere_cache["price"]
+            else:
+                try:
+                    price = await fetch_ere_price(cfg.price_url)
+                    ere_cache["price"] = price
+                    ere_cache["price_at"] = now
+                except JouloError:
+                    price = None
+        except JouloError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        payload = {
+            "enabled": True,
+            "configured": True,
+            "provider": "joulo",
+            "position": position,
+            "price": price,
+            "fetched_at": datetime.now(UTC).isoformat(),
+        }
+        ere_cache["payload"] = payload
+        ere_cache["at"] = now
+        return payload
+
+    @app.get("/api/ere")
+    async def ere_status() -> dict[str, Any]:
+        return await _ere_payload(False)
+
+    @app.post("/api/ere/refresh")
+    async def ere_refresh() -> dict[str, Any]:
+        return await _ere_payload(True)
+
+    @app.post("/api/ere/test")
+    async def ere_test() -> dict[str, Any]:
+        try:
+            client = await _ere_client()
+            chargers = await client.chargers()
+        except JouloError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        return {
+            "ok": True,
+            "provider": "joulo",
+            "chargers": len(chargers.get("chargers", [])),
+        }
+
+    @app.get("/api/ere/price")
+    async def ere_price() -> dict[str, Any]:
+        cfg = runtime.config.ere
+        now = time.monotonic()
+        if ere_cache["price"] is not None and now - float(ere_cache["price_at"]) < 300:
+            return {"ok": True, "price": ere_cache["price"]}
+        try:
+            price = await fetch_ere_price(cfg.price_url)
+        except JouloError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        ere_cache["price"] = price
+        ere_cache["price_at"] = now
+        return {"ok": True, "price": price}
 
     @app.get("/api/meta")
     async def meta() -> dict[str, Any]:
@@ -595,7 +695,7 @@ def create_app(
         save_config(config, settings.resolved_config_file)
         restart = await runtime.apply_config(config)
         store.audit("ui", "adapter_deleted", {"adapter_id": adapter_id, "assets": [asset.id for asset in removed_assets]})
-        return {"ok": True, "adapter_id": adapter_id, "removed_assets": [asset.id for asset in removed_assets], "restart_required": restart, "config": _model(config)}
+        return {"ok": True, "adapter_id": adapter_id, "removed_assets": [asset.id for asset in removed_assets], "restart_required": restart, "config": _public_config(config)}
 
     @app.delete("/api/assets/{asset_id}")
     async def delete_asset(asset_id: str) -> dict[str, Any]:
@@ -608,7 +708,7 @@ def create_app(
         save_config(config, settings.resolved_config_file)
         restart = await runtime.apply_config(config)
         store.audit("ui", "asset_deleted", {"asset_id": asset_id})
-        return {"ok": True, "asset_id": asset_id, "restart_required": restart, "config": _model(config)}
+        return {"ok": True, "asset_id": asset_id, "restart_required": restart, "config": _public_config(config)}
 
     @app.put("/api/setup/devices/{adapter_id}")
     async def setup_update(adapter_id: str, body: SetupUpdateRequest) -> dict[str, Any]:
@@ -678,7 +778,7 @@ def create_app(
             raise HTTPException(status_code=500, detail=f"Configuratie opslaan mislukt: {exc}") from exc
         await runtime.apply_config(config)
         store.audit("setup", "device_updated", {"plugin_id": body.plugin_id, "adapter_id": adapter_id})
-        return {"ok": True, "adapter_id": adapter_id, "restart_required": False, "config": _model(config)}
+        return {"ok": True, "adapter_id": adapter_id, "restart_required": False, "config": _public_config(config)}
 
     # ------------------------------------------------------------------
     # Diagnostiek: veilige ruwe data per adapter
@@ -872,7 +972,7 @@ def create_app(
             raise HTTPException(status_code=500, detail=f"Configuratie opslaan mislukt: {exc}") from exc
         await runtime.apply_config(config)
         store.audit("setup", "device_added", {"plugin_id": body.plugin_id, "adapter_id": adapter_id, "assets": created})
-        return {"ok": True, "adapter_id": adapter_id, "assets": created, "restart_required": False, "config": _model(config)}
+        return {"ok": True, "adapter_id": adapter_id, "assets": created, "restart_required": False, "config": _public_config(config)}
 
     # ------------------------------------------------------------------
     # Plugins en netwerkdiscovery
@@ -1027,7 +1127,7 @@ def create_app(
             "adapter_id": adapter_id,
             "asset_id": asset_id,
             "restart_required": restart,
-            "config": _model(config),
+            "config": _public_config(config),
         }
 
     # ------------------------------------------------------------------

@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.19.4"
+VERSION = "1.20.0"
 
 
 # ---------------------------------------------------------------------------
@@ -409,8 +409,21 @@ class EreConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool = False
     rate_eur_kwh: float = 0.0
-    provider: str = ""
+    provider: str = "joulo"
+    api_token: str = ""
+    api_token_set: bool = Field(default=False, exclude=True)
+    base_url: str = "https://api.joulo.nl/functions/v1/api"
+    price_url: str = "https://joulo.nl/api/ere-price"
+    refresh_interval_s: int = 900
+    year: int | None = None
     require_mid_meter: bool = True
+
+    @field_validator("refresh_interval_s")
+    @classmethod
+    def _refresh(cls, value: int) -> int:
+        if not 60 <= value <= 86400:
+            raise ValueError("ERE-verversinterval moet tussen 60 en 86400 seconden liggen")
+        return value
 
 
 class AdapterConfig(BaseModel):
