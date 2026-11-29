@@ -30,6 +30,7 @@ const state = {
   discovery: { devices: [], tokens: {}, messages: {}, scannedAt: null },
   diagnosticsAuto: false,
   ereStep: "connect",
+  ereEditing: false,
   diagnosticsRegister: { address: 1100, count: 64, result: "Nog niet uitgelezen." },
   setup: {
     categories: [], plugins: [], models: [], step: "category",
@@ -1162,7 +1163,7 @@ function showSettingsSection(section) {
   $$("#configForm .settings-section").forEach((node) => node.classList.toggle("active", node.dataset.section === section));
   $$("#settingsNav button").forEach((button) => button.classList.toggle("active", button.dataset.settings === section));
   if (section === "adapters") { loadDiscovery(); loadDeviceSetup(); }
-  if (section === "declaratie") { showEreStep(state.ereStep || "connect"); loadEre(); }
+  if (section === "declaratie") { showEreStep(state.ereStep || "connect"); renderEreState(); loadEre(); }
 }
 const ADAPTER_FIELDS = {
   homewizard_p1: [
@@ -1469,6 +1470,7 @@ async function saveConfig(event, options = {}) {
     if (complete) config.setup_completed = true;
     const result = await api("config", { method: "PUT", body: config });
     state.config = result.config;
+    state.ereEditing = false;
     state.setupCompleted = Boolean(result.config.setup_completed);
     state.wizardEditing = false;
     state.restartRequired = result.restart_required;
@@ -2037,17 +2039,33 @@ async function loadEre(force = false) {
     if (price !== undefined && price !== null) rows.push(`Marktprijs: ${euro(price)}/ERE`);
     if (data.fetched_at) rows.push(`Opgehaald: ${timeLabel(data.fetched_at)}`);
     box.textContent = rows.join("\n");
-    const badge = $("#ereWizardState");
-    if (badge) { badge.textContent = "Gekoppeld"; badge.className = "status-pill ok"; }
+    renderEreState();
   } catch (error) {
     box.textContent = error.message;
   }
 }
 
-function showEreStep(step) {
+function renderEreState() {
+  const cfg = state.config?.ere;
+  const configured = Boolean(cfg?.api_token_set);
+  const badge = $("#ereWizardState");
+  if (badge) {
+    badge.textContent = configured ? "Gekoppeld" : "Token nodig";
+    badge.className = `status-pill ${configured ? "ok" : "warn"}`;
+  }
+  $("#ereCurrent")?.classList.toggle("hidden", !configured || state.ereEditing);
+  $("#ereWizard")?.classList.toggle("hidden", configured && !state.ereEditing);
+  const title = $("#ereCurrentTitle");
+  const sub = $("#ereCurrentSub");
+  if (title) title.textContent = "Joulo";
+  if (sub) sub.textContent = configured ? `API-token gekoppeld · boekjaar automatisch (${new Date().getFullYear()})` : "Nog geen token";
+}
+
+function showEreStep(step, editing = false) {
   const allowed = ["connect", "token", "status"];
   if (!allowed.includes(step)) step = "connect";
   state.ereStep = step;
+  if (editing) state.ereEditing = true;
   $$("#ereWizard [data-ere-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.erePanel === step));
   $$("#ereWizard [data-ere-indicator]").forEach((item) => {
     const current = allowed.indexOf(step);
@@ -2055,13 +2073,7 @@ function showEreStep(step) {
     item.classList.toggle("active", item.dataset.ereIndicator === step);
     item.classList.toggle("complete", index >= 0 && index < current);
   });
-  const cfg = state.config?.ere;
-  const badge = $("#ereWizardState");
-  if (badge) {
-    const configured = Boolean(cfg?.api_token_set);
-    badge.textContent = configured ? "Gekoppeld" : "Token nodig";
-    badge.className = `status-pill ${configured ? "ok" : "warn"}`;
-  }
+  renderEreState();
 }
 
 function initSettings() {
@@ -2100,13 +2112,14 @@ function initSettings() {
     try { await navigator.clipboard.writeText(JSON.stringify(diagnosticsData, null, 2)); toast("Diagnostiek gekopieerd.", "ok"); }
     catch (error) { toast(error.message, "err"); }
   });
+  $("#ereEditBtn")?.addEventListener("click", () => { state.ereEditing = true; showEreStep("connect", true); });
   $("#ereRefreshBtn")?.addEventListener("click", async () => { if (await saveConfig()) await loadEre(true); });
   $("#ereSaveBtn")?.addEventListener("click", async () => { await saveConfig(); });
   $("#ereWizard")?.addEventListener("click", (event) => {
     const next = event.target.closest("[data-ere-next]");
-    if (next) { showEreStep(next.dataset.ereNext); return; }
+    if (next) { showEreStep(next.dataset.ereNext, true); return; }
     const back = event.target.closest("[data-ere-back]");
-    if (back) showEreStep(back.dataset.ereBack);
+    if (back) showEreStep(back.dataset.ereBack, true);
   });
   $("#devicePreviewBtn")?.addEventListener("click", previewDevice);
   $("#deviceSaveBtn")?.addEventListener("click", saveDevice);

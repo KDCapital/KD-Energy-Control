@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.20.7">
-  <script src="static/app.js?v=1.20.7" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.20.8">
+  <script src="static/app.js?v=1.20.8" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -566,6 +566,14 @@
                 <p class="form-note">Koppel je Joulo-account en lees je ERE-positie, openstaande verkopen en marktprijs uit.</p>
               </div>
               <span class="status-pill" id="ereWizardState">Niet gekoppeld</span>
+            </div>
+            <div class="setup-current hidden" id="ereCurrent">
+              <div class="setup-current-main">
+                <span class="eyebrow">Huidige setup</span>
+                <strong id="ereCurrentTitle">Joulo</strong>
+                <span class="muted" id="ereCurrentSub">—</span>
+              </div>
+              <button class="secondary-btn" type="button" id="ereEditBtn">Wijzig setup</button>
             </div>
             <div class="wizard" id="ereWizard">
               <ol class="wizard-steps" aria-label="ERE-stappen">

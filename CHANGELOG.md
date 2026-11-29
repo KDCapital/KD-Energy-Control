@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.20.8] — 2026-11-29
+
+### Gewijzigd
+
+- Na een geslaagde Joulo-koppeling toont de ERE-pagina nu dezelfde
+  **Huidige setup**-kaart als de contractwizard.
+- De wizard wordt ingeklapt zodra een token is opgeslagen; **Wijzig setup**
+  opent hem weer.
+- De samenvatting toont de automatische koppeling en het automatische boekjaar.
+
 ## [1.20.7] — 2026-11-29
 
 ### Opgelost
