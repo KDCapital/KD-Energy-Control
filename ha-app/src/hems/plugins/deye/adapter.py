@@ -122,6 +122,11 @@ class DeyeAdapter(Adapter):
                         registers = await self._transport.read_holding(point.address, point.count)
                         raw_values[point.key] = list(registers)
                         values[point.key] = self.profile.decode(point.key, registers)
+                for index in (1, 2, 3):
+                    power = values.get(f"load_l{index}_power")
+                    voltage = values.get(f"load_l{index}_voltage")
+                    if power is not None and voltage and voltage > 1:
+                        values[f"load_l{index}_current"] = abs(power) / voltage
                 self._values = values
                 self._raw_values = raw_values
                 self._last_ok = datetime.now(UTC)

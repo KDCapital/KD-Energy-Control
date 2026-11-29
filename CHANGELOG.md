@@ -3,6 +3,19 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.19.3] — 2026-11-29
+
+### Toegevoegd
+
+- Deye loadport-registers: loadvermogen L1/L2/L3 (`650–652`), loadspanning
+  L1/L2/L3 (`644–646`) en afgeleide loadstromen per fase.
+- `TODO/DEYE_PLUGIN.md` met alle resterende werkzaamheden voor de Deye-plugin.
+
+### Opmerking
+
+- De loadregisters moeten nog tegen het display worden gecontroleerd.
+- Per-fase loadlimiet-handhaving volgt nadat de metingen zijn gevalideerd.
+
 ## [1.19.2] — 2026-11-28
 
 ### Toegevoegd

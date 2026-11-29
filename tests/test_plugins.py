@@ -763,3 +763,20 @@ def test_deye_inverter_limits_in_diagnostics() -> None:
     assert limits["load_limit_a"] == 18
     assert limits["grid_fuse_a"] == 16
     assert limits["load_fuse_a"] == 20
+
+
+def test_deye_load_phase_registers_in_profile() -> None:
+    profile = profile_for("deye-sun-12k-sg05lp3-eu-sm2")
+    assert profile is not None
+    expected = {
+        "load_l1_power": 650,
+        "load_l2_power": 651,
+        "load_l3_power": 652,
+        "load_l1_voltage": 644,
+        "load_l2_voltage": 645,
+        "load_l3_voltage": 646,
+    }
+    for key, address in expected.items():
+        point = profile.point(key)
+        assert point is not None
+        assert point.address == address
