@@ -3,6 +3,21 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.19.1] — 2026-11-28
+
+### Gewijzigd
+
+- Deye-velden eenduidig hernoemd:
+  - `inverter_grid_fuse_a`
+  - `inverter_grid_limit_a`
+  - `inverter_load_fuse_a`
+  - `inverter_load_limit_a`
+  - `inverter_load_phases`
+- Dubbele `grid_phases` en `voltage_v` uit de Deye-opties verwijderd;
+  netfasen/spanning blijven in de siteconfiguratie.
+- Diagnostiek gebruikt nu `inverter_limits` in plaats van `site_limits`.
+- Oude 1.19.0-optienamen worden nog gelezen voor bestaande configuraties.
+
 ## [1.19.0] — 2026-11-28
 
 ### Toegevoegd

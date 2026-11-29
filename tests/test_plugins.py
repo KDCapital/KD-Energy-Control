@@ -409,11 +409,11 @@ def test_setup_complete_deye_creates_pv_and_battery(tmp_path) -> None:
                 "host": "127.0.0.1",
                 "port": 1,
                 "unit_id": 1,
-                "grid_fuse_a": 16,
-                "grid_limit_a": 15,
-                "load_fuse_a": 20,
-                "load_limit_a": 18,
-                "load_phases": 3,
+                "inverter_grid_fuse_a": 16,
+                "inverter_grid_limit_a": 15,
+                "inverter_load_fuse_a": 20,
+                "inverter_load_limit_a": 18,
+                "inverter_load_phases": 3,
             },
         )
         assert response.status_code == 200
@@ -424,8 +424,8 @@ def test_setup_complete_deye_creates_pv_and_battery(tmp_path) -> None:
         adapter = next(item for item in runtime.config.adapters if item.id == data["adapter_id"])
         assert adapter.type == "deye"
         assert adapter.options["profile"] == "deye-sun-12k-sg05lp3-eu-sm2"
-        assert adapter.options["grid_limit_a"] == 15
-        assert adapter.options["load_fuse_a"] == 20
+        assert adapter.options["inverter_grid_limit_a"] == 15
+        assert adapter.options["inverter_load_fuse_a"] == 20
 
 
 def test_deye_ct_meter_uses_three_phase_values() -> None:
@@ -745,23 +745,21 @@ async def test_deye_stop_remote_mode_reports_disabled() -> None:
 
 
 
-def test_deye_site_limits_in_diagnostics() -> None:
+def test_deye_inverter_limits_in_diagnostics() -> None:
     config = AdapterConfig(
         id="deye", type="deye", enabled=True,
         options={
             "profile": "deye-sun-12k-sg05lp3-eu-sm2",
-            "grid_fuse_a": 16,
-            "grid_limit_a": 15,
-            "grid_phases": 3,
-            "load_fuse_a": 20,
-            "load_limit_a": 18,
-            "load_phases": 3,
-            "voltage_v": 230,
+            "inverter_grid_fuse_a": 16,
+            "inverter_grid_limit_a": 15,
+            "inverter_load_fuse_a": 20,
+            "inverter_load_limit_a": 18,
+            "inverter_load_phases": 3,
         },
     )
     adapter = DeyeAdapter(config, [])
-    limits = adapter.diagnostics()["site_limits"]
-    assert limits["grid_phase_limit_w"] == 3450
-    assert limits["load_phase_limit_w"] == 4140
+    limits = adapter.diagnostics()["inverter_limits"]
+    assert limits["grid_limit_a"] == 15
+    assert limits["load_limit_a"] == 18
     assert limits["grid_fuse_a"] == 16
     assert limits["load_fuse_a"] == 20

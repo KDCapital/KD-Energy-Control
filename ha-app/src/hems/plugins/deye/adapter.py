@@ -45,13 +45,30 @@ class DeyeAdapter(Adapter):
             raise ValueError("Geen Deye-modelprofiel gevonden")
         self.profile: DeyeProfile = profile
         self.rated_power_w = max(1, int(profile.rated_power_w or 12000))
-        self.grid_fuse_a = max(0.1, self._option_float(opts, "grid_fuse_a", 16.0))
-        self.grid_limit_a = max(0.1, min(self.grid_fuse_a, self._option_float(opts, "grid_limit_a", self.grid_fuse_a)))
-        self.grid_phases = max(1, min(3, self._option_int(opts, "grid_phases", 3)))
-        self.load_fuse_a = max(0.1, self._option_float(opts, "load_fuse_a", 16.0))
-        self.load_limit_a = max(0.1, min(self.load_fuse_a, self._option_float(opts, "load_limit_a", self.load_fuse_a)))
-        self.load_phases = max(1, min(3, self._option_int(opts, "load_phases", 3)))
-        self.grid_voltage_v = max(100.0, self._option_float(opts, "voltage_v", 230.0))
+        # Nieuwe expliciete namen; oude 1.19.0-opties blijven leesbaar.
+        self.inverter_grid_fuse_a = max(
+            0.1, self._option_float(opts, "inverter_grid_fuse_a", self._option_float(opts, "grid_fuse_a", 16.0))
+        )
+        self.inverter_grid_limit_a = max(
+            0.1,
+            min(
+                self.inverter_grid_fuse_a,
+                self._option_float(opts, "inverter_grid_limit_a", self._option_float(opts, "grid_limit_a", self.inverter_grid_fuse_a)),
+            ),
+        )
+        self.inverter_load_fuse_a = max(
+            0.1, self._option_float(opts, "inverter_load_fuse_a", self._option_float(opts, "load_fuse_a", 16.0))
+        )
+        self.inverter_load_limit_a = max(
+            0.1,
+            min(
+                self.inverter_load_fuse_a,
+                self._option_float(opts, "inverter_load_limit_a", self._option_float(opts, "load_limit_a", self.inverter_load_fuse_a)),
+            ),
+        )
+        self.inverter_load_phases = max(
+            1, min(3, self._option_int(opts, "inverter_load_phases", self._option_int(opts, "load_phases", 3)))
+        )
         self.pv_assets = [asset for asset in assets if asset.kind is AssetKind.PV_INVERTER]
         self.battery_assets = [asset for asset in assets if asset.kind is AssetKind.BATTERY]
         self.grid_assets = [asset for asset in assets if asset.kind is AssetKind.GRID_METER]
@@ -276,16 +293,12 @@ class DeyeAdapter(Adapter):
                 "last_read_at": self._last_ok.isoformat() if self._last_ok else None,
                 "read_only": True,
                 "ct_as_grid_meter": self.ct_as_grid_meter,
-                "site_limits": {
-                    "grid_fuse_a": self.grid_fuse_a,
-                    "grid_limit_a": self.grid_limit_a,
-                    "grid_phases": self.grid_phases,
-                    "load_fuse_a": self.load_fuse_a,
-                    "load_limit_a": self.load_limit_a,
-                    "load_phases": self.load_phases,
-                    "voltage_v": self.grid_voltage_v,
-                    "grid_phase_limit_w": self.grid_limit_a * self.grid_voltage_v,
-                    "load_phase_limit_w": self.load_limit_a * self.grid_voltage_v,
+                "inverter_limits": {
+                    "grid_fuse_a": self.inverter_grid_fuse_a,
+                    "grid_limit_a": self.inverter_grid_limit_a,
+                    "load_fuse_a": self.inverter_load_fuse_a,
+                    "load_limit_a": self.inverter_load_limit_a,
+                    "load_phases": self.inverter_load_phases,
                 },
                 "decoded": dict(self._values),
                 "points": [

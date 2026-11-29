@@ -1581,13 +1581,11 @@ function renderDeviceConnection() {
     ${isSerial ? `<label><span>Seriële poort</span><input type="text" id="deviceSerialPort" value="${esc(setup.values.device || "/dev/ttyUSB0")}" placeholder="/dev/ttyUSB0"></label><label><span>Baudrate</span><input type="number" id="deviceBaudrate" value="${esc(setup.values.baudrate || 9600)}"></label>` : ""}
     ${(isDeye || isRaedian || isAlfen) ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>` : ""}
     ${isDeye ? `<label><span>Solarman logger-serial</span><input type="number" id="deviceSerial" value="${esc(setup.values.logger_serial || "")}" placeholder="alleen bij Solarman"></label>
-    <label><span>Netzekering per fase (A)</span><input type="number" step="0.1" id="deviceGridFuse" value="${esc(setup.values.grid_fuse_a ?? 16)}"></label>
-    <label><span>Netlimiet per fase (A)</span><input type="number" step="0.1" id="deviceGridLimit" value="${esc(setup.values.grid_limit_a ?? 16)}"></label>
-    <label><span>Netfasen</span><select id="deviceGridPhases"><option value="1" ${setup.values.grid_phases === 1 ? "selected" : ""}>1-fase</option><option value="3" ${setup.values.grid_phases !== 1 ? "selected" : ""}>3-fase</option></select></label>
-    <label><span>Loadzekering per fase (A)</span><input type="number" step="0.1" id="deviceLoadFuse" value="${esc(setup.values.load_fuse_a ?? 16)}"></label>
-    <label><span>Loadlimiet per fase (A)</span><input type="number" step="0.1" id="deviceLoadLimit" value="${esc(setup.values.load_limit_a ?? 16)}"></label>
-    <label><span>Loadfasen</span><select id="deviceLoadPhases"><option value="1" ${setup.values.load_phases === 1 ? "selected" : ""}>1-fase</option><option value="3" ${setup.values.load_phases !== 1 ? "selected" : ""}>3-fase</option></select></label>
-    <label><span>Fasespanning (V)</span><input type="number" step="1" id="deviceVoltage" value="${esc(setup.values.voltage_v ?? 230)}"></label>` : ""}
+    <label><span>Inverter netingang zekering/fase (A)</span><input type="number" step="0.1" id="deviceInverterGridFuse" value="${esc(setup.values.inverter_grid_fuse_a ?? 16)}"></label>
+    <label><span>Inverter netingang limiet/fase (A)</span><input type="number" step="0.1" id="deviceInverterGridLimit" value="${esc(setup.values.inverter_grid_limit_a ?? 16)}"></label>
+    <label><span>Inverter loaduitgang zekering/fase (A)</span><input type="number" step="0.1" id="deviceInverterLoadFuse" value="${esc(setup.values.inverter_load_fuse_a ?? 16)}"></label>
+    <label><span>Inverter loaduitgang limiet/fase (A)</span><input type="number" step="0.1" id="deviceInverterLoadLimit" value="${esc(setup.values.inverter_load_limit_a ?? 16)}"></label>
+    <label><span>Loaduitgang fasen</span><select id="deviceInverterLoadPhases"><option value="1" ${setup.values.inverter_load_phases === 1 ? "selected" : ""}>1-fase</option><option value="3" ${setup.values.inverter_load_phases !== 1 ? "selected" : ""}>3-fase</option></select></label>` : ""}
     ${isHomeWizard ? `<label><span>API-versie</span><select id="deviceApiVersion"><option value="1" ${setup.values.api_version === "1" ? "selected" : ""}>v1 · lokaal, geen token</option><option value="2" ${setup.values.api_version !== "1" ? "selected" : ""}>v2 · HTTPS + token</option></select></label>
     <label><span>API-token (v2)</span><input type="password" id="deviceToken" value="${esc(setup.values.token || "")}"></label>` : ""}
   `;
@@ -1620,13 +1618,11 @@ function collectDeviceConnection() {
     api_version: $("#deviceApiVersion")?.value || setup.values.api_version || "2",
     token: $("#deviceToken")?.value?.trim() || "",
     ct_as_grid_meter: setup.values.ct_as_grid_meter === true,
-    grid_fuse_a: Number($("#deviceGridFuse")?.value || setup.values.grid_fuse_a || 16),
-    grid_limit_a: Number($("#deviceGridLimit")?.value || setup.values.grid_limit_a || 16),
-    grid_phases: Number($("#deviceGridPhases")?.value || setup.values.grid_phases || 3),
-    load_fuse_a: Number($("#deviceLoadFuse")?.value || setup.values.load_fuse_a || 16),
-    load_limit_a: Number($("#deviceLoadLimit")?.value || setup.values.load_limit_a || 16),
-    load_phases: Number($("#deviceLoadPhases")?.value || setup.values.load_phases || 3),
-    voltage_v: Number($("#deviceVoltage")?.value || setup.values.voltage_v || 230),
+    inverter_grid_fuse_a: Number($("#deviceInverterGridFuse")?.value || setup.values.inverter_grid_fuse_a || 16),
+    inverter_grid_limit_a: Number($("#deviceInverterGridLimit")?.value || setup.values.inverter_grid_limit_a || 16),
+    inverter_load_fuse_a: Number($("#deviceInverterLoadFuse")?.value || setup.values.inverter_load_fuse_a || 16),
+    inverter_load_limit_a: Number($("#deviceInverterLoadLimit")?.value || setup.values.inverter_load_limit_a || 16),
+    inverter_load_phases: Number($("#deviceInverterLoadPhases")?.value || setup.values.inverter_load_phases || 3),
     enabled: setup.values.enabled !== false,
   };
   return setup.values;
@@ -1716,13 +1712,11 @@ async function openDeviceEdit(adapterId) {
       token: options.token || "",
       api_version: options.api_version || "2",
       ct_as_grid_meter: options.ct_as_grid_meter === true,
-      grid_fuse_a: options.grid_fuse_a || 16,
-      grid_limit_a: options.grid_limit_a || 16,
-      grid_phases: options.grid_phases || 3,
-      load_fuse_a: options.load_fuse_a || 16,
-      load_limit_a: options.load_limit_a || 16,
-      load_phases: options.load_phases || 3,
-      voltage_v: options.voltage_v || 230,
+      inverter_grid_fuse_a: options.inverter_grid_fuse_a || options.grid_fuse_a || 16,
+      inverter_grid_limit_a: options.inverter_grid_limit_a || options.grid_limit_a || 16,
+      inverter_load_fuse_a: options.inverter_load_fuse_a || options.load_fuse_a || 16,
+      inverter_load_limit_a: options.inverter_load_limit_a || options.load_limit_a || 16,
+      inverter_load_phases: options.inverter_load_phases || options.load_phases || 3,
       enabled: adapter.enabled !== false,
     };
     state.setup.assetNames = Object.fromEntries(assets.map((asset) => [asset.id, asset.name]));
@@ -1802,13 +1796,11 @@ async function saveDevice() {
         token: values.token,
         api_version: values.api_version,
         ct_as_grid_meter: Boolean(values.ct_as_grid_meter),
-        grid_fuse_a: values.grid_fuse_a,
-        grid_limit_a: values.grid_limit_a,
-        grid_phases: values.grid_phases,
-        load_fuse_a: values.load_fuse_a,
-        load_limit_a: values.load_limit_a,
-        load_phases: values.load_phases,
-        voltage_v: values.voltage_v,
+        inverter_grid_fuse_a: values.inverter_grid_fuse_a,
+        inverter_grid_limit_a: values.inverter_grid_limit_a,
+        inverter_load_fuse_a: values.inverter_load_fuse_a,
+        inverter_load_limit_a: values.inverter_load_limit_a,
+        inverter_load_phases: values.inverter_load_phases,
         enabled: values.enabled !== false,
         asset_names: state.setup.assetNames || {},
       },
