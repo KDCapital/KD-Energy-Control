@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.17.4] — 2026-11-28
+
+### Opgelost
+
+- De fallback-test zet nu **vóór** Remote Mode een tijdelijke `108 = 6 A`
+  maximum laadstroom. Met `108 = 0` weigerde de inverter de charge-modus te
+  activeren, waardoor de test nooit bij de watchdog kwam.
+- De oorspronkelijke `108`-waarde wordt na de test hersteld.
+
 ## [1.17.3] — 2026-11-28
 
 ### Opgelost

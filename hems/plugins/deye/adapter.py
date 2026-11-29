@@ -1103,6 +1103,16 @@ class DeyeAdapter(Adapter):
             "message": "Fallback-test gestart; heartbeat wordt opzettelijk gestopt",
         }
         state = self._remote_test
+        # Een max. laadstroom van 0 kan de charge-modus blokkeren. Zet vooraf
+        # een veilige cap; de oorspronkelijke waarde wordt later hersteld.
+        try:
+            async with self._io_lock:
+                await self._transport.write_holding(108, 6)
+                await asyncio.sleep(0.1)
+        except Exception as exc:
+            state.update(status="failed", message=f"Fallback-test current cap mislukt: {exc}")
+            await self._restore_fallback_settings(state)
+            return dict(state)
         ok = await self._enable_remote_for_test(
             state,
             setpoint=-25,
@@ -1127,8 +1137,6 @@ class DeyeAdapter(Adapter):
             return dict(state)
         try:
             async with self._io_lock:
-                await self._transport.write_holding(108, 6)
-                await asyncio.sleep(0.1)
                 await self._transport.write_holding(172, 3)
                 await asyncio.sleep(0.1)
                 # De watchdog pas als laatste armeren: eerdere mode/charge-
