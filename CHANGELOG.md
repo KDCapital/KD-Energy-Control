@@ -3,6 +3,18 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.20.1] — 2026-11-29
+
+### Gewijzigd
+
+- De ERE-pagina is omgebouwd naar dezelfde wizardstijl als de contractwizard:
+  **Verbinden → Toegang → Status**.
+- De handmatige ERE-tariefinvoer en handmatige providerkeuze zijn uit de UI
+  verwijderd. De bestaande `rate_eur_kwh` blijft alleen als compatibiliteitsveld
+  bestaan en wordt bij opslaan op `0` gezet.
+- De ERE-status toont nu of Joulo gekoppeld is en de ERE-wizard heeft een
+  eigen opslaan/test/ververs-flow.
+
 ## [1.20.0] — 2026-11-29
 
 ### Toegevoegd

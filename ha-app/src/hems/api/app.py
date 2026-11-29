@@ -366,6 +366,9 @@ def create_app(
     async def put_config(config: HemsConfig) -> dict[str, Any]:
         if not config.ere.api_token:
             config.ere.api_token = runtime.config.ere.api_token
+        # De handmatige ERE-rekenmethode is tijdelijk verwijderd. Joulo levert
+        # de positie; de lokale ERE-creditberekening staat daarom op 0.
+        config.ere.rate_eur_kwh = 0.0
         try:
             save_config(config, settings.resolved_config_file)
         except OSError as exc:

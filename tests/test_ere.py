@@ -58,6 +58,7 @@ def test_config_redacts_and_preserves_joulo_token(tmp_path) -> None:
     config.ere.enabled = True
     config.ere.provider = "joulo"
     config.ere.api_token = "jpt_secret"
+    config.ere.rate_eur_kwh = 0.05
     runtime = HemsRuntime(settings, config, store)
     client = TestClient(create_app(runtime, settings, store, start_runtime=False))
     with client:
@@ -72,3 +73,4 @@ def test_config_redacts_and_preserves_joulo_token(tmp_path) -> None:
         saved = client.put("/api/config", json=body)
         assert saved.status_code == 200
         assert runtime.config.ere.api_token == "jpt_secret"
+        assert runtime.config.ere.rate_eur_kwh == 0.0

@@ -29,6 +29,7 @@ const state = {
   wizardSourceChosen: false,
   discovery: { devices: [], tokens: {}, messages: {}, scannedAt: null },
   diagnosticsAuto: false,
+  ereStep: "connect",
   diagnosticsRegister: { address: 1100, count: 64, result: "Nog niet uitgelezen." },
   setup: {
     categories: [], plugins: [], models: [], step: "category",
@@ -1161,7 +1162,7 @@ function showSettingsSection(section) {
   $$("#configForm .settings-section").forEach((node) => node.classList.toggle("active", node.dataset.section === section));
   $$("#settingsNav button").forEach((button) => button.classList.toggle("active", button.dataset.settings === section));
   if (section === "adapters") { loadDiscovery(); loadDeviceSetup(); }
-  if (section === "declaratie") { loadEre(); }
+  if (section === "declaratie") { showEreStep(state.ereStep || "connect"); loadEre(); }
 }
 const ADAPTER_FIELDS = {
   homewizard_p1: [
@@ -2029,6 +2030,8 @@ async function loadEre(force = false) {
     if (price !== undefined && price !== null) rows.push(`Marktprijs: ${euro(price)}/ERE`);
     if (data.fetched_at) rows.push(`Opgehaald: ${timeLabel(data.fetched_at)}`);
     box.textContent = rows.join("\n");
+    const badge = $("#ereWizardState");
+    if (badge) { badge.textContent = "Gekoppeld"; badge.className = "status-pill ok"; }
   } catch (error) {
     box.textContent = error.message;
   }
@@ -2042,6 +2045,26 @@ async function testEre() {
     if (box) box.textContent = `Joulo OK · ${data.chargers} laadpaal/laadpalen gevonden`;
   } catch (error) {
     if (box) box.textContent = error.message;
+  }
+}
+
+function showEreStep(step) {
+  const allowed = ["connect", "token", "status"];
+  if (!allowed.includes(step)) step = "connect";
+  state.ereStep = step;
+  $$("#ereWizard [data-ere-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.erePanel === step));
+  $$("#ereWizard [data-ere-indicator]").forEach((item) => {
+    const current = allowed.indexOf(step);
+    const index = allowed.indexOf(item.dataset.ereIndicator);
+    item.classList.toggle("active", item.dataset.ereIndicator === step);
+    item.classList.toggle("complete", index >= 0 && index < current);
+  });
+  const cfg = state.config?.ere;
+  const badge = $("#ereWizardState");
+  if (badge) {
+    const configured = Boolean(cfg?.api_token_set);
+    badge.textContent = !cfg?.enabled ? "Uit" : configured ? "Gekoppeld" : "Token nodig";
+    badge.className = `status-pill ${!cfg?.enabled ? "muted" : configured ? "ok" : "warn"}`;
   }
 }
 
@@ -2083,6 +2106,13 @@ function initSettings() {
   });
   $("#ereTestBtn")?.addEventListener("click", testEre);
   $("#ereRefreshBtn")?.addEventListener("click", () => loadEre(true));
+  $("#ereSaveBtn")?.addEventListener("click", async () => { await saveConfig(); await loadEre(true); });
+  $("#ereWizard")?.addEventListener("click", (event) => {
+    const next = event.target.closest("[data-ere-next]");
+    if (next) { showEreStep(next.dataset.ereNext); return; }
+    const back = event.target.closest("[data-ere-back]");
+    if (back) showEreStep(back.dataset.ereBack);
+  });
   $("#devicePreviewBtn")?.addEventListener("click", previewDevice);
   $("#deviceSaveBtn")?.addEventListener("click", saveDevice);
   $("#discoveryScanBtn")?.addEventListener("click", scanDiscovery);

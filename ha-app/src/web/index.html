@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.20.0">
-  <script src="static/app.js?v=1.20.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.20.1">
+  <script src="static/app.js?v=1.20.1" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -559,24 +559,61 @@
           </section>
 
           <section class="settings-section" data-section="declaratie">
-            <h2>ERE en declaratie</h2>
-            <div class="form-grid">
-              <label class="check-line"><input type="checkbox" data-config="ere.enabled"><span>ERE-vergoeding registreren</span></label>
-              <label><span>ERE-tarief (€/kWh)</span><input type="number" step="0.001" data-config="ere.rate_eur_kwh"></label>
-              <label><span>Inboekdienst / provider</span><select data-config="ere.provider"><option value="joulo">Joulo</option><option value="">Handmatig</option></select></label>
-              <label><span>Joulo API-token</span><input type="password" data-config="ere.api_token" autocomplete="off" placeholder="leeg laten = bestaande token behouden"></label>
-              <label><span>Joulo API-URL</span><input type="text" data-config="ere.base_url"></label>
-              <label><span>Verversinterval ERE (s)</span><input type="number" step="60" data-config="ere.refresh_interval_s"></label>
-              <label><span>ERE-boekjaar</span><input type="number" step="1" data-config="ere.year" placeholder="huidig jaar"></label>
-              <label class="check-line"><input type="checkbox" data-config="ere.require_mid_meter"><span>Alleen met geïntegreerde MID-meter</span></label>
-              <label><span>Vaste kosten per kWh (€)</span><input type="number" step="0.001" data-config="ledger.fixed_cost_per_kwh"></label>
-              <label><span>Toerekeningsregel</span><select data-config="ledger.allocation_rule"><option value="proportional">Proportioneel</option><option value="priority">Prioriteitsreeks</option></select></label>
+            <div class="panel-head">
+              <div>
+                <p class="eyebrow">ERE</p>
+                <h2>ERE via Joulo</h2>
+                <p class="form-note">Koppel je Joulo-account en lees je ERE-positie, openstaande verkopen en marktprijs uit.</p>
+              </div>
+              <span class="status-pill" id="ereWizardState">Niet gekoppeld</span>
             </div>
-            <div class="diag-actions">
-              <button class="secondary-btn" type="button" id="ereTestBtn">Test Joulo</button>
-              <button class="secondary-btn" type="button" id="ereRefreshBtn">ERE verversen</button>
+            <div class="wizard" id="ereWizard">
+              <ol class="wizard-steps" aria-label="ERE-stappen">
+                <li data-ere-indicator="connect"><span>1</span>Verbinden</li>
+                <li data-ere-indicator="token"><span>2</span>Toegang</li>
+                <li data-ere-indicator="status"><span>3</span>Status</li>
+              </ol>
+
+              <div class="wizard-panel active" data-ere-panel="connect">
+                <h3>Koppel Joulo</h3>
+                <p class="form-note">Joulo verzorgt de ERE-boekingen. De HEMS-integratie leest je positie en marktprijs; er worden geen boekingen automatisch uitgevoerd.</p>
+                <label class="wizard-field"><span>Inboekdienst</span><select data-config="ere.provider"><option value="joulo">Joulo</option></select></label>
+                <label class="check-line"><input type="checkbox" data-config="ere.enabled"><span>ERE-koppeling inschakelen</span></label>
+                <div class="wizard-actions">
+                  <span class="muted">Je token staat veilig in de lokale configuratie.</span>
+                  <button class="primary-btn" type="button" data-ere-next="token">Volgende</button>
+                </div>
+              </div>
+
+              <div class="wizard-panel" data-ere-panel="token">
+                <h3>Joulo API-toegang</h3>
+                <p class="form-note">Maak een persoonlijke token aan in het Joulo-dashboard onder <strong>Developer → API</strong>. De token begint met <code>jpt_</code>.</p>
+                <div class="form-grid">
+                  <label><span>Joulo API-token</span><input type="password" data-config="ere.api_token" autocomplete="off" placeholder="leeg laten = bestaande token behouden"></label>
+                  <label><span>API-URL</span><input type="text" data-config="ere.base_url"></label>
+                  <label><span>Verversinterval (s)</span><input type="number" step="60" data-config="ere.refresh_interval_s"></label>
+                  <label><span>ERE-boekjaar</span><input type="number" step="1" data-config="ere.year" placeholder="huidig jaar"></label>
+                </div>
+                <div class="wizard-actions">
+                  <button class="secondary-btn" type="button" data-ere-back="connect">Terug</button>
+                  <button class="primary-btn" type="button" data-ere-next="status">Naar status</button>
+                </div>
+              </div>
+
+              <div class="wizard-panel" data-ere-panel="status">
+                <h3>Controleer de koppeling</h3>
+                <p class="form-note">Sla eerst de configuratie op als je de token hebt ingevoerd. Daarna kun je de verbinding testen en de ERE-positie verversen.</p>
+                <div class="wizard-actions">
+                  <button class="secondary-btn" type="button" data-ere-back="token">Terug</button>
+                  <span>
+                    <button class="secondary-btn" type="button" id="ereTestBtn">Test Joulo</button>
+                    <button class="secondary-btn" type="button" id="ereRefreshBtn">ERE verversen</button>
+                    <button class="primary-btn" type="button" id="ereSaveBtn">Opslaan</button>
+                  </span>
+                </div>
+                <pre class="diag-json" id="ereStatus">Nog niet opgehaald.</pre>
+              </div>
             </div>
-            <pre class="diag-json" id="ereStatus">Nog niet opgehaald.</pre>
           </section>
 
           <div class="settings-savebar">
