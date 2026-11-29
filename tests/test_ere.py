@@ -74,6 +74,6 @@ def test_config_redacts_and_preserves_joulo_token(tmp_path) -> None:
         saved = client.put("/api/config", json=body)
         assert saved.status_code == 200
         assert runtime.config.ere.api_token == "jpt_secret"
-        assert runtime.config.ere.rate_eur_kwh == 0.0
+        assert runtime.config.ere.rate_eur_kwh == 0.05
         assert runtime.config.ere.enabled is True
         assert runtime.config.ere.year is None

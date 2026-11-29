@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.21.0] — 2026-11-29
+
+### Toegevoegd
+
+- **Vergoedingen & ERE** vervangt de oude ERE/declaratie-ingang.
+- E-Flux-vergoedingsmodel:
+  - vast tarief per kWh;
+  - dynamisch: (uurmarktprijs + vaste toeslag) × (1 + btw);
+  - vast back-uptarief bij ontbrekende of nul marktprijs;
+  - negatieve marktprijs = €0 energiedeel, toeslag en btw blijven gelden.
+- Vergoeding wordt per EV-sessie tijdsgewogen berekend en als ERE-credit
+  opgeslagen.
+- Wizardstap **Vergoeding** toegevoegd; de samenvatting toont het gekozen model.
+
 ## [1.20.8] — 2026-11-29
 
 ### Gewijzigd

@@ -2045,6 +2045,12 @@ async function loadEre(force = false) {
   }
 }
 
+function renderEreCompensation() {
+  const mode = $("#ereWizard [data-config=\"ere.compensation_mode\"]")?.value || state.config?.ere?.compensation_mode || "fixed";
+  $$("#ereWizard [data-ere-fixed]").forEach((node) => node.classList.toggle("hidden", mode !== "fixed"));
+  $$("#ereWizard [data-ere-dynamic]").forEach((node) => node.classList.toggle("hidden", mode !== "dynamic"));
+}
+
 function renderEreState() {
   const cfg = state.config?.ere;
   const configured = Boolean(cfg?.api_token_set);
@@ -2058,11 +2064,17 @@ function renderEreState() {
   const title = $("#ereCurrentTitle");
   const sub = $("#ereCurrentSub");
   if (title) title.textContent = "Joulo";
-  if (sub) sub.textContent = configured ? `API-token gekoppeld · boekjaar automatisch (${new Date().getFullYear()})` : "Nog geen token";
+  if (sub) {
+    const mode = cfg?.compensation_mode === "dynamic"
+      ? `Dynamisch · toeslag € ${Number(cfg.dynamic_surcharge_eur_kwh || 0).toFixed(3)}/kWh · btw ${Number(cfg.dynamic_vat_pct || 0).toFixed(0)}%`
+      : `Vast tarief € ${Number(cfg?.rate_eur_kwh || 0).toFixed(3)}/kWh`;
+    sub.textContent = configured ? `${mode} · boekjaar automatisch (${new Date().getFullYear()})` : "Nog geen token";
+  }
+  renderEreCompensation();
 }
 
 function showEreStep(step, editing = false) {
-  const allowed = ["connect", "token", "status"];
+  const allowed = ["connect", "token", "compensation", "status"];
   if (!allowed.includes(step)) step = "connect";
   state.ereStep = step;
   if (editing) state.ereEditing = true;
@@ -2113,6 +2125,7 @@ function initSettings() {
     catch (error) { toast(error.message, "err"); }
   });
   $("#ereEditBtn")?.addEventListener("click", () => { state.ereEditing = true; showEreStep("connect", true); });
+  $("#ereWizard [data-config=\"ere.compensation_mode\"]")?.addEventListener("change", renderEreCompensation);
   $("#ereRefreshBtn")?.addEventListener("click", async () => { if (await saveConfig()) await loadEre(true); });
   $("#ereSaveBtn")?.addEventListener("click", async () => { await saveConfig(); });
   $("#ereWizard")?.addEventListener("click", (event) => {

@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.20.8"
+VERSION = "1.21.0"
 
 
 # ---------------------------------------------------------------------------
@@ -408,7 +408,11 @@ class LedgerConfig(BaseModel):
 class EreConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool = True
+    compensation_mode: Literal["fixed", "dynamic"] = "fixed"
     rate_eur_kwh: float = 0.0
+    dynamic_surcharge_eur_kwh: float = 0.0
+    dynamic_vat_pct: float = 21.0
+    backup_rate_eur_kwh: float = 0.0
     provider: str = "joulo"
     api_token: str = ""
     api_token_set: bool = Field(default=False, exclude=True)
@@ -425,6 +429,13 @@ class EreConfig(BaseModel):
     refresh_interval_s: int = 900
     year: int | None = None
     require_mid_meter: bool = True
+
+    @field_validator("dynamic_vat_pct")
+    @classmethod
+    def _vat(cls, value: float) -> float:
+        if not 0.0 <= value <= 100.0:
+            raise ValueError("btw-percentage moet tussen 0 en 100 liggen")
+        return value
 
     @field_validator("refresh_interval_s")
     @classmethod

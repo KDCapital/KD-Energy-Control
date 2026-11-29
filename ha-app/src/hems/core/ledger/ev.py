@@ -32,6 +32,7 @@ from ..domain import (
     SessionStatus,
 )
 from ..timeutil import DEFAULT_TZ, UTC
+from .compensation import average_rate
 from .store import LedgerStore
 
 logger = logging.getLogger(__name__)
@@ -80,8 +81,33 @@ class EvCostService:
         fixed_cost = energy * self.config.ledger.fixed_cost_per_kwh
         total = energy_cost + fixed_cost
         has_mid = self._has_mid_meter(session.asset_id, session)
-        ere_allowed = self.config.ere.enabled and self.config.ere.rate_eur_kwh > 0 and (has_mid or not self.config.ere.require_mid_meter)
-        ere_amount = round(energy * self.config.ere.rate_eur_kwh, 6) if ere_allowed else 0.0
+        ere_allowed = self.config.ere.enabled and (has_mid or not self.config.ere.require_mid_meter)
+        compensation_rate = 0.0
+        compensation_detail: dict[str, float | str] = {
+            "mode": self.config.ere.compensation_mode,
+            "fixed_rate_eur_kwh": self.config.ere.rate_eur_kwh,
+            "surcharge_eur_kwh": self.config.ere.dynamic_surcharge_eur_kwh,
+            "vat_pct": self.config.ere.dynamic_vat_pct,
+            "backup_rate_eur_kwh": self.config.ere.backup_rate_eur_kwh,
+        }
+        if ere_allowed:
+            if self.config.ere.compensation_mode == "fixed":
+                compensation_rate = max(0.0, self.config.ere.rate_eur_kwh)
+            else:
+                price_slots = self.store.price_series(session.started_at, end).slots
+                average = average_rate(
+                    price_slots,
+                    mode="dynamic",
+                    fixed_rate_eur_kwh=self.config.ere.rate_eur_kwh,
+                    surcharge_eur_kwh=self.config.ere.dynamic_surcharge_eur_kwh,
+                    vat_pct=self.config.ere.dynamic_vat_pct,
+                    backup_rate_eur_kwh=self.config.ere.backup_rate_eur_kwh,
+                )
+                if average is None:
+                    average = max(0.0, self.config.ere.backup_rate_eur_kwh)
+                compensation_rate = average
+        compensation_detail["rate_eur_kwh"] = round(compensation_rate, 6)
+        ere_amount = round(energy * compensation_rate, 6)
         net = max(0.0, total - ere_amount)
         effective = total / energy if energy > 0 else 0.0
         breakdown = EvCostBreakdown(
@@ -99,6 +125,7 @@ class EvCostService:
                 "mid_meter": float(has_mid),
                 "allocated_kwh": round(alloc_energy, 6),
                 "fixed_cost_per_kwh": self.config.ledger.fixed_cost_per_kwh,
+                "ere_compensation": compensation_detail,
             },
         )
         session.cost = breakdown

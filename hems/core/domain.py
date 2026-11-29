@@ -802,7 +802,7 @@ class EvCostBreakdown(DomainModel):
     ere_eur: float = 0.0
     net_eur: float = 0.0
     effective_price_eur_kwh: float = 0.0
-    detail: dict[str, float] = Field(default_factory=dict)
+    detail: dict[str, Any] = Field(default_factory=dict)
 
 
 class EvSession(DomainModel):
