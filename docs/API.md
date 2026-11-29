@@ -143,7 +143,6 @@ fiscale kaders. Zij zijn administratieve ondersteuning, geen fiscaal advies.
 |---|---|---|
 | GET | `/api/ere` | Joulo ERE-position en laatst bekende marktprijs. Token wordt nooit teruggegeven. |
 | POST | `/api/ere/refresh` | Forceer een nieuwe Joulo-opvraag. |
-| POST | `/api/ere/test` | Test token en lijst het aantal laadpalen. |
 | GET | `/api/ere/price` | Publieke wekelijkse ERE-marktprijs. |
 
 De persoonlijke Joulo-token wordt in de configuratie opgeslagen maar door

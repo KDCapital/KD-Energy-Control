@@ -2041,17 +2041,6 @@ async function loadEre(force = false) {
   }
 }
 
-async function testEre() {
-  const box = $("#ereStatus");
-  if (box) box.textContent = "Joulo testen…";
-  try {
-    const data = await api("ere/test", { method: "POST" });
-    if (box) box.textContent = `Joulo OK · ${data.chargers} laadpaal/laadpalen gevonden`;
-  } catch (error) {
-    if (box) box.textContent = error.message;
-  }
-}
-
 function showEreStep(step) {
   const allowed = ["connect", "token", "status"];
   if (!allowed.includes(step)) step = "connect";
@@ -2108,7 +2097,6 @@ function initSettings() {
     try { await navigator.clipboard.writeText(JSON.stringify(diagnosticsData, null, 2)); toast("Diagnostiek gekopieerd.", "ok"); }
     catch (error) { toast(error.message, "err"); }
   });
-  $("#ereTestBtn")?.addEventListener("click", testEre);
   $("#ereRefreshBtn")?.addEventListener("click", () => loadEre(true));
   $("#ereSaveBtn")?.addEventListener("click", async () => { await saveConfig(); await loadEre(true); });
   $("#ereWizard")?.addEventListener("click", (event) => {

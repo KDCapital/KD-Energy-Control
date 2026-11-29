@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.20.5] — 2026-11-29
+
+### Gewijzigd
+
+- De aparte **Test Joulo**-knop is samengevoegd met **ERE verversen** tot
+  **Test & ververs**. Eén actie controleert de token en haalt direct de
+  ERE-positie, energie en marktprijs op.
+- Het overbodige `/api/ere/test`-endpoint is verwijderd.
+
 ## [1.20.4] — 2026-11-29
 
 ### Gewijzigd

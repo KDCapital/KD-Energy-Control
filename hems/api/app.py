@@ -436,19 +436,6 @@ def create_app(
     async def ere_refresh() -> dict[str, Any]:
         return await _ere_payload(True)
 
-    @app.post("/api/ere/test")
-    async def ere_test() -> dict[str, Any]:
-        try:
-            client = await _ere_client()
-            chargers = await client.chargers()
-        except JouloError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
-        return {
-            "ok": True,
-            "provider": "joulo",
-            "chargers": len(chargers.get("chargers", [])),
-        }
-
     @app.get("/api/ere/price")
     async def ere_price() -> dict[str, Any]:
         cfg = runtime.config.ere
