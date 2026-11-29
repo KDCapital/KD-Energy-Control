@@ -1754,7 +1754,7 @@ async function previewDevice() {
       box.innerHTML = `<p class="muted">${esc(result.message || "Geen preview beschikbaar.")}</p>`;
       return;
     }
-    const valuesHtml = Object.entries(result.values || {}).slice(0, 12).map(([key, value]) =>
+    const valuesHtml = Object.entries(result.values || {}).map(([key, value]) =>
       `<div><strong>${esc(num(value, 2))}</strong><span>${esc(key)}</span></div>`
     ).join("");
     const ctText = setup.plugin.id === "deye"

@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.19.4] — 2026-11-29
+
+### Opgelost
+
+- De Deye-preview in de setupwizard toont nu **alle** meetwaarden in plaats van
+  alleen de eerste 12.
+- Load L1/L2/L3-spanning, -vermogen en afgeleide -stroom zijn nu zichtbaar in
+  het testvenster.
+
 ## [1.19.3] — 2026-11-29
 
 ### Toegevoegd

@@ -74,6 +74,11 @@ class DeyePlugin(DevicePlugin):
             values: dict[str, float] = {}
             for point in profile.points:
                 values[point.key] = profile.decode(point.key, await transport.read_holding(point.address, point.count))
+            for index in (1, 2, 3):
+                power = values.get(f"load_l{index}_power")
+                voltage = values.get(f"load_l{index}_voltage")
+                if power is not None and voltage and voltage > 1:
+                    values[f"load_l{index}_current"] = abs(power) / voltage
             return {
                 "ok": True,
                 "model": profile.model,
