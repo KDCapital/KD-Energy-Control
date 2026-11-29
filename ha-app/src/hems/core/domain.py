@@ -573,6 +573,7 @@ class OptimizationParams(DomainModel):
     grid_phases: int = 3
     grid_voltage_v: float = 230.0
     grid_safety_margin_a: float = 1.0
+    inverter_grid_limit_w: float | None = None
     max_grid_import_w: float | None = None
     max_grid_export_w: float | None = None
     allow_export: bool = True
@@ -709,6 +710,8 @@ class OptimizerStatus(DomainModel):
 class SafetyStatus(DomainModel):
     last_check: datetime | None = None
     fuse_limit_a: float = 25.0
+    inverter_limit_a: float | None = None
+    effective_limit_a: float | None = None
     phase_currents_a: list[float] = Field(default_factory=list)
     max_current_a: float = 0.0
     headroom_a: float = 25.0

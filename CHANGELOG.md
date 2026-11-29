@@ -3,6 +3,23 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.19.2] — 2026-11-28
+
+### Toegevoegd
+
+- Effectieve netlimiet als minimum van de netbeheerder-aansluiting en de
+  inverter netingang.
+- Per-fase handhaving in de veiligheidsregelaar gebruikt nu de effectieve
+  limiet; de status toont `inverter_limit_a` en `effective_limit_a`.
+- De planner gebruikt de inverter netingang als extra totale import/exportcap.
+
+### Nog niet actief
+
+- Loaduitgangslimiet: alleen configuratie, omdat per-fase loadmetingen nog
+  ontbreken.
+- AC-side regeling en batterijsuppletie blijven uitgeschakeld tot de
+  regelaar en externe fallback zijn gebouwd.
+
 ## [1.19.1] — 2026-11-28
 
 ### Gewijzigd

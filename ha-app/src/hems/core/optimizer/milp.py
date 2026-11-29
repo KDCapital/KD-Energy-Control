@@ -68,7 +68,12 @@ def _limits(params: Any) -> _Limits:
     max_import = fuse_w
     if params.max_grid_import_w is not None:
         max_import = min(max_import, max(0.0, float(params.max_grid_import_w)))
+    inverter_limit = getattr(params, "inverter_grid_limit_w", None)
+    if inverter_limit is not None:
+        max_import = min(max_import, max(0.0, float(inverter_limit)))
     max_export = fuse_w
+    if inverter_limit is not None:
+        max_export = min(max_export, max(0.0, float(inverter_limit)))
     if params.max_grid_export_w is not None:
         max_export = min(max_export, max(0.0, float(params.max_grid_export_w)))
     return _Limits(max_import_w=max_import, max_export_w=max_export, fuse_w=fuse_w)
