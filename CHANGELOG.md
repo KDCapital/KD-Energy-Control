@@ -3,6 +3,14 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.20.4] — 2026-11-29
+
+### Gewijzigd
+
+- Het ERE-boekjaar wordt automatisch bepaald op het huidige kalenderjaar.
+  Het handmatige boekjaarveld is uit de wizard verwijderd.
+- Bestaande boekjaarwaarden worden bij opslaan op `null` gezet.
+
 ## [1.20.3] — 2026-11-29
 
 ### Opgelost

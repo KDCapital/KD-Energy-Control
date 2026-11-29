@@ -2016,7 +2016,7 @@ async function loadEre(force = false) {
     const price = data.price?.current?.mid_eur;
     const unsold = pos.unsold?.ere ?? 0;
     const rows = [
-      `Boekjaar: ${pos.compliance_year ?? "—"}`,
+      `Boekjaar: ${pos.compliance_year ?? new Date().getFullYear()} (automatisch)`,
       `Verwacht dit jaar: ${num(pos.year_ere ?? 0, 2)} ERE`,
       `Verwachte opbrengst: ${euro(pos.total_expected_eur ?? pos.ytd_expected_eur ?? 0)}`,
       `Beschikbaar: ${num(pos.allocatable_ere ?? 0, 2)} ERE`,

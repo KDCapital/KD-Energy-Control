@@ -370,6 +370,7 @@ def create_app(
         # de positie; de lokale ERE-creditberekening staat daarom op 0.
         config.ere.rate_eur_kwh = 0.0
         config.ere.enabled = True
+        config.ere.year = None
         try:
             save_config(config, settings.resolved_config_file)
         except OSError as exc:
@@ -397,7 +398,7 @@ def create_app(
             return dict(ere_cache["payload"])
         try:
             client = await _ere_client()
-            position = await client.ere_position(cfg.year)
+            position = await client.ere_position(datetime.now(UTC).year)
             try:
                 energy = await client.energy()
             except JouloError:
