@@ -24,7 +24,10 @@ class JouloClient:
         timeout_s: float = 15.0,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        self.token = token.strip()
+        token = token.strip()
+        if token.lower().startswith("bearer "):
+            token = token[7:].strip()
+        self.token = token
         self.base_url = base_url.rstrip("/")
         self.timeout_s = timeout_s
         self.transport = transport

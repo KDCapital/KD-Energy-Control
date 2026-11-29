@@ -22,7 +22,7 @@ def test_joulo_ere_position_and_auth() -> None:
         assert request.url.params.get("year") == "2026"
         return httpx.Response(200, json={"compliance_year": 2026, "year_ere": 12.5})
 
-    client = JouloClient("jpt_test", transport=httpx.MockTransport(handler))
+    client = JouloClient("Bearer jpt_test", transport=httpx.MockTransport(handler))
     data = asyncio.run(client.ere_position(2026))
     assert data["year_ere"] == 12.5
     assert seen == ["Bearer jpt_test"]

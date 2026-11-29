@@ -2027,6 +2027,11 @@ async function loadEre(force = false) {
       `Te ontvangen: ${num(pos.payable?.ere ?? 0, 2)} ERE · ${euro(pos.payable?.net_eur ?? 0)}`,
       `Gereserveerd: ${num(pos.reserved?.ere ?? 0, 2)} ERE · ${euro(pos.reserved?.net_eur ?? 0)}`,
     ];
+    if (data.energy) {
+      rows.push(`Totaal MID: ${num(data.energy.total_kwh ?? 0, 1)} kWh`);
+      rows.push(`Totaal ERE-credits: ${num(data.energy.total_ere_credits ?? 0, 2)}`);
+      rows.push(`Totaal alle kWh: ${num(data.energy.total_kwh_all ?? 0, 1)} kWh`);
+    }
     if (price !== undefined && price !== null) rows.push(`Marktprijs: ${euro(price)}/ERE`);
     if (data.fetched_at) rows.push(`Opgehaald: ${timeLabel(data.fetched_at)}`);
     box.textContent = rows.join("\n");

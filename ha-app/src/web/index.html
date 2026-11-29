@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.20.1">
-  <script src="static/app.js?v=1.20.1" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.20.2">
+  <script src="static/app.js?v=1.20.2" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -589,7 +589,7 @@
                 <h3>Joulo API-toegang</h3>
                 <p class="form-note">Maak een persoonlijke token aan in het Joulo-dashboard onder <strong>Developer → API</strong>. De token begint met <code>jpt_</code>.</p>
                 <div class="form-grid">
-                  <label><span>Joulo API-token</span><input type="password" data-config="ere.api_token" autocomplete="off" placeholder="leeg laten = bestaande token behouden"></label>
+                  <label><span>Joulo API-token</span><input type="password" data-config="ere.api_token" autocomplete="off" placeholder="jpt_… of Bearer jpt_…; leeg = bestaande token behouden"></label>
                   <label><span>API-URL</span><input type="text" data-config="ere.base_url"></label>
                   <label><span>Verversinterval (s)</span><input type="number" step="60" data-config="ere.refresh_interval_s"></label>
                   <label><span>ERE-boekjaar</span><input type="number" step="1" data-config="ere.year" placeholder="huidig jaar"></label>

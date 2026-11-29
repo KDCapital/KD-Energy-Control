@@ -401,6 +401,10 @@ def create_app(
         try:
             client = await _ere_client()
             position = await client.ere_position(cfg.year)
+            try:
+                energy = await client.energy()
+            except JouloError:
+                energy = None
             price = None
             if not force and ere_cache["price"] is not None and now - float(ere_cache["price_at"]) < 3600:
                 price = ere_cache["price"]
@@ -418,6 +422,7 @@ def create_app(
             "configured": True,
             "provider": "joulo",
             "position": position,
+            "energy": energy,
             "price": price,
             "fetched_at": datetime.now(UTC).isoformat(),
         }

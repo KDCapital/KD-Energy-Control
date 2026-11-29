@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.20.1"
+VERSION = "1.20.2"
 
 
 # ---------------------------------------------------------------------------
@@ -412,6 +412,14 @@ class EreConfig(BaseModel):
     provider: str = "joulo"
     api_token: str = ""
     api_token_set: bool = Field(default=False, exclude=True)
+
+    @field_validator("api_token")
+    @classmethod
+    def _api_token(cls, value: str) -> str:
+        token = value.strip()
+        if token.lower().startswith("bearer "):
+            token = token[7:].strip()
+        return token
     base_url: str = "https://api.joulo.nl/functions/v1/api"
     price_url: str = "https://joulo.nl/api/ere-price"
     refresh_interval_s: int = 900

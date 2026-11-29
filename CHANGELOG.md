@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.20.2] — 2026-11-29
+
+### Opgelost
+
+- Joulo-tokens worden genormaliseerd: zowel `jpt_...` als
+  `Bearer jpt_...` werkt. Voorheen werd `Bearer` dubbel toegevoegd.
+- De ERE-status haalt nu ook de Joulo-energietotalen op (MID-kWh, totaal-kWh
+  en ERE-credits).
+
 ## [1.20.1] — 2026-11-29
 
 ### Gewijzigd
