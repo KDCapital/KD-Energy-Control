@@ -31,6 +31,8 @@ const state = {
   diagnosticsAuto: false,
   ereStep: "connect",
   ereEditing: false,
+  compensationStep: "model",
+  compensationEditing: false,
   diagnosticsRegister: { address: 1100, count: 64, result: "Nog niet uitgelezen." },
   setup: {
     categories: [], plugins: [], models: [], step: "category",
@@ -1163,7 +1165,11 @@ function showSettingsSection(section) {
   $$("#configForm .settings-section").forEach((node) => node.classList.toggle("active", node.dataset.section === section));
   $$("#settingsNav button").forEach((button) => button.classList.toggle("active", button.dataset.settings === section));
   if (section === "adapters") { loadDiscovery(); loadDeviceSetup(); }
-  if (section === "declaratie") { showEreStep(state.ereStep || "connect"); renderEreState(); loadEre(); }
+  if (section === "declaratie") {
+    showEreStep(state.ereStep || "connect");
+    showCompensationStep(state.compensationStep || "model");
+    loadEre();
+  }
 }
 const ADAPTER_FIELDS = {
   homewizard_p1: [
@@ -1471,6 +1477,7 @@ async function saveConfig(event, options = {}) {
     const result = await api("config", { method: "PUT", body: config });
     state.config = result.config;
     state.ereEditing = false;
+    state.compensationEditing = false;
     state.setupCompleted = Boolean(result.config.setup_completed);
     state.wizardEditing = false;
     state.restartRequired = result.restart_required;
@@ -2046,9 +2053,25 @@ async function loadEre(force = false) {
 }
 
 function renderEreCompensation() {
-  const mode = $("#ereWizard [data-config=\"ere.compensation_mode\"]")?.value || state.config?.ere?.compensation_mode || "fixed";
-  $$("#ereWizard [data-ere-fixed]").forEach((node) => node.classList.toggle("hidden", mode !== "fixed"));
-  $$("#ereWizard [data-ere-dynamic]").forEach((node) => node.classList.toggle("hidden", mode !== "dynamic"));
+  const mode = $("#compensationWizard [data-config=\"ere.compensation_mode\"]")?.value || state.config?.ere?.compensation_mode || "fixed";
+  $$("#compensationWizard [data-compensation-fixed]").forEach((node) => node.classList.toggle("hidden", mode !== "fixed"));
+  $$("#compensationWizard [data-compensation-dynamic]").forEach((node) => node.classList.toggle("hidden", mode !== "dynamic"));
+}
+
+function renderCompensationSummary() {
+  const box = $("#compensationSummary");
+  if (!box) return;
+  const mode = $("#compensationWizard [data-config=\"ere.compensation_mode\"]")?.value || state.config?.ere?.compensation_mode || "fixed";
+  if (mode === "fixed") {
+    const rate = Number($("#compensationWizard [data-config=\"ere.rate_eur_kwh\"]")?.value || 0);
+    box.innerHTML = `<div><span>Model</span><strong>Vast tarief</strong></div><div><span>Tarief</span><strong>€ ${rate.toFixed(3)}/kWh</strong></div>`;
+  } else {
+    const surcharge = Number($("#compensationWizard [data-config=\"ere.dynamic_surcharge_eur_kwh\"]")?.value || 0);
+    const vat = Number($("#compensationWizard [data-config=\"ere.dynamic_vat_pct\"]")?.value || 0);
+    const interval = $("#compensationWizard [data-config=\"ere.dynamic_interval\"]")?.value || "hour";
+    const backup = Number($("#compensationWizard [data-config=\"ere.backup_rate_eur_kwh\"]")?.value || 0);
+    box.innerHTML = `<div><span>Model</span><strong>Dynamisch per ${interval === "quarter" ? "kwartier" : "uur"}</strong></div><div><span>Toeslag</span><strong>€ ${surcharge.toFixed(3)}/kWh</strong></div><div><span>Btw</span><strong>${vat.toFixed(0)}%</strong></div><div><span>Back-up</span><strong>€ ${backup.toFixed(3)}/kWh</strong></div>`;
+  }
 }
 
 function renderEreState() {
@@ -2064,17 +2087,39 @@ function renderEreState() {
   const title = $("#ereCurrentTitle");
   const sub = $("#ereCurrentSub");
   if (title) title.textContent = "Joulo";
-  if (sub) {
-    const mode = cfg?.compensation_mode === "dynamic"
-      ? `Dynamisch · ${cfg.dynamic_interval === "quarter" ? "kwartier" : "uur"} · toeslag € ${Number(cfg.dynamic_surcharge_eur_kwh || 0).toFixed(3)}/kWh · btw ${Number(cfg.dynamic_vat_pct || 0).toFixed(0)}%`
-      : `Vast tarief € ${Number(cfg?.rate_eur_kwh || 0).toFixed(3)}/kWh`;
-    sub.textContent = configured ? `${mode} · boekjaar automatisch (${new Date().getFullYear()})` : "Nog geen token";
-  }
+  if (sub) sub.textContent = configured ? `API-token gekoppeld · boekjaar automatisch (${new Date().getFullYear()})` : "Nog geen token";
   renderEreCompensation();
+  renderCompensationState();
+}
+
+function renderCompensationState() {
+  const cfg = state.config?.ere;
+  const mode = cfg?.compensation_mode || "fixed";
+  const configured = mode === "dynamic"
+    ? Number(cfg?.dynamic_surcharge_eur_kwh || 0) > 0 || Number(cfg?.backup_rate_eur_kwh || 0) > 0
+    : Number(cfg?.rate_eur_kwh || 0) > 0;
+  const badge = $("#compensationWizardState");
+  if (badge) {
+    badge.textContent = configured ? (mode === "dynamic" ? "Dynamisch" : "Vast") : "Niet ingesteld";
+    badge.className = `status-pill ${configured ? "ok" : "warn"}`;
+  }
+  $("#compensationCurrent")?.classList.toggle("hidden", !configured || state.compensationEditing);
+  $("#compensationWizard")?.classList.toggle("hidden", configured && !state.compensationEditing);
+  const title = $("#compensationCurrentTitle");
+  const sub = $("#compensationCurrentSub");
+  if (title) title.textContent = mode === "dynamic" ? "Dynamische vergoeding" : "Vaste vergoeding";
+  if (sub) {
+    if (mode === "dynamic") {
+      const interval = cfg?.dynamic_interval === "quarter" ? "kwartier" : "uur";
+      sub.textContent = `Per ${interval} · toeslag € ${Number(cfg?.dynamic_surcharge_eur_kwh || 0).toFixed(3)}/kWh · btw ${Number(cfg?.dynamic_vat_pct || 0).toFixed(0)}% · back-up € ${Number(cfg?.backup_rate_eur_kwh || 0).toFixed(3)}/kWh`;
+    } else {
+      sub.textContent = `€ ${Number(cfg?.rate_eur_kwh || 0).toFixed(3)}/kWh`;
+    }
+  }
 }
 
 function showEreStep(step, editing = false) {
-  const allowed = ["connect", "token", "compensation", "status"];
+  const allowed = ["connect", "token", "status"];
   if (!allowed.includes(step)) step = "connect";
   state.ereStep = step;
   if (editing) state.ereEditing = true;
@@ -2086,6 +2131,23 @@ function showEreStep(step, editing = false) {
     item.classList.toggle("complete", index >= 0 && index < current);
   });
   renderEreState();
+}
+
+function showCompensationStep(step, editing = false) {
+  const allowed = ["model", "review"];
+  if (!allowed.includes(step)) step = "model";
+  state.compensationStep = step;
+  if (editing) state.compensationEditing = true;
+  $$("#compensationWizard [data-compensation-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.compensationPanel === step));
+  $$("#compensationWizard [data-compensation-indicator]").forEach((item) => {
+    const current = allowed.indexOf(step);
+    const index = allowed.indexOf(item.dataset.compensationIndicator);
+    item.classList.toggle("active", item.dataset.compensationIndicator === step);
+    item.classList.toggle("complete", index >= 0 && index < current);
+  });
+  renderEreCompensation();
+  renderCompensationSummary();
+  renderCompensationState();
 }
 
 function initSettings() {
@@ -2125,9 +2187,17 @@ function initSettings() {
     catch (error) { toast(error.message, "err"); }
   });
   $("#ereEditBtn")?.addEventListener("click", () => { state.ereEditing = true; showEreStep("connect", true); });
-  $("#ereWizard [data-config=\"ere.compensation_mode\"]")?.addEventListener("change", renderEreCompensation);
   $("#ereRefreshBtn")?.addEventListener("click", async () => { if (await saveConfig()) await loadEre(true); });
   $("#ereSaveBtn")?.addEventListener("click", async () => { await saveConfig(); });
+  $("#compensationEditBtn")?.addEventListener("click", () => { state.compensationEditing = true; showCompensationStep("model", true); });
+  $("#compensationSaveBtn")?.addEventListener("click", async () => { await saveConfig(); });
+  $("#compensationWizard")?.addEventListener("click", (event) => {
+    const next = event.target.closest("[data-compensation-next]");
+    if (next) { showCompensationStep(next.dataset.compensationNext, true); return; }
+    const back = event.target.closest("[data-compensation-back]");
+    if (back) showCompensationStep(back.dataset.compensationBack, true);
+  });
+  $("#compensationWizard [data-config=\"ere.compensation_mode\"]")?.addEventListener("change", () => { renderEreCompensation(); renderCompensationSummary(); });
   $("#ereWizard")?.addEventListener("click", (event) => {
     const next = event.target.closest("[data-ere-next]");
     if (next) { showEreStep(next.dataset.ereNext, true); return; }

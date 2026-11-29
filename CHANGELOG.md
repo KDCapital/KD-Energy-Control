@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.21.2] — 2026-11-29
+
+### Gewijzigd
+
+- ERE-koppeling en laadvergoeding zijn nu twee aparte setups:
+  - **ERE via Joulo**: Verbinden → Toegang → Status.
+  - **Laadvergoeding**: Model → Controleren.
+- Beide hebben een eigen **Huidige setup**-kaart en **Wijzig**-knop.
+- De ERE-samenvatting toont geen vergoedingsvelden meer; de vergoeding heeft
+  een eigen samenvatting.
+
 ## [1.21.1] — 2026-11-29
 
 ### Gewijzigd

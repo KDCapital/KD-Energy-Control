@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.21.1">
-  <script src="static/app.js?v=1.21.1" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.21.2">
+  <script src="static/app.js?v=1.21.2" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -563,7 +563,14 @@
               <div>
                 <p class="eyebrow">ERE</p>
                 <h2>Vergoedingen &amp; ERE</h2>
-                <p class="form-note">Koppel je Joulo-account en stel de laadvergoeding in volgens het E-Flux-model.</p>
+                <p class="form-note">Beheer de Joulo-koppeling en de laadvergoeding apart van elkaar.</p>
+              </div>
+            </div>
+
+            <div class="panel-head">
+              <div>
+                <h3>ERE via Joulo</h3>
+                <p class="form-note">Lees je ERE-positie, openstaande verkopen en marktprijs uit.</p>
               </div>
               <span class="status-pill" id="ereWizardState">Niet gekoppeld</span>
             </div>
@@ -579,8 +586,7 @@
               <ol class="wizard-steps" aria-label="ERE-stappen">
                 <li data-ere-indicator="connect"><span>1</span>Verbinden</li>
                 <li data-ere-indicator="token"><span>2</span>Toegang</li>
-                <li data-ere-indicator="compensation"><span>3</span>Vergoeding</li>
-                <li data-ere-indicator="status"><span>4</span>Status</li>
+                <li data-ere-indicator="status"><span>3</span>Status</li>
               </ol>
 
               <div class="wizard-panel active" data-ere-panel="connect">
@@ -603,24 +609,6 @@
                 </div>
                 <div class="wizard-actions">
                   <button class="secondary-btn" type="button" data-ere-back="connect">Terug</button>
-                  <button class="primary-btn" type="button" data-ere-next="compensation">Naar vergoeding</button>
-                </div>
-              </div>
-
-              <div class="wizard-panel" data-ere-panel="compensation">
-                <h3>Laadvergoeding</h3>
-                <p class="form-note">Kies een vast tarief of het E-Flux dynamische model: (uurmarktprijs + vaste toeslag) × (1 + btw). Bij een ontbrekende of nul marktprijs wordt het back-uptarief gebruikt.</p>
-                <div class="form-grid">
-                  <label><span>Vergoedingsmodel</span><select data-config="ere.compensation_mode"><option value="fixed">Vast tarief per kWh</option><option value="dynamic">Dynamisch: marktprijs + toeslag</option></select></label>
-                  <label data-ere-fixed><span>Vast tarief (€/kWh)</span><input type="number" step="0.001" data-config="ere.rate_eur_kwh"></label>
-                  <label data-ere-dynamic><span>Vaste toeslag (€/kWh)</span><input type="number" step="0.001" data-config="ere.dynamic_surcharge_eur_kwh"></label>
-                  <label data-ere-dynamic><span>Btw op vergoeding (%)</span><input type="number" step="0.1" data-config="ere.dynamic_vat_pct"></label>
-                  <label data-ere-dynamic><span>Marktprijsinterval</span><select data-config="ere.dynamic_interval"><option value="hour">Per uur</option><option value="quarter">Per kwartier</option></select></label>
-                  <label data-ere-dynamic><span>Back-uptarief (€/kWh)</span><input type="number" step="0.001" data-config="ere.backup_rate_eur_kwh"></label>
-                </div>
-                <p class="form-note">De marktprijs is de EPEX-marktprijs exclusief btw en leveranciersopslag. De vaste toeslag dekt leveringskosten en energiebelasting; daarna wordt btw toegepast. Het back-uptarief wordt gebruikt als er geen bruikbare marktprijs is of als de marktprijs €0 is. Negatieve marktprijzen tellen als €0 energiedeel; toeslag en btw blijven gelden.</p>
-                <div class="wizard-actions">
-                  <button class="secondary-btn" type="button" data-ere-back="token">Terug</button>
                   <button class="primary-btn" type="button" data-ere-next="status">Naar status</button>
                 </div>
               </div>
@@ -629,13 +617,60 @@
                 <h3>Controleer de koppeling</h3>
                 <p class="form-note">Test &amp; ververs slaat eerst de configuratie op en haalt daarna de ERE-positie, energie en marktprijs op.</p>
                 <div class="wizard-actions">
-                  <button class="secondary-btn" type="button" data-ere-back="compensation">Terug</button>
+                  <button class="secondary-btn" type="button" data-ere-back="token">Terug</button>
                   <span>
                     <button class="secondary-btn" type="button" id="ereRefreshBtn">Test &amp; ververs</button>
                     <button class="primary-btn" type="button" id="ereSaveBtn">Opslaan</button>
                   </span>
                 </div>
                 <pre class="diag-json" id="ereStatus">Nog niet opgehaald.</pre>
+              </div>
+            </div>
+
+            <div class="panel-head" style="margin-top: 28px;">
+              <div>
+                <h3>Laadvergoeding</h3>
+                <p class="form-note">Kies een vast tarief of het E-Flux dynamische model.</p>
+              </div>
+              <span class="status-pill" id="compensationWizardState">Niet ingesteld</span>
+            </div>
+            <div class="setup-current hidden" id="compensationCurrent">
+              <div class="setup-current-main">
+                <span class="eyebrow">Huidige setup</span>
+                <strong id="compensationCurrentTitle">Vergoeding</strong>
+                <span class="muted" id="compensationCurrentSub">—</span>
+              </div>
+              <button class="secondary-btn" type="button" id="compensationEditBtn">Wijzig vergoeding</button>
+            </div>
+            <div class="wizard" id="compensationWizard">
+              <ol class="wizard-steps" aria-label="Vergoedingsstappen">
+                <li data-compensation-indicator="model"><span>1</span>Model</li>
+                <li data-compensation-indicator="review"><span>2</span>Controleren</li>
+              </ol>
+              <div class="wizard-panel active" data-compensation-panel="model">
+                <h3>Vergoedingsmodel</h3>
+                <p class="form-note">Kies een vast tarief of het E-Flux dynamische model: (uur- of kwartiermarktprijs + vaste toeslag) × (1 + btw).</p>
+                <div class="form-grid">
+                  <label><span>Vergoedingsmodel</span><select data-config="ere.compensation_mode"><option value="fixed">Vast tarief per kWh</option><option value="dynamic">Dynamisch: marktprijs + toeslag</option></select></label>
+                  <label data-compensation-fixed><span>Vast tarief (€/kWh)</span><input type="number" step="0.001" data-config="ere.rate_eur_kwh"></label>
+                  <label data-compensation-dynamic><span>Vaste toeslag (€/kWh)</span><input type="number" step="0.001" data-config="ere.dynamic_surcharge_eur_kwh"></label>
+                  <label data-compensation-dynamic><span>Btw op vergoeding (%)</span><input type="number" step="0.1" data-config="ere.dynamic_vat_pct"></label>
+                  <label data-compensation-dynamic><span>Marktprijsinterval</span><select data-config="ere.dynamic_interval"><option value="hour">Per uur</option><option value="quarter">Per kwartier</option></select></label>
+                  <label data-compensation-dynamic><span>Back-uptarief (€/kWh)</span><input type="number" step="0.001" data-config="ere.backup_rate_eur_kwh"></label>
+                </div>
+                <p class="form-note">De marktprijs is de EPEX-marktprijs exclusief btw en leveranciersopslag. De vaste toeslag dekt leveringskosten en energiebelasting; daarna wordt btw toegepast. Het back-uptarief wordt gebruikt als er geen bruikbare marktprijs is of als de marktprijs €0 is. Negatieve marktprijzen tellen als €0 energiedeel; toeslag en btw blijven gelden.</p>
+                <div class="wizard-actions">
+                  <button class="secondary-btn" type="button" data-compensation-back="model">Terug</button>
+                  <button class="primary-btn" type="button" data-compensation-next="review">Controleren</button>
+                </div>
+              </div>
+              <div class="wizard-panel" data-compensation-panel="review">
+                <h3>Controleer de vergoeding</h3>
+                <div class="setup-summary" id="compensationSummary"></div>
+                <div class="wizard-actions">
+                  <button class="secondary-btn" type="button" data-compensation-back="model">Terug</button>
+                  <button class="primary-btn" type="button" id="compensationSaveBtn">Opslaan</button>
+                </div>
               </div>
             </div>
           </section>
