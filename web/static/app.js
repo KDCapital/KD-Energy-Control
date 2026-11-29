@@ -1277,10 +1277,7 @@ function renderDiagnostics(data) {
     html += `<h4>Gedecodeerd</h4><pre class="diag-json">${esc(JSON.stringify(data.decoded, null, 2))}</pre>`;
   }
   if (data.plugin === "deye") {
-    html += `<h4>Deye-testen</h4>
-      <button class="secondary-btn" type="button" id="diagHeartbeatTest">Heartbeat-test (2 min, 0 W)</button>
-      <button class="secondary-btn" type="button" id="diagChargeSweep">Setpoint-sweep (0/300/600/1000/0 W)</button>
-      <button class="secondary-btn" type="button" id="diagFallbackTest">Fallback-test (65 s)</button>
+    html += `<h4>Deye-besturing</h4>
       <button class="danger-btn" type="button" id="diagRemoteStop">Remote Mode uitschakelen</button>
       <pre class="diag-json" id="diagRemoteResult">Nog niet gestart.</pre>`;
     const register = state.diagnosticsRegister;
@@ -1293,9 +1290,6 @@ function renderDiagnostics(data) {
   html += `<details><summary>Volledige diagnostiek</summary><pre class="diag-json">${esc(JSON.stringify(data, null, 2))}</pre></details>`;
   body.innerHTML = html;
   $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
-  $("#diagHeartbeatTest")?.addEventListener("click", startRemoteHeartbeatTest);
-  $("#diagChargeSweep")?.addEventListener("click", startRemoteChargeSweep);
-  $("#diagFallbackTest")?.addEventListener("click", startRemoteFallbackTest);
   $("#diagRemoteStop")?.addEventListener("click", stopRemoteMode);
   const auto = $("#diagAuto");
   if (auto) {
@@ -1307,22 +1301,6 @@ function renderDiagnostics(data) {
   }
 }
 
-let remoteTestPoll = null;
-
-async function pollRemoteModeTest() {
-  if (!state.diagnosticsAdapter) return;
-  if (remoteTestPoll) { clearTimeout(remoteTestPoll); remoteTestPoll = null; }
-  try {
-    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-mode-test`);
-    const box = $("#diagRemoteResult");
-    if (box) box.textContent = JSON.stringify(data, null, 2);
-    if (data.status === "running") remoteTestPoll = setTimeout(pollRemoteModeTest, 3000);
-  } catch (error) {
-    const box = $("#diagRemoteResult");
-    if (box) box.textContent = error.message;
-  }
-}
-
 async function stopRemoteMode() {
   if (!state.diagnosticsAdapter) return;
   if (!confirm("Remote Mode nu uitschakelen? Setpoint wordt 0 en Remote Mode wordt uitgeschakeld.")) return;
@@ -1331,49 +1309,6 @@ async function stopRemoteMode() {
   try {
     const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-stop`, { method: "POST" });
     if (box) box.textContent = JSON.stringify(data, null, 2);
-  } catch (error) {
-    if (box) box.textContent = error.message;
-  }
-}
-
-async function startRemoteHeartbeatTest() {
-  if (!state.diagnosticsAdapter) return;
-  if (!confirm("Heartbeat-test starten? Remote Mode blijft 2 minuten actief met setpoint 0. Er wordt geen batterijvermogen aangestuurd.")) return;
-  const box = $("#diagRemoteResult");
-  if (box) box.textContent = "Starten…";
-  try {
-    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-heartbeat-test`, { method: "POST" });
-    await pollRemoteModeTest();
-  } catch (error) {
-    if (box) box.textContent = error.message;
-  }
-}
-
-async function startRemoteFallbackTest() {
-  if (!state.diagnosticsAdapter) return;
-  if (!confirm("Fallback-test starten? De heartbeat wordt opzettelijk 65 seconden gestopt. De native watchdog moet Remote Mode uitschakelen. Houd de app open en controleer daarna 1100/172/130.")) return;
-  const box = $("#diagRemoteResult");
-  if (box) box.textContent = "Starten…";
-  try {
-    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-fallback-test`, {
-      method: "POST", body: { wait_s: 65 },
-    });
-    await pollRemoteModeTest();
-  } catch (error) {
-    if (box) box.textContent = error.message;
-  }
-}
-
-async function startRemoteChargeSweep() {
-  if (!state.diagnosticsAdapter) return;
-  if (!confirm("Setpoint-sweep starten? Ongeveer 50 seconden: 0, 300, 600, 1000 en 0 W. Remote Mode wordt daarna uitgeschakeld.")) return;
-  const box = $("#diagRemoteResult");
-  if (box) box.textContent = "Starten…";
-  try {
-    await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-charge-sweep`, {
-      method: "POST", body: { segment_s: 10 },
-    });
-    await pollRemoteModeTest();
   } catch (error) {
     if (box) box.textContent = error.message;
   }
@@ -1402,7 +1337,6 @@ async function readDeyeRegisters() {
 function startDiagnosticsTimer() {
   if (diagnosticsTimer) clearInterval(diagnosticsTimer);
   diagnosticsTimer = null;
-  if (remoteTestPoll) { clearTimeout(remoteTestPoll); remoteTestPoll = null; }
   state.diagnosticsAuto = false;
   if (state.diagnosticsAuto && state.diagnosticsAdapter) {
     diagnosticsTimer = setInterval(refreshDiagnostics, 3000);
@@ -1432,7 +1366,6 @@ function closeDiagnostics() {
   $("#diagnosticsModal").classList.add("hidden");
   if (diagnosticsTimer) clearInterval(diagnosticsTimer);
   diagnosticsTimer = null;
-  if (remoteTestPoll) { clearTimeout(remoteTestPoll); remoteTestPoll = null; }
   state.diagnosticsAuto = false;
 }
 

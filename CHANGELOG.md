@@ -3,6 +3,24 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.18.0] — 2026-11-28
+
+### Verwijderd
+
+- Alle tijdelijke Deye Remote-Mode-experimenten zijn uit de adapter, API en
+  diagnostiek verwijderd: 60-secondentest, heartbeat, setpoint, mode 1/3/5,
+  sweep, fallback, directe EMS-test en grid-side-test.
+- De Deye-diagnostiek behoudt alleen **Ruwe data**, **registerblok uitlezen**
+  en **Remote Mode uitschakelen**.
+
+### Resultaat
+
+- De werkende Remote-Mode-registers zijn gedocumenteerd in de gesprekshistorie:
+  `1100`, `1101`, `1104=1`, `1105=5`, `1109`, `1110`, `130`, `172`.
+- De native watchdog is tijdens actief laden niet betrouwbaar gebleken; een
+  externe fallback blijft nodig.
+- Volgende stap: TOU/ERE, in overleg met de gebruiker.
+
 ## [1.17.4] — 2026-11-28
 
 ### Opgelost
