@@ -47,6 +47,7 @@ from ..core.domain import (
 )
 from ..core.ere import JouloClient, JouloError, fetch_ere_price
 from ..core.ledger import LedgerStore, declaration_to_csv, declaration_to_pdf, period_bounds
+from ..core.ledger.compensation import average_rate
 from ..core.pricing.catalog import VERIFIED_ON, provider_payload
 from ..core.timeutil import DEFAULT_TZ, UTC, local_day_bounds, parse_datetime
 from ..plugins.contract import DeviceCategory, DiscoveredDevice
@@ -94,6 +95,15 @@ class CommandRequest(BaseModel):
 
 class StrategyRequest(BaseModel):
     strategy: StrategyName
+
+
+class CompensationPreviewRequest(BaseModel):
+    mode: str = "fixed"
+    rate_eur_kwh: float = 0.0
+    dynamic_surcharge_eur_kwh: float = 0.0
+    dynamic_vat_pct: float = 21.0
+    dynamic_interval: str = "hour"
+    backup_rate_eur_kwh: float = 0.0
 
 
 class DiscoveryScanRequest(BaseModel):
@@ -446,6 +456,62 @@ def create_app(
         ere_cache["price"] = price
         ere_cache["price_at"] = now
         return {"ok": True, "price": price}
+
+    @app.post("/api/ere/compensation")
+    async def ere_compensation_preview(body: CompensationPreviewRequest) -> dict[str, Any]:
+        mode = body.mode if body.mode in ("fixed", "dynamic") else "fixed"
+        interval = body.dynamic_interval if body.dynamic_interval in ("hour", "quarter") else "hour"
+        now = datetime.now(UTC)
+        if interval == "hour":
+            start = now.replace(minute=0, second=0, microsecond=0)
+            end = start + timedelta(hours=1)
+        else:
+            current = store.price_at(now)
+            if current is not None:
+                start, end = current.start, current.end
+            else:
+                start = now.replace(minute=(now.minute // 15) * 15, second=0, microsecond=0)
+                end = start + timedelta(minutes=15)
+        series = runtime.prices
+        slots = series.between(start, end) if series.slots else []
+        if not slots:
+            slots = store.price_series(start, end).slots
+        if mode == "fixed":
+            rate = max(0.0, body.rate_eur_kwh)
+            market = None
+            using_backup = False
+        else:
+            market_prices = [(slot.market_eur_kwh, slot.duration_h) for slot in slots if slot.market_eur_kwh is not None]
+            market = (
+                sum(float(price) * duration for price, duration in market_prices) / sum(duration for _, duration in market_prices)
+                if market_prices and sum(duration for _, duration in market_prices) > 0
+                else None
+            )
+            using_backup = market is None or abs(market) < 1e-9
+            calculated = average_rate(
+                slots,
+                mode="dynamic",
+                fixed_rate_eur_kwh=body.rate_eur_kwh,
+                surcharge_eur_kwh=body.dynamic_surcharge_eur_kwh,
+                vat_pct=body.dynamic_vat_pct,
+                backup_rate_eur_kwh=body.backup_rate_eur_kwh,
+                interval=interval,
+            )
+            rate = calculated if calculated is not None else max(0.0, body.backup_rate_eur_kwh)
+        return {
+            "ok": True,
+            "mode": mode,
+            "interval": interval,
+            "rate_eur_kwh": round(rate, 6),
+            "market_price_eur_kwh": round(market, 6) if market is not None else None,
+            "surcharge_eur_kwh": body.dynamic_surcharge_eur_kwh,
+            "vat_pct": body.dynamic_vat_pct,
+            "backup_rate_eur_kwh": body.backup_rate_eur_kwh,
+            "using_backup": using_backup,
+            "market_start": start.isoformat(),
+            "market_end": end.isoformat(),
+            "slots": len(slots),
+        }
 
     @app.get("/api/meta")
     async def meta() -> dict[str, Any]:

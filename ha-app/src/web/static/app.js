@@ -1169,6 +1169,7 @@ function showSettingsSection(section) {
     showEreStep(state.ereStep || "connect");
     showCompensationStep(state.compensationStep || "model");
     loadEre();
+    loadCompensationPreview();
   }
 }
 const ADAPTER_FIELDS = {
@@ -2052,6 +2053,39 @@ async function loadEre(force = false) {
   }
 }
 
+async function loadCompensationPreview() {
+  const box = $("#compensationPreview");
+  if (!box) return;
+  const mode = $("#compensationWizard [data-config=\"ere.compensation_mode\"]")?.value || state.config?.ere?.compensation_mode || "fixed";
+  const body = {
+    mode,
+    rate_eur_kwh: Number($("#compensationWizard [data-config=\"ere.rate_eur_kwh\"]")?.value || 0),
+    dynamic_surcharge_eur_kwh: Number($("#compensationWizard [data-config=\"ere.dynamic_surcharge_eur_kwh\"]")?.value || 0),
+    dynamic_vat_pct: Number($("#compensationWizard [data-config=\"ere.dynamic_vat_pct\"]")?.value || 0),
+    dynamic_interval: $("#compensationWizard [data-config=\"ere.dynamic_interval\"]")?.value || "hour",
+    backup_rate_eur_kwh: Number($("#compensationWizard [data-config=\"ere.backup_rate_eur_kwh\"]")?.value || 0),
+  };
+  const strong = box.querySelector("strong");
+  const detail = box.querySelector(".muted");
+  try {
+    const data = await api("ere/compensation", { method: "POST", body });
+    if (strong) strong.textContent = `${euro(data.rate_eur_kwh, 3)}/kWh`;
+    if (detail) {
+      if (data.mode === "fixed") {
+        detail.textContent = "Vast tarief per kWh";
+      } else if (data.using_backup) {
+        detail.textContent = `Back-uptarief · geen bruikbare marktprijs · ${data.interval === "quarter" ? "kwartier" : "uur"}`;
+      } else {
+        const factor = 1 + Number(data.vat_pct || 0) / 100;
+        detail.textContent = `Marktprijs ${euro(data.market_price_eur_kwh, 3)} + toeslag ${euro(data.surcharge_eur_kwh, 3)} × ${factor.toFixed(2)} · ${data.interval === "quarter" ? "kwartier" : "uur"}`;
+      }
+    }
+  } catch (error) {
+    if (strong) strong.textContent = "—";
+    if (detail) detail.textContent = error.message;
+  }
+}
+
 function renderEreCompensation() {
   const mode = $("#compensationWizard [data-config=\"ere.compensation_mode\"]")?.value || state.config?.ere?.compensation_mode || "fixed";
   $$("#compensationWizard [data-compensation-fixed]").forEach((node) => node.classList.toggle("hidden", mode !== "fixed"));
@@ -2148,6 +2182,7 @@ function showCompensationStep(step, editing = false) {
   renderEreCompensation();
   renderCompensationSummary();
   renderCompensationState();
+  loadCompensationPreview();
 }
 
 function initSettings() {
@@ -2197,7 +2232,12 @@ function initSettings() {
     const back = event.target.closest("[data-compensation-back]");
     if (back) showCompensationStep(back.dataset.compensationBack, true);
   });
-  $("#compensationWizard [data-config=\"ere.compensation_mode\"]")?.addEventListener("change", () => { renderEreCompensation(); renderCompensationSummary(); });
+  $("#compensationWizard [data-config=\"ere.compensation_mode\"]")?.addEventListener("change", () => { renderEreCompensation(); renderCompensationSummary(); loadCompensationPreview(); });
+  let compensationPreviewTimer = null;
+  $("#compensationWizard")?.addEventListener("input", () => {
+    clearTimeout(compensationPreviewTimer);
+    compensationPreviewTimer = setTimeout(loadCompensationPreview, 250);
+  });
   $("#ereWizard")?.addEventListener("click", (event) => {
     const next = event.target.closest("[data-ere-next]");
     if (next) { showEreStep(next.dataset.ereNext, true); return; }

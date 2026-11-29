@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kd-energy-control"
-version = "1.21.2"
+version = "1.21.3"
 description = "KD Energy Control - modulair Nederlands Home Energy Management System (MPC/MILP)"
 readme = "README.md"
 requires-python = ">=3.12,<3.14"

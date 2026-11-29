@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.21.2">
-  <script src="static/app.js?v=1.21.2" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.21.3">
+  <script src="static/app.js?v=1.21.3" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -659,6 +659,11 @@
                   <label data-compensation-dynamic><span>Back-uptarief (€/kWh)</span><input type="number" step="0.001" data-config="ere.backup_rate_eur_kwh"></label>
                 </div>
                 <p class="form-note">De marktprijs is de EPEX-marktprijs exclusief btw en leveranciersopslag. De vaste toeslag dekt leveringskosten en energiebelasting; daarna wordt btw toegepast. Het back-uptarief wordt gebruikt als er geen bruikbare marktprijs is of als de marktprijs €0 is. Negatieve marktprijzen tellen als €0 energiedeel; toeslag en btw blijven gelden.</p>
+                <div class="compensation-preview" id="compensationPreview">
+                  <span class="eyebrow">Actuele vergoeding</span>
+                  <strong>—</strong>
+                  <span class="muted">Prijs wordt berekend…</span>
+                </div>
                 <div class="wizard-actions">
                   <button class="secondary-btn" type="button" data-compensation-back="model">Terug</button>
                   <button class="primary-btn" type="button" data-compensation-next="review">Controleren</button>

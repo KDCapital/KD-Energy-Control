@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.21.3] — 2026-11-29
+
+### Toegevoegd
+
+- In de laadvergoedingswizard staat nu een **actuele vergoeding** per kWh.
+- De preview gebruikt de marktprijs van het huidige uur of kwartier en werkt
+  direct met nog niet opgeslagen invullingen.
+- Toont bij dynamisch: marktprijs, toeslag, btw-factor en of het back-uptarief
+  actief is.
+- Nieuw endpoint `POST /api/ere/compensation`.
+
 ## [1.21.2] — 2026-11-29
 
 ### Gewijzigd

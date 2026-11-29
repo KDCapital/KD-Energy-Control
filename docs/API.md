@@ -144,6 +144,7 @@ fiscale kaders. Zij zijn administratieve ondersteuning, geen fiscaal advies.
 | GET | `/api/ere` | Joulo ERE-position en laatst bekende marktprijs. Token wordt nooit teruggegeven. |
 | POST | `/api/ere/refresh` | Forceer een nieuwe Joulo-opvraag. |
 | GET | `/api/ere/price` | Publieke wekelijkse ERE-marktprijs. |
+| POST | `/api/ere/compensation` | Bereken de actuele laadvergoeding per kWh voor het opgegeven model en marktprijsinterval. |
 
 De persoonlijke Joulo-token wordt in de configuratie opgeslagen maar door
 `GET /api/config` geredigeerd als `ere.api_token = ""` met
