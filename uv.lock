@@ -653,7 +653,7 @@ wheels = [
 
 [[package]]
 name = "kd-energy-control"
-version = "1.20.5"
+version = "1.20.6"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },

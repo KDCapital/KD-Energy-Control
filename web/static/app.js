@@ -2010,7 +2010,7 @@ async function loadEre(force = false) {
   if (!cfg?.api_token_set) { box.textContent = "Vul een Joulo API-token in en sla de configuratie op."; return; }
   box.textContent = force ? "ERE verversen…" : "ERE laden…";
   try {
-    const data = await api(force ? "ere/refresh" : "ere");
+    const data = await api(force ? "ere/refresh" : "ere", force ? { method: "POST" } : {});
     if (!data.position) { box.textContent = "Joulo is niet geconfigureerd."; return; }
     const pos = data.position;
     const price = data.price?.current?.mid_eur;
@@ -2022,6 +2022,7 @@ async function loadEre(force = false) {
       `Beschikbaar: ${num(pos.allocatable_ere ?? 0, 2)} ERE`,
       `Openstaand: ${num(pos.pending_ere ?? 0, 2)} ERE`,
       `Nog te verkopen: ${num(unsold, 2)} ERE`,
+      `Geblokkeerd: ${num(pos.blocked?.ere ?? 0, 2)} ERE${pos.blocked?.reason ? ` (${pos.blocked.reason})` : ""}`,
       `Uitbetaald: ${num(pos.paid?.ere ?? 0, 2)} ERE · ${euro(pos.paid?.net_eur ?? 0)}`,
       `Te ontvangen: ${num(pos.payable?.ere ?? 0, 2)} ERE · ${euro(pos.payable?.net_eur ?? 0)}`,
       `Gereserveerd: ${num(pos.reserved?.ere ?? 0, 2)} ERE · ${euro(pos.reserved?.net_eur ?? 0)}`,

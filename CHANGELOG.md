@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.20.6] — 2026-11-29
+
+### Opgelost
+
+- **Test & ververs** verstuurt nu een POST naar `/api/ere/refresh`; de knop
+  gaf eerder “Method Not Allowed”.
+- De ERE-status toont ook geblokkeerde ERE en de reden.
+- De Joulo-koppeling is end-to-end getest met de echte API: positie, energie
+  en config-tokenredactie werken.
+
 ## [1.20.5] — 2026-11-29
 
 ### Gewijzigd
