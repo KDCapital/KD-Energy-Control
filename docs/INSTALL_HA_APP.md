@@ -119,7 +119,6 @@ Dit is optioneel; zonder image bouwt Home Assistant lokaal.
 
 | Optie | Betekenis |
 |---|---|
-| `auth_token` | Optionele toegangscode bovenop Ingress. |
 | `strategy` | `cost_minimization`, `max_self_consumption`, `peak_guard`, `comfort`. |
 | `grid_operator`, `fuse_a` | Netbeheerder en hoofdzekering. |
 | Prijsbron en leverancier | Via de wizard in de webinterface. |
@@ -157,8 +156,9 @@ en kies in de webinterface `dsmr_p1` met `mode: serial`.
 
 De webinterface gebruikt relatieve paden (`static/...`, `api/...`) en werkt daardoor
 onder `/api/hassio_ingress/<token>/`. De API vertrouwt Ingress-headers wanneer
-`trust_ingress` aan staat (standaard). Zonder Ingress en met `auth_token` is een login
-nodig.
+`trust_ingress` aan staat (standaard). De Home Assistant App heeft geen aparte
+toegangscode meer. Voor Docker kan de API optioneel met `HEMS_AUTH_TOKEN` beveiligd
+worden.
 
 ## Probleemoplossing
 

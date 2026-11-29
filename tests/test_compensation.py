@@ -71,3 +71,22 @@ def test_average_compensation_is_time_weighted() -> None:
     )
     assert rate is not None
     assert round(rate, 4) == 0.3025
+
+
+def test_hour_vs_quarter_market_interval() -> None:
+    start = datetime(2026, 11, 29, 0, 0, tzinfo=UTC)
+    slots = [
+        PriceSlot(start=start, end=start + timedelta(minutes=15), import_eur_kwh=0.3, export_eur_kwh=0.1, market_eur_kwh=0.0),
+        PriceSlot(start=start + timedelta(minutes=15), end=start + timedelta(minutes=30), import_eur_kwh=0.3, export_eur_kwh=0.1, market_eur_kwh=0.20),
+    ]
+    common = {
+        "mode": "dynamic",
+        "fixed_rate_eur_kwh": 0.0,
+        "surcharge_eur_kwh": 0.10,
+        "vat_pct": 21,
+        "backup_rate_eur_kwh": 0.20,
+    }
+    hourly = average_rate(slots, interval="hour", **common)
+    quarterly = average_rate(slots, interval="quarter", **common)
+    assert hourly is not None and round(hourly, 4) == 0.242
+    assert quarterly is not None and round(quarterly, 4) == 0.2815

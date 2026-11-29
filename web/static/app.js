@@ -2066,7 +2066,7 @@ function renderEreState() {
   if (title) title.textContent = "Joulo";
   if (sub) {
     const mode = cfg?.compensation_mode === "dynamic"
-      ? `Dynamisch · toeslag € ${Number(cfg.dynamic_surcharge_eur_kwh || 0).toFixed(3)}/kWh · btw ${Number(cfg.dynamic_vat_pct || 0).toFixed(0)}%`
+      ? `Dynamisch · ${cfg.dynamic_interval === "quarter" ? "kwartier" : "uur"} · toeslag € ${Number(cfg.dynamic_surcharge_eur_kwh || 0).toFixed(3)}/kWh · btw ${Number(cfg.dynamic_vat_pct || 0).toFixed(0)}%`
       : `Vast tarief € ${Number(cfg?.rate_eur_kwh || 0).toFixed(3)}/kWh`;
     sub.textContent = configured ? `${mode} · boekjaar automatisch (${new Date().getFullYear()})` : "Nog geen token";
   }

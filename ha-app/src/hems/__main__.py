@@ -52,8 +52,6 @@ def main() -> None:
             options = json.loads(options_text)
         except (OSError, ValueError):
             options = {}
-        if options.get("auth_token"):
-            settings.auth_token = str(options["auth_token"])
         if options.get("log_level"):
             settings.log_level = str(options["log_level"]).upper()
 

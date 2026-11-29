@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.21.0"
+VERSION = "1.21.1"
 
 
 # ---------------------------------------------------------------------------
@@ -412,6 +412,7 @@ class EreConfig(BaseModel):
     rate_eur_kwh: float = 0.0
     dynamic_surcharge_eur_kwh: float = 0.0
     dynamic_vat_pct: float = 21.0
+    dynamic_interval: Literal["quarter", "hour"] = "hour"
     backup_rate_eur_kwh: float = 0.0
     provider: str = "joulo"
     api_token: str = ""

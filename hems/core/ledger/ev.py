@@ -102,6 +102,7 @@ class EvCostService:
                     surcharge_eur_kwh=self.config.ere.dynamic_surcharge_eur_kwh,
                     vat_pct=self.config.ere.dynamic_vat_pct,
                     backup_rate_eur_kwh=self.config.ere.backup_rate_eur_kwh,
+                    interval=self.config.ere.dynamic_interval,
                 )
                 if average is None:
                     average = max(0.0, self.config.ere.backup_rate_eur_kwh)

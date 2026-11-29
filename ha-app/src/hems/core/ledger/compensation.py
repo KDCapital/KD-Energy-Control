@@ -40,23 +40,43 @@ def average_rate(
     surcharge_eur_kwh: float,
     vat_pct: float,
     backup_rate_eur_kwh: float,
+    interval: str = "hour",
 ) -> float | None:
-    """Tijdsgewogen gemiddelde vergoeding per kWh over de sessie."""
+    """Tijdsgewogen vergoeding per kWh over de sessie.
+
+    ``interval='hour'`` middelt de marktprijs eerst per klokuur, zoals E-Flux
+    doet. ``interval='quarter'`` gebruikt ieder kwartierslot afzonderlijk.
+    """
     if not slots:
         return None
-    total_hours = sum(max(0.0, slot.duration_h) for slot in slots)
-    if total_hours <= 0:
-        return None
-    weighted = sum(
-        per_kwh(
+    if interval == "quarter":
+        groups = [[slot] for slot in slots]
+    else:
+        buckets: dict[object, list[PriceSlot]] = {}
+        for slot in slots:
+            key = slot.start.replace(minute=0, second=0, microsecond=0)
+            buckets.setdefault(key, []).append(slot)
+        groups = list(buckets.values())
+    total_hours = 0.0
+    weighted = 0.0
+    for group in groups:
+        hours = sum(max(0.0, slot.duration_h) for slot in group)
+        if hours <= 0:
+            continue
+        prices = [(slot.market_eur_kwh, max(0.0, slot.duration_h)) for slot in group if slot.market_eur_kwh is not None]
+        market = None
+        if prices:
+            priced_hours = sum(weight for _, weight in prices)
+            if priced_hours > 0:
+                market = sum(float(price) * weight for price, weight in prices) / priced_hours
+        rate = per_kwh(
             mode,
-            market_price_eur_kwh=slot.market_eur_kwh,
+            market_price_eur_kwh=market,
             fixed_rate_eur_kwh=fixed_rate_eur_kwh,
             surcharge_eur_kwh=surcharge_eur_kwh,
             vat_pct=vat_pct,
             backup_rate_eur_kwh=backup_rate_eur_kwh,
         )
-        * slot.duration_h
-        for slot in slots
-    )
-    return weighted / total_hours
+        weighted += rate * hours
+        total_hours += hours
+    return weighted / total_hours if total_hours > 0 else None

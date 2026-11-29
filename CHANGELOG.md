@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.21.1] — 2026-11-29
+
+### Gewijzigd
+
+- De toegangscode-optie is uit de Home Assistant App verwijderd en de App leest
+  `auth_token` niet meer uit de App-opties. Een oude optiewaarde veroorzaakt
+  daardoor geen loginprompt meer. `HEMS_AUTH_TOKEN` blijft optioneel beschikbaar
+  voor Docker.
+- E-Flux-vergoeding heeft nu een expliciete marktprijsinterval-keuze
+  (**per uur** of **per kwartier**).
+- De ERE-uitleg maakt duidelijk dat de marktprijs exclusief btw/opslag is, waar
+  de vaste toeslag en btw voor dienen, en wanneer het back-uptarief wordt
+  gebruikt.
+
 ## [1.21.0] — 2026-11-29
 
 ### Toegevoegd
