@@ -369,6 +369,7 @@ def create_app(
         # De handmatige ERE-rekenmethode is tijdelijk verwijderd. Joulo levert
         # de positie; de lokale ERE-creditberekening staat daarom op 0.
         config.ere.rate_eur_kwh = 0.0
+        config.ere.enabled = True
         try:
             save_config(config, settings.resolved_config_file)
         except OSError as exc:
@@ -380,8 +381,6 @@ def create_app(
 
     async def _ere_client() -> JouloClient:
         cfg = runtime.config.ere
-        if not cfg.enabled:
-            raise HTTPException(status_code=400, detail="ERE is niet ingeschakeld")
         if cfg.provider.strip().lower() not in ("", "joulo"):
             raise HTTPException(status_code=400, detail="Alleen de Joulo-provider is geconfigureerd")
         if not cfg.api_token:
@@ -390,8 +389,6 @@ def create_app(
 
     async def _ere_payload(force: bool = False) -> dict[str, Any]:
         cfg = runtime.config.ere
-        if not cfg.enabled:
-            return {"enabled": False, "configured": False, "provider": cfg.provider, "position": None, "price": None}
         if not cfg.api_token:
             return {"enabled": True, "configured": False, "provider": cfg.provider, "position": None, "price": None}
         now = time.monotonic()

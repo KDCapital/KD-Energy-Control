@@ -18,7 +18,7 @@ def test_joulo_ere_position_and_auth() -> None:
 
     def handler(request: httpx.Request) -> httpx.Response:
         seen.append(request.headers.get("Authorization", ""))
-        assert request.url.path.endswith("/ere-position")
+        assert request.url.path == "/functions/v1/api/ere-position"
         assert request.url.params.get("year") == "2026"
         return httpx.Response(200, json={"compliance_year": 2026, "year_ere": 12.5})
 
@@ -55,7 +55,7 @@ def test_config_redacts_and_preserves_joulo_token(tmp_path) -> None:
     store = LedgerStore(Database(settings.resolved_database_url))
     config = APP_DEFAULT_CONFIG.model_copy(deep=True)
     config.setup_completed = True
-    config.ere.enabled = True
+    config.ere.enabled = False
     config.ere.provider = "joulo"
     config.ere.api_token = "jpt_secret"
     config.ere.rate_eur_kwh = 0.05
@@ -74,3 +74,4 @@ def test_config_redacts_and_preserves_joulo_token(tmp_path) -> None:
         assert saved.status_code == 200
         assert runtime.config.ere.api_token == "jpt_secret"
         assert runtime.config.ere.rate_eur_kwh == 0.0
+        assert runtime.config.ere.enabled is True

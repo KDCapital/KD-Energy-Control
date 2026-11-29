@@ -2007,7 +2007,6 @@ async function loadEre(force = false) {
   const box = $("#ereStatus");
   if (!box) return;
   const cfg = state.config?.ere;
-  if (!cfg?.enabled) { box.textContent = "ERE is niet ingeschakeld."; return; }
   if (!cfg?.api_token_set) { box.textContent = "Vul een Joulo API-token in en sla de configuratie op."; return; }
   box.textContent = force ? "ERE verversen…" : "ERE laden…";
   try {
@@ -2068,8 +2067,8 @@ function showEreStep(step) {
   const badge = $("#ereWizardState");
   if (badge) {
     const configured = Boolean(cfg?.api_token_set);
-    badge.textContent = !cfg?.enabled ? "Uit" : configured ? "Gekoppeld" : "Token nodig";
-    badge.className = `status-pill ${!cfg?.enabled ? "muted" : configured ? "ok" : "warn"}`;
+    badge.textContent = configured ? "Gekoppeld" : "Token nodig";
+    badge.className = `status-pill ${configured ? "ok" : "warn"}`;
   }
 }
 

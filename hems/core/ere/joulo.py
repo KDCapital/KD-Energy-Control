@@ -36,14 +36,14 @@ class JouloClient:
         if not self.token:
             raise JouloError("Joulo API-token ontbreekt")
         headers = {"Authorization": f"Bearer {self.token}", "Accept": "application/json"}
+        url = f"{self.base_url}/{path.lstrip('/')}"
         try:
             async with httpx.AsyncClient(
-                base_url=self.base_url,
                 headers=headers,
                 timeout=self.timeout_s,
                 transport=self.transport,
             ) as client:
-                response = await client.get(path, params=params)
+                response = await client.get(url, params=params)
         except httpx.HTTPError as exc:
             raise JouloError(f"Joulo-verbinding mislukt: {exc.__class__.__name__}") from exc
         if response.status_code in (401, 403):

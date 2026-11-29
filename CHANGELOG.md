@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.20.3] — 2026-11-29
+
+### Opgelost
+
+- De Joulo-client gebruikte de basis-URL met een absolute pad; daardoor werd
+  `/functions/v1/api` weggekapt en gingen requests naar de verkeerde URL.
+  De volledige API-URL wordt nu correct opgebouwd.
+- ERE is altijd ingeschakeld; de verplichte checkbox is verwijderd. Bestaande
+  configuraties worden bij opslaan automatisch op `enabled = true` gezet.
+- `Bearer `-tokens en `jpt_`-tokens werken beide.
+
 ## [1.20.2] — 2026-11-29
 
 ### Opgelost

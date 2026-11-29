@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.20.2"
+VERSION = "1.20.3"
 
 
 # ---------------------------------------------------------------------------
@@ -407,7 +407,7 @@ class LedgerConfig(BaseModel):
 
 class EreConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    enabled: bool = False
+    enabled: bool = True
     rate_eur_kwh: float = 0.0
     provider: str = "joulo"
     api_token: str = ""
