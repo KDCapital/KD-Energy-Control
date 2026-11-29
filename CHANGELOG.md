@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.17.3] — 2026-11-28
+
+### Opgelost
+
+- Deye-writes worden nu met korte tussenpozen verstuurd. De OpenEMS-praktijk
+  laat zien dat Deye snelle opeenvolgende writes kan negeren; dit kan de
+  watchdog-write hebben beïnvloed.
+- De fallback-test wacht expliciet tussen `108`, `172` en de laatste
+  `1101`-watchdogwrite.
+
 ## [1.17.2] — 2026-11-28
 
 ### Opgelost

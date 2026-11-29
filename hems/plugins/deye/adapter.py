@@ -426,6 +426,7 @@ class DeyeAdapter(Adapter):
                     if current.get(address) == value and address not in force_writes:
                         continue
                     await self._transport.write_holding(address, value)
+                    await asyncio.sleep(0.05)
                     performed.append({"address": address, "value": value})
                 state["writes"] = performed
                 readback: dict[str, int] = {}
@@ -896,6 +897,7 @@ class DeyeAdapter(Adapter):
                     if originals.get(address) == value:
                         continue
                     await self._transport.write_holding(address, value)
+                    await asyncio.sleep(0.05)
                     performed.append({"address": address, "value": value})
                 state["writes"] = performed
         except Exception as exc:
@@ -1126,9 +1128,11 @@ class DeyeAdapter(Adapter):
         try:
             async with self._io_lock:
                 await self._transport.write_holding(108, 6)
+                await asyncio.sleep(0.1)
                 await self._transport.write_holding(172, 3)
+                await asyncio.sleep(0.1)
                 # De watchdog pas als laatste armeren: eerdere mode/charge-
-                # writes kunnen hem resetten.
+                # writes kunnen hem resetten. Deye kan snelle writes negeren.
                 await self._transport.write_holding(1101, 60)
         except Exception as exc:
             state.update(status="failed", message=f"Fallback-test charge-enable mislukt: {exc}")
