@@ -1464,7 +1464,7 @@ async function saveConfig(event, options = {}) {
     const complete = Boolean(options.completeSetup || (!state.config.setup_completed && state.wizardStep === "review"));
     if (!state.config.setup_completed && !complete) {
       toast("Rond eerst de prijsbron-setup af in de wizard.", "err", 5000);
-      return;
+      return false;
     }
     if (complete) config.setup_completed = true;
     const result = await api("config", { method: "PUT", body: config });
@@ -1488,9 +1488,11 @@ async function saveConfig(event, options = {}) {
         try { await api("plan/run", { method: "POST" }); await refreshAll(); } catch (error) { console.warn(error); }
       }, 900);
     }
+    return true;
   } catch (error) {
     $("#configSaveState").textContent = "Opslaan mislukt.";
     toast(error.message, "err", 6000);
+    return false;
   } finally {
     if (button) button.disabled = false;
     if (wizardButton) wizardButton.disabled = false;
@@ -2098,8 +2100,8 @@ function initSettings() {
     try { await navigator.clipboard.writeText(JSON.stringify(diagnosticsData, null, 2)); toast("Diagnostiek gekopieerd.", "ok"); }
     catch (error) { toast(error.message, "err"); }
   });
-  $("#ereRefreshBtn")?.addEventListener("click", () => loadEre(true));
-  $("#ereSaveBtn")?.addEventListener("click", async () => { await saveConfig(); await loadEre(true); });
+  $("#ereRefreshBtn")?.addEventListener("click", async () => { if (await saveConfig()) await loadEre(true); });
+  $("#ereSaveBtn")?.addEventListener("click", async () => { await saveConfig(); });
   $("#ereWizard")?.addEventListener("click", (event) => {
     const next = event.target.closest("[data-ere-next]");
     if (next) { showEreStep(next.dataset.ereNext); return; }

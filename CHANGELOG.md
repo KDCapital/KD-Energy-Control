@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.20.7] — 2026-11-29
+
+### Opgelost
+
+- **Test & ververs** slaat nu eerst de configuratie op, zodat een nieuw
+  ingevulde Joulo-token direct wordt gebruikt. Voorheen werd de oude,
+  opgeslagen token getest.
+- **Opslaan** blijft alleen opslaan; **Test & ververs** doet opslaan +
+  ophalen in één actie.
+
 ## [1.20.6] — 2026-11-29
 
 ### Opgelost
