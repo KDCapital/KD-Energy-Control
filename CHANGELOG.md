@@ -3,6 +3,21 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.19.0] — 2026-11-28
+
+### Toegevoegd
+
+- Deye-setupvelden voor **netzekering**, **netlimiet**, **loadzekering** en
+  **loadlimiet** per fase, plus net-/loadfasen en fasespanning.
+- De effectieve limieten mogen niet boven de bijbehorende zekering liggen.
+- `site_limits` in de Deye-diagnostiek met per-fase vermogenslimieten.
+- API-velden voor setup en update van deze waarden.
+
+### Opmerking
+
+- Dit is de configuratie- en planningsbasis. De AC-side regelaar en
+  per-fase handhaving moeten nog worden gekoppeld en getest.
+
 ## [1.18.0] — 2026-11-28
 
 ### Verwijderd

@@ -127,6 +127,13 @@ class SetupPreviewRequest(BaseModel):
     stopbits: int = 1
     token: str = ""
     api_version: str = "2"
+    grid_fuse_a: float = Field(default=16.0, gt=0, le=200)
+    grid_limit_a: float = Field(default=16.0, gt=0, le=200)
+    grid_phases: int = Field(default=3, ge=1, le=3)
+    load_fuse_a: float = Field(default=16.0, gt=0, le=200)
+    load_limit_a: float = Field(default=16.0, gt=0, le=200)
+    load_phases: int = Field(default=3, ge=1, le=3)
+    voltage_v: float = Field(default=230.0, ge=100, le=300)
 
 
 class SetupCompleteRequest(SetupPreviewRequest):
@@ -610,6 +617,8 @@ def create_app(
         plugin = plugin_for(body.plugin_id)
         if plugin is None:
             raise HTTPException(status_code=404, detail="Onbekende plugin")
+        if body.grid_limit_a > body.grid_fuse_a or body.load_limit_a > body.load_fuse_a:
+            raise HTTPException(status_code=400, detail="De ingestelde limiet mag niet boven de zekering liggen")
         config = runtime.config.model_copy(deep=True)
         adapter = next((item for item in config.adapters if item.id == adapter_id), None)
         if adapter is None:
@@ -631,6 +640,13 @@ def create_app(
             "token": body.token or existing_token,
             "api_version": body.api_version,
             "ct_as_grid_meter": body.ct_as_grid_meter,
+            "grid_fuse_a": body.grid_fuse_a,
+            "grid_limit_a": body.grid_limit_a,
+            "grid_phases": body.grid_phases,
+            "load_fuse_a": body.load_fuse_a,
+            "load_limit_a": body.load_limit_a,
+            "load_phases": body.load_phases,
+            "voltage_v": body.voltage_v,
         }
         adapter.options = options
         adapter.enabled = body.enabled
@@ -787,6 +803,8 @@ def create_app(
             raise HTTPException(status_code=404, detail="Onbekende plugin")
         if not body.host and not body.device:
             raise HTTPException(status_code=400, detail="Host/IP of seriële poort ontbreekt")
+        if body.grid_limit_a > body.grid_fuse_a or body.load_limit_a > body.load_fuse_a:
+            raise HTTPException(status_code=400, detail="De ingestelde limiet mag niet boven de zekering liggen")
         config = runtime.config.model_copy(deep=True)
         identifier = str(body.logger_serial) if body.logger_serial else (body.host or body.device)
         suffix = "".join(ch for ch in identifier.lower() if ch.isalnum())[-8:] or "device"
@@ -809,6 +827,13 @@ def create_app(
             "token": body.token,
             "api_version": body.api_version,
             "ct_as_grid_meter": body.ct_as_grid_meter,
+            "grid_fuse_a": body.grid_fuse_a,
+            "grid_limit_a": body.grid_limit_a,
+            "grid_phases": body.grid_phases,
+            "load_fuse_a": body.load_fuse_a,
+            "load_limit_a": body.load_limit_a,
+            "load_phases": body.load_phases,
+            "voltage_v": body.voltage_v,
         }
         config.adapters.append(AdapterConfig(id=adapter_id, type=body.plugin_id, enabled=True, options=options))
         device = DiscoveredDevice(plugin_id=body.plugin_id, device_id=suffix, host=body.host, port=body.port)

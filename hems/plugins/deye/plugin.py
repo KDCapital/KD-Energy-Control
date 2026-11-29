@@ -43,6 +43,13 @@ class DeyePlugin(DevicePlugin):
             "logger_serial": {"type": "integer", "description": "Serienummer op de Solarman-dongle"},
             "profile": {"type": "string"},
             "ct_as_grid_meter": {"type": "boolean", "default": False},
+            "grid_fuse_a": {"type": "number", "default": 16.0, "description": "Netzekering per fase (A)"},
+            "grid_limit_a": {"type": "number", "default": 16.0, "description": "Toegestane netstroom per fase (A)"},
+            "grid_phases": {"type": "integer", "default": 3},
+            "load_fuse_a": {"type": "number", "default": 16.0, "description": "Loadzekering per fase (A)"},
+            "load_limit_a": {"type": "number", "default": 16.0, "description": "Toegestane loadstroom per fase (A)"},
+            "load_phases": {"type": "integer", "default": 3},
+            "voltage_v": {"type": "number", "default": 230.0},
         },
     )
 
