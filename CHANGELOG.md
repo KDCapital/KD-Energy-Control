@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.24.2] — 2026-12-01
+
+### Opgelost
+
+- De volledige Deye-sweep wordt nu via `/diagnostics/{id}` gevolgd in plaats
+  van `/native-status`; daardoor verdwijnt het valse “duurt te lang” nadat de
+  test al klaar is.
+- De sweep publiceert nu een voortgangsfase: `snapshot`, `normal`,
+  `hold_discharge`, `charge`, `tou_discharge`, `restore`, `done`.
+- De UI toont de actieve fase tijdens het wachten.
+
 ## [1.24.1] — 2026-12-01
 
 ### Toegevoegd

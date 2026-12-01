@@ -93,6 +93,7 @@ class DeyeAdapter(Adapter):
         self._native_test_result: dict[str, Any] | None = None
         self._full_test_task: asyncio.Task[None] | None = None
         self._full_test_result: dict[str, Any] | None = None
+        self._full_test_progress = "idle"
         self._tou_snapshot: dict[int, int] | None = None
         self._tou_signature: tuple[Any, ...] | None = None
         self.tou_power_scale = max(1, self._option_int(opts, "tou_power_scale", 1))
@@ -389,6 +390,8 @@ class DeyeAdapter(Adapter):
             "test_mode": self._native_test_mode,
             "test_until": self._native_test_until.isoformat() if self._native_test_until else None,
             "test_result": self._native_test_result,
+            "full_test_result": self._full_test_result,
+            "full_test_progress": self._full_test_progress,
         }
 
     async def _snapshot_tou(self) -> dict[int, int]:
@@ -553,6 +556,7 @@ class DeyeAdapter(Adapter):
         checks: dict[str, Any] = {}
         started = datetime.now(UTC)
         try:
+            self._full_test_progress = "snapshot"
             snapshot = await self._native_snapshot_registers()
             await self._snapshot_tou()
             checks["profile"] = {"ok": not self.profile.read_only, "read_only": self.profile.read_only}
@@ -563,11 +567,13 @@ class DeyeAdapter(Adapter):
                 "soc_pct": self._values.get("battery_soc"),
                 "battery_power_w": self._values.get("battery_power"),
             }
+            self._full_test_progress = "normal"
             normal = await self.set_native_mode("normal")
             checks["normal"] = {
                 "ok": bool(normal.get("ok")) and await self._native_read(109) == min(snapshot[109], round(self.native_max_discharge_current_a)),
                 "readback_109": await self._native_read(109),
             }
+            self._full_test_progress = "hold_discharge"
             hold = await self.set_native_mode("hold_discharge")
             hold_power = await self._check_power("hold", phase_s)
             checks["hold_discharge"] = {
@@ -576,6 +582,7 @@ class DeyeAdapter(Adapter):
                 "battery_power_w": hold_power["battery_power_w"],
             }
             await self.set_native_mode("normal")
+            self._full_test_progress = "charge"
             voltage = float(self._values.get("battery_voltage") or 48.0)
             charge = await self.set_native_mode(
                 "charge",
@@ -589,6 +596,7 @@ class DeyeAdapter(Adapter):
                 "battery_power_w": charge_power["battery_power_w"],
             }
             await self.set_native_mode("normal")
+            self._full_test_progress = "tou_discharge"
             now = datetime.now(UTC)
             tou = await self.set_tou_discharge(
                 now,
@@ -603,6 +611,7 @@ class DeyeAdapter(Adapter):
                 "readback_154": await self._native_read(154),
                 "battery_power_w": tou_power["battery_power_w"],
             }
+            self._full_test_progress = "restore"
             restored = await self.restore_native()
             final = {address: await self._native_read(address) for address in snapshot}
             checks["restore"] = {
@@ -614,6 +623,7 @@ class DeyeAdapter(Adapter):
         finally:
             with contextlib.suppress(Exception):
                 await self.restore_native()
+            self._full_test_progress = "done"
             self._full_test_result = {
                 "ok": all(bool(value.get("ok")) for value in checks.values()),
                 "adapter_id": self.adapter_id,
@@ -633,6 +643,7 @@ class DeyeAdapter(Adapter):
             return {"ok": False, "message": "Er loopt al een losse Deye-test"}
         phase_s = max(2.0, min(30.0, float(phase_s)))
         self._full_test_result = None
+        self._full_test_progress = "starting"
         self._full_test_task = asyncio.create_task(self._run_full_test(phase_s), name=f"deye-full-{self.adapter_id}")
         return {"ok": True, "phase_s": phase_s, "message": "Volledige Deye-sweep gestart"}
 
@@ -759,6 +770,7 @@ class DeyeAdapter(Adapter):
                     "tou_signature": self._tou_signature,
                     "tou_snapshot": self._tou_snapshot,
                     "full_test_result": self._full_test_result,
+                    "full_test_progress": self._full_test_progress,
                     "enabled": self.native_control_enabled,
                     "mode": self._native_mode,
                     "max_discharge_current_a": self.native_max_discharge_current_a,

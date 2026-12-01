@@ -1376,13 +1376,17 @@ async function fullDeyeTest() {
     const timer = setInterval(async () => {
       attempts += 1;
       try {
-        const status = await api(`diagnostics/${encodeURIComponent(adapterId)}/native-status`);
-        if (status.full_test_result) {
+        const status = await api(`diagnostics/${encodeURIComponent(adapterId)}`);
+        const full = status.native_control?.full_test_result;
+        const progress = status.native_control?.full_test_progress;
+        if (full) {
           clearInterval(timer);
-          if (box) box.textContent = JSON.stringify(status.full_test_result, null, 2);
+          if (box) box.textContent = JSON.stringify(full, null, 2);
         } else if (attempts >= 60) {
           clearInterval(timer);
-          if (box) box.textContent = "Test duurt te lang; controleer de diagnostiek.";
+          if (box) box.textContent = `Test duurt te lang; laatste fase: ${progress || "onbekend"}.`;
+        } else if (box) {
+          box.textContent = `Volledige sweep loopt… fase: ${progress || "starten"}`;
         }
       } catch (error) {
         clearInterval(timer);
