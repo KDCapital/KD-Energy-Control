@@ -116,6 +116,10 @@ class DeyeBatteryController:
                 errors.append(f"{address}: {exc}")
         return {"ok": not errors, "errors": errors}
 
+    async def _zero_tou_power(self) -> None:
+        for address in range(154, 160):
+            await self._write(address, 0)
+
     async def set_mode(
         self,
         mode: str,
@@ -138,11 +142,13 @@ class DeyeBatteryController:
                     self._tou_signature = None
                 elif mode == "hold_discharge":
                     await self._write(109, 0)
+                    await self._zero_tou_power()
                 else:
                     voltage = float(self.values().get("battery_voltage") or 48.0)
                     requested = (float(charge_power_w or 0.0) / max(voltage, 1.0)) if charge_power_w else self.grid_charge_current_a
                     current = max(0.0, min(self.grid_charge_current_a, requested))
                     soc = target_soc if target_soc is not None else (self.values().get("battery_soc") or 100.0)
+                    await self._zero_tou_power()
                     await self._write(128, round(current))
                     await self._write(127, round(max(0.0, min(100.0, float(soc)))))
                     await self._write(146, 0)
@@ -168,10 +174,10 @@ class DeyeBatteryController:
         end = ensure_utc(end)
         local_start = start.astimezone(self.tz)
         local_end = end.astimezone(self.tz)
-        start_hhmm = local_start.hour * 100 + local_start.minute
-        end_hhmm = local_end.hour * 100 + local_end.minute
+        start_hhmm = local_start.hour * 100 + (local_start.minute // 5) * 5
+        end_hhmm = local_end.hour * 100 + (local_end.minute // 5) * 5
         if end_hhmm <= start_hhmm:
-            end_hhmm = 2359
+            end_hhmm = 2355
         floor = max(0.0, min(100.0, float(floor_soc if floor_soc is not None else self.tou_floor_soc)))
         power = max(0.0, float(power_w)) / self.tou_power_scale
         signature = (start_hhmm, end_hhmm, round(power), round(floor))

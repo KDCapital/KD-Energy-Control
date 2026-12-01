@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.25.3] — 2026-12-01
+
+### Opgelost
+
+- Deye TOU-tijden worden op 5 minuten afgerond. De inverter slaat `1757`
+  bijvoorbeeld op als `1755`; de readback faalt daardoor niet meer.
+- `hold_discharge` zet nu ook de TOU-ontlaadpower (`154–159`) op 0. De
+  bestaande TOU-windows met 11 kW forceerden anders ontlading ondanks
+  `109 = 0`.
+- `charge_to_soc` zet TOU-ontlading uit en zero't `154–159` voordat grid-laden
+  wordt gestart.
+- De losse modustests controleren nu het werkelijke batterijvermogen en
+  readback per modus.
+
 ## [1.25.2] — 2026-12-01
 
 ### Gewijzigd
