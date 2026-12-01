@@ -19,7 +19,7 @@ from ...core.domain import (
     DeviceHealth,
     MeterReading,
 )
-from ...core.timeutil import DEFAULT_TZ, UTC
+from ...core.timeutil import DEFAULT_TZ, UTC, parse_datetime
 from .profiles import DeyeProfile, profile_for
 from .transports import DeyeTransportError, ModbusTcpTransport, SolarmanV5Transport
 
@@ -88,6 +88,9 @@ class DeyeAdapter(Adapter):
         self._native_test_mode: str | None = None
         self._native_test_until: datetime | None = None
         self._native_test_result: dict[str, Any] | None = None
+        self._tou_snapshot: dict[int, int] | None = None
+        self._tou_signature: tuple[Any, ...] | None = None
+        self.tou_power_scale = max(1, self._option_int(opts, "tou_power_scale", 1))
         self.pv_assets = [asset for asset in assets if asset.kind is AssetKind.PV_INVERTER]
         self.battery_assets = [asset for asset in assets if asset.kind is AssetKind.BATTERY]
         self.grid_assets = [asset for asset in assets if asset.kind is AssetKind.GRID_METER]
@@ -309,6 +312,8 @@ class DeyeAdapter(Adapter):
                         await self._native_write_verified(address, value)
                     self._native_target_soc = None
                     self._native_charge_current_a = None
+                    if self._tou_snapshot is not None:
+                        await self._restore_tou()
                 elif mode == "hold_discharge":
                     await self._native_write_verified(109, 0)
                     self._native_target_soc = None
@@ -351,6 +356,11 @@ class DeyeAdapter(Adapter):
                     await self._native_write_verified(address, value)
                 except Exception as exc:
                     errors.append(f"{address}: {exc}")
+            if self._tou_snapshot is not None:
+                try:
+                    await self._restore_tou()
+                except Exception as exc:
+                    errors.append(f"TOU: {exc}")
             self._native_mode = "normal"
             self._native_target_soc = None
             self._native_charge_current_a = None
@@ -358,7 +368,7 @@ class DeyeAdapter(Adapter):
 
     async def native_status(self) -> dict[str, Any]:
         async with self._io_lock:
-            values = {address: await self._native_read(address) for address in (109, 127, 128, 130, 146)}
+            values = {address: await self._native_read(address) for address in (109, 127, 128, 130, 142, 146, 154, 166)}
         return {
             "enabled": self.native_control_enabled,
             "mode": self._native_mode,
@@ -369,6 +379,69 @@ class DeyeAdapter(Adapter):
             "test_mode": self._native_test_mode,
             "test_until": self._native_test_until.isoformat() if self._native_test_until else None,
             "test_result": self._native_test_result,
+        }
+
+    async def _snapshot_tou(self) -> dict[int, int]:
+        if self._tou_snapshot is None:
+            addresses = (142, 146, *range(148, 154), *range(154, 160), *range(166, 172), *range(172, 178))
+            self._tou_snapshot = {address: await self._native_read(address) for address in addresses}
+        return dict(self._tou_snapshot)
+
+    async def _restore_tou(self) -> None:
+        if self._tou_snapshot is None:
+            return
+        for address, value in self._tou_snapshot.items():
+            await self._native_write_verified(address, value)
+        self._tou_snapshot = None
+        self._tou_signature = None
+
+    async def set_tou_discharge(
+        self,
+        start: datetime,
+        end: datetime,
+        power_w: float,
+        floor_soc: float,
+    ) -> dict[str, Any]:
+        """Zet één TOU-ontlaadvenster met work mode Export First."""
+        if not self.native_control_enabled:
+            return {"ok": False, "message": "Native Deye-sturing is niet ingeschakeld"}
+        local_start = start.astimezone(self.tz)
+        local_end = end.astimezone(self.tz)
+        start_hhmm = local_start.hour * 100 + local_start.minute
+        end_hhmm = local_end.hour * 100 + local_end.minute
+        if end_hhmm <= start_hhmm:
+            end_hhmm = 2359
+        floor = max(0.0, min(100.0, float(floor_soc)))
+        power = max(0.0, float(power_w)) / self.tou_power_scale
+        signature = (start_hhmm, end_hhmm, round(power), round(floor))
+        if signature == self._tou_signature:
+            return {"ok": True, "mode": "tou_discharge", "unchanged": True, "signature": signature}
+        async with self._io_lock:
+            await self._native_snapshot_registers()
+            await self._snapshot_tou()
+            try:
+                await self._native_write_verified(142, 0)  # Selling First / Export First
+                await self._native_write_verified(146, 255)  # TOU all week
+                times = [start_hhmm, end_hhmm, end_hhmm, end_hhmm, end_hhmm, end_hhmm]
+                powers = [round(power), 0, 0, 0, 0, 0]
+                socs = [round(floor), round(floor), round(floor), round(floor), round(floor), round(floor)]
+                for index in range(6):
+                    await self._native_write_verified(148 + index, times[index])
+                    await self._native_write_verified(154 + index, powers[index])
+                    await self._native_write_verified(166 + index, socs[index])
+                    await self._native_write_verified(172 + index, 0)
+                self._tou_signature = signature
+                self._native_mode = "tou_discharge"
+            except Exception as exc:
+                self._native_mode = "error"
+                return {"ok": False, "message": f"Deye TOU-ontlading mislukt: {exc}"}
+        return {
+            "ok": True,
+            "mode": "tou_discharge",
+            "start": f"{start_hhmm:04d}",
+            "end": f"{end_hhmm:04d}",
+            "power_w": round(power * self.tou_power_scale),
+            "floor_soc": floor,
         }
 
     async def _start_remote_discharge(self) -> None:
@@ -484,14 +557,23 @@ class DeyeAdapter(Adapter):
 
     async def apply(self, command: ControlCommand) -> CommandResult:
         if command.action is CommandAction.SET_BATTERY_MODE:
-            mode = {1: "normal", 2: "hold_discharge", 3: "charge"}.get(int(command.value or 0))
+            mode = {1: "normal", 2: "hold_discharge", 3: "charge", 4: "tou_discharge"}.get(int(command.value or 0))
             if mode is None:
                 return self._result(command, ok=False, applied=False, message="Ongeldige Deye-batterijmodus")
-            result = await self.set_native_mode(
-                mode,
-                target_soc=(command.payload.get("target_soc") if command.payload else None),
-                charge_power_w=(command.payload.get("charge_power_w") if command.payload else None),
-            )
+            if mode == "tou_discharge":
+                payload = command.payload or {}
+                result = await self.set_tou_discharge(
+                    parse_datetime(str(payload.get("start", ""))),
+                    parse_datetime(str(payload.get("end", ""))),
+                    float(payload.get("power_w", 0.0)),
+                    float(payload.get("floor_soc", 0.0)),
+                )
+            else:
+                result = await self.set_native_mode(
+                    mode,
+                    target_soc=(command.payload.get("target_soc") if command.payload else None),
+                    charge_power_w=(command.payload.get("charge_power_w") if command.payload else None),
+                )
             return self._result(
                 command,
                 ok=bool(result.get("ok")),
@@ -571,6 +653,8 @@ class DeyeAdapter(Adapter):
                     "test_mode": self._native_test_mode,
                     "test_until": self._native_test_until.isoformat() if self._native_test_until else None,
                     "test_result": self._native_test_result,
+                    "tou_signature": self._tou_signature,
+                    "tou_snapshot": self._tou_snapshot,
                     "enabled": self.native_control_enabled,
                     "mode": self._native_mode,
                     "max_discharge_current_a": self.native_max_discharge_current_a,

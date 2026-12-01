@@ -38,6 +38,7 @@ from ..core.domain import (
     PriceSeries,
     PriceSlot,
     RuntimeStatus,
+    StrategyName,
     ThermalState,
     TimeSlot,
 )
@@ -512,10 +513,10 @@ class HemsRuntime:
             use_milp=cfg.optimizer.use_milp,
         )
 
-    def _native_battery_request(self, slot: Any) -> tuple[int, dict[str, float]]:
+    def _native_battery_request(self, slot: Any, plan: Plan | None = None) -> tuple[int, dict[str, Any]]:
         """Vertaal een optimizer-slot naar een Deye-native modus.
 
-        1 = normal, 2 = hold_discharge, 3 = charge_to_soc.
+        1 = normal, 2 = hold_discharge, 3 = charge_to_soc, 4 = TOU-discharge.
         """
         battery = self.house.battery
         ev = self.house.ev
@@ -537,6 +538,38 @@ class HemsRuntime:
             target = max(soc, min(100.0, float(target)))
             if target > soc + 0.5:
                 return 3, {"target_soc": target, "charge_power_w": float(slot.battery_charge_w)}
+        if (
+            plan is not None
+            and plan.strategy is StrategyName.COST_MINIMIZATION
+            and slot.battery_discharge_w > 50.0
+            and slot.grid_export_w > 50.0
+            and slot.price_export_eur_kwh > 0.0
+            and soc is not None
+        ):
+            end = slot.end
+            power = slot.battery_discharge_w
+            if plan is not None:
+                try:
+                    index = plan.slots.index(slot)
+                except ValueError:
+                    index = -1
+                if index >= 0:
+                    for future in plan.slots[index + 1:]:
+                        if (
+                            future.battery_discharge_w > 50.0
+                            and future.grid_export_w > 50.0
+                            and future.price_export_eur_kwh > 0.0
+                        ):
+                            end = future.end
+                            power = max(power, future.battery_discharge_w)
+                        else:
+                            break
+            return 4, {
+                "start": slot.start.isoformat(),
+                "end": end.isoformat(),
+                "power_w": power,
+                "floor_soc": float(self.config.battery.reserve_soc_pct),
+            }
         return 1, {}
 
     async def _apply_plan(self, plan: Plan) -> None:
@@ -560,7 +593,7 @@ class HemsRuntime:
         if self.config.battery.enabled and self.house.battery:
             adapter = self.adapters.adapter_for_asset(self.config.battery.asset_id)
             if adapter is not None and getattr(adapter, "supports_native_battery_mode", False):
-                mode, payload = self._native_battery_request(slot)
+                mode, payload = self._native_battery_request(slot, plan)
                 commands.append(
                     ControlCommand(
                         asset_id=self.config.battery.asset_id,

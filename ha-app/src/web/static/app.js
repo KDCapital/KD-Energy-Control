@@ -1294,7 +1294,6 @@ function renderDiagnostics(data) {
         <button class="secondary-btn" type="button" id="diagNativeNormal">Normal</button>
         <button class="secondary-btn" type="button" id="diagNativeHold">Ontladen blokkeren</button>
         <button class="secondary-btn" type="button" id="diagNativeTestCharge">Test laden 1 min</button>
-        <button class="secondary-btn" type="button" id="diagNativeTestDischarge">Test ontladen 1 min</button>
         <button class="danger-btn" type="button" id="diagRemoteStop">Remote Mode uitschakelen</button>
       </div>
       <div class="form-grid">
@@ -1320,7 +1319,6 @@ function renderDiagnostics(data) {
   $("#diagNativeHold")?.addEventListener("click", () => nativeMode("hold_discharge"));
   $("#diagNativeCharge")?.addEventListener("click", () => nativeMode("charge", Number($("#diagNativeSoc")?.value || 80), Number($("#diagNativePower")?.value || 2000)));
   $("#diagNativeTestCharge")?.addEventListener("click", () => nativeTest("charge"));
-  $("#diagNativeTestDischarge")?.addEventListener("click", () => nativeTest("discharge"));
   const auto = $("#diagAuto");
   if (auto) {
     auto.checked = state.diagnosticsAuto;
@@ -1683,7 +1681,7 @@ function renderDeviceConnection() {
     <label><span>Inverter loaduitgang zekering/fase (A)</span><input type="number" step="0.1" id="deviceInverterLoadFuse" value="${esc(setup.values.inverter_load_fuse_a ?? 16)}"></label>
     <label><span>Inverter loaduitgang limiet/fase (A)</span><input type="number" step="0.1" id="deviceInverterLoadLimit" value="${esc(setup.values.inverter_load_limit_a ?? 16)}"></label>
     <label><span>Loaduitgang fasen</span><select id="deviceInverterLoadPhases"><option value="1" ${setup.values.inverter_load_phases === 1 ? "selected" : ""}>1-fase</option><option value="3" ${setup.values.inverter_load_phases !== 1 ? "selected" : ""}>3-fase</option></select></label>
-    <label class="check-line"><input type="checkbox" id="deviceNativeControl" ${setup.values.native_control_enabled ? "checked" : ""}><span>Native batterijsturing (experimenteel)</span></label>
+    <label class="check-line"><input type="checkbox" id="deviceNativeControl" ${setup.values.native_control_enabled ? "checked" : ""}><span>Profiel read/write · native batterijsturing (experimenteel)</span></label>
     <label><span>Max. ontlaadstroom (A)</span><input type="number" step="1" id="deviceNativeMaxDischarge" value="${esc(setup.values.native_max_discharge_current_a ?? 100)}"></label>
     <label><span>Max. grid-laadstroom (A)</span><input type="number" step="1" id="deviceNativeGridCharge" value="${esc(setup.values.native_grid_charge_current_a ?? 60)}"></label>` : ""}
     ${isHomeWizard ? `<label><span>API-versie</span><select id="deviceApiVersion"><option value="1" ${setup.values.api_version === "1" ? "selected" : ""}>v1 · lokaal, geen token</option><option value="2" ${setup.values.api_version !== "1" ? "selected" : ""}>v2 · HTTPS + token</option></select></label>

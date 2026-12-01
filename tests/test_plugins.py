@@ -906,3 +906,52 @@ def test_deye_remote_discharge_test_setpoint() -> None:
     assert adapter._transport.registers[1104] == 1
     assert adapter._transport.registers[1105] == 2
     assert adapter._transport.registers[1100] == 1
+
+
+def test_deye_tou_discharge_and_restore() -> None:
+    import asyncio
+    from datetime import datetime
+
+    from hems.core.timeutil import UTC
+
+    config = AdapterConfig(
+        id="deye", type="deye", enabled=True,
+        options={
+            "host": "192.0.2.10",
+            "profile": "deye-sun-12k-sg05lp3-eu-sm2",
+            "transport": "modbus_tcp",
+            "native_control_enabled": True,
+        },
+    )
+    adapter = DeyeAdapter(config, [])
+
+    class FakeTransport:
+        def __init__(self) -> None:
+            self.registers = {142: 1, 146: 0}
+            for address in range(148, 178):
+                self.registers[address] = 0
+            self.registers[166] = 50
+
+        async def read_holding(self, address: int, count: int = 1) -> list[int]:
+            return [self.registers.get(address, 0)]
+
+        async def write_holding(self, address: int, value: int) -> None:
+            self.registers[address] = value
+
+    adapter._transport = FakeTransport()
+    start = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+    end = datetime(2026, 12, 1, 12, 30, tzinfo=UTC)
+    result = asyncio.run(adapter.set_tou_discharge(start, end, 2000, 15))
+    assert result["ok"] is True
+    assert adapter._transport.registers[142] == 0
+    assert adapter._transport.registers[146] == 255
+    assert adapter._transport.registers[148] == 1300
+    assert adapter._transport.registers[149] == 1330
+    assert adapter._transport.registers[154] == 2000
+    assert adapter._transport.registers[166] == 15
+    assert adapter._transport.registers[172] == 0
+    restored = asyncio.run(adapter.restore_native())
+    assert restored["ok"] is True
+    assert adapter._transport.registers[142] == 1
+    assert adapter._transport.registers[146] == 0
+    assert adapter._transport.registers[166] == 50

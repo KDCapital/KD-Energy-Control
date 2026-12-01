@@ -3,6 +3,27 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.24.0] — 2026-12-01
+
+### Toegevoegd
+
+- Deye TOU-ontlading in kostenminimalisatie:
+  - work mode `142 = 0` (Selling First / Export First);
+  - TOU-venster met `148/149`, power `154` en floor-SoC `166`;
+  - max. ontlaadstroom blijft via `109` begrensd;
+  - na het venster worden work mode en TOU-snapshot hersteld.
+- De optimizer kiest bij export-discharge in kostenminimalisatie voor deze
+  TOU-modus in plaats van Remote Mode.
+- Deye-profiel staat nu op `read_only: false`; schrijven blijft per adapter
+  opt-in via **Profiel read/write · native batterijsturing**.
+- Remote-Mode-ontlaadtest is uit de UI verwijderd; gebruik de TOU-regeling.
+
+### Belangrijk
+
+- TOU schrijft naar flash: alleen bij een gewijzigd venster.
+- Zonder externe watchdog kan een crash tijdens een exportvenster de work mode
+  en TOU actief laten.
+- TOU-vensters moeten op echte hardware worden gevalideerd.
 ## [1.23.1] — 2026-12-01
 
 ### Opgelost
