@@ -125,20 +125,6 @@ class RegisterReadRequest(BaseModel):
     count: int = Field(default=64, ge=1, le=125)
 
 
-class NativeModeRequest(BaseModel):
-    mode: str = "self_consumption"
-    target_soc: float | None = Field(default=None, ge=0, le=100)
-    charge_power_w: float | None = Field(default=None, ge=0, le=50000)
-
-
-class ModeTestRequest(BaseModel):
-    mode: str
-    duration_s: float = Field(default=30.0, ge=5, le=300)
-    power_w: float | None = Field(default=None, ge=0, le=50000)
-    target_soc: float | None = Field(default=None, ge=0, le=100)
-    floor_soc: float | None = Field(default=None, ge=0, le=100)
-
-
 class SetupPreviewRequest(BaseModel):
     plugin_id: str
     model: str = ""
@@ -158,9 +144,6 @@ class SetupPreviewRequest(BaseModel):
     inverter_load_fuse_a: float = Field(default=16.0, gt=0, le=200)
     inverter_load_limit_a: float = Field(default=16.0, gt=0, le=200)
     inverter_load_phases: int = Field(default=3, ge=1, le=3)
-    native_control_enabled: bool = False
-    native_max_discharge_current_a: float = Field(default=100.0, gt=0, le=1000)
-    native_grid_charge_current_a: float = Field(default=60.0, gt=0, le=1000)
 
 
 class SetupCompleteRequest(SetupPreviewRequest):
@@ -814,9 +797,6 @@ def create_app(
             "inverter_load_fuse_a": body.inverter_load_fuse_a,
             "inverter_load_limit_a": body.inverter_load_limit_a,
             "inverter_load_phases": body.inverter_load_phases,
-            "native_control_enabled": body.native_control_enabled,
-            "native_max_discharge_current_a": body.native_max_discharge_current_a,
-            "native_grid_charge_current_a": body.native_grid_charge_current_a,
         }
         adapter.options = options
         adapter.enabled = body.enabled
@@ -867,64 +847,6 @@ def create_app(
         if data is None:
             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
         return data
-
-    @app.get("/api/diagnostics/{adapter_id}/native-status")
-    async def native_status(adapter_id: str) -> dict[str, Any]:
-        adapter = runtime.adapters.adapters.get(adapter_id)
-        if adapter is None:
-            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
-        status = getattr(adapter, "native_status", None)
-        if status is None:
-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen native modus")
-        return await status()
-
-    @app.post("/api/diagnostics/{adapter_id}/mode-test")
-    async def mode_test(adapter_id: str, body: ModeTestRequest) -> dict[str, Any]:
-        adapter = runtime.adapters.adapters.get(adapter_id)
-        if adapter is None:
-            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
-        starter = getattr(adapter, "start_mode_test", None)
-        if starter is None:
-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen modustest")
-        result = await starter(
-            body.mode,
-            duration_s=body.duration_s,
-            power_w=body.power_w,
-            target_soc=body.target_soc,
-            floor_soc=body.floor_soc,
-        )
-        store.audit("diagnostics", "mode_test", {"adapter_id": adapter_id, "mode": body.mode, "result": result})
-        if not result.get("ok"):
-            raise HTTPException(status_code=400, detail=str(result.get("message", "Test starten mislukt")))
-        return result
-
-    @app.post("/api/diagnostics/{adapter_id}/native-mode")
-    async def native_mode(adapter_id: str, body: NativeModeRequest) -> dict[str, Any]:
-        adapter = runtime.adapters.adapters.get(adapter_id)
-        if adapter is None:
-            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
-        setter = getattr(adapter, "set_native_mode", None)
-        if setter is None:
-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen native modus")
-        result = await setter(body.mode, target_soc=body.target_soc, charge_power_w=body.charge_power_w)
-        store.audit("diagnostics", "native_mode", {"adapter_id": adapter_id, "mode": body.mode, "result": result})
-        if not result.get("ok"):
-            raise HTTPException(status_code=400, detail=str(result.get("message", "Native mode mislukt")))
-        return result
-
-    @app.post("/api/diagnostics/{adapter_id}/native-restore")
-    async def native_restore(adapter_id: str) -> dict[str, Any]:
-        adapter = runtime.adapters.adapters.get(adapter_id)
-        if adapter is None:
-            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
-        restore = getattr(adapter, "restore_native", None)
-        if restore is None:
-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen native herstel")
-        result = await restore()
-        store.audit("diagnostics", "native_restore", {"adapter_id": adapter_id, "result": result})
-        if not result.get("ok"):
-            raise HTTPException(status_code=400, detail=str(result.get("message", "Herstel mislukt")))
-        return result
 
     @app.post("/api/diagnostics/{adapter_id}/registers")
     async def read_registers(adapter_id: str, body: RegisterReadRequest) -> dict[str, Any]:
@@ -1048,9 +970,6 @@ def create_app(
             "inverter_load_fuse_a": body.inverter_load_fuse_a,
             "inverter_load_limit_a": body.inverter_load_limit_a,
             "inverter_load_phases": body.inverter_load_phases,
-            "native_control_enabled": body.native_control_enabled,
-            "native_max_discharge_current_a": body.native_max_discharge_current_a,
-            "native_grid_charge_current_a": body.native_grid_charge_current_a,
         }
         config.adapters.append(AdapterConfig(id=adapter_id, type=body.plugin_id, enabled=True, options=options))
         device = DiscoveredDevice(plugin_id=body.plugin_id, device_id=suffix, host=body.host, port=body.port)

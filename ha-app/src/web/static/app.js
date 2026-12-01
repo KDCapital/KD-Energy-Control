@@ -1287,27 +1287,6 @@ function renderDiagnostics(data) {
     html += `<h4>Gedecodeerd</h4><pre class="diag-json">${esc(JSON.stringify(data.decoded, null, 2))}</pre>`;
   }
   if (data.plugin === "deye") {
-    html += `<h4>Deye-besturing</h4>
-      <p class="form-note">Native modi gebruiken geen Remote Mode. Alleen inschakelen als de Deye-plugin native sturing heeft en je de gevolgen voor de batterij hebt gecontroleerd.</p>
-      <div class="diag-actions">
-        <button class="secondary-btn" type="button" id="diagNativeStatus">Status lezen</button>
-        <button class="secondary-btn" type="button" id="diagNativeNormal">Normal</button>
-        <button class="secondary-btn" type="button" id="diagNativeHold">Ontladen blokkeren</button>
-        <button class="secondary-btn" type="button" data-mode-test="self_consumption">Test self-consumption</button>
-        <button class="secondary-btn" type="button" data-mode-test="hold">Test hold</button>
-        <button class="secondary-btn" type="button" data-mode-test="max_charge">Test max laden</button>
-        <button class="secondary-btn" type="button" data-mode-test="charge">Test laden</button>
-        <button class="secondary-btn" type="button" data-mode-test="max_discharge">Test max ontladen</button>
-        <button class="secondary-btn" type="button" data-mode-test="discharge">Test ontladen</button>
-        <button class="secondary-btn" type="button" id="diagNativeRestore">Herstel</button>
-      </div>
-      <div class="form-grid">
-        <label><span>Duur test (s)</span><input type="number" id="diagTestDuration" value="30" min="5" max="300"></label>
-        <label><span>Vermogen (W)</span><input type="number" id="diagNativePower" value="2000" min="0" max="50000"></label>
-        <label><span>Doel-SoC (%)</span><input type="number" id="diagNativeSoc" value="80" min="0" max="100"></label>
-        <label><span>TOU-vloer (%)</span><input type="number" id="diagTouFloor" value="10" min="0" max="100"></label>
-      </div>
-      <pre class="diag-json" id="diagNativeResult">Nog niet opgehaald.</pre>`;
     const register = state.diagnosticsRegister;
     html += `<h4>Registerblok uitlezen</h4><div class="diag-register-read">
       <label><span>Startadres</span><input type="number" id="diagRegAddress" value="${esc(register.address)}"></label>
@@ -1318,13 +1297,6 @@ function renderDiagnostics(data) {
   html += `<details><summary>Volledige diagnostiek</summary><pre class="diag-json">${esc(JSON.stringify(data, null, 2))}</pre></details>`;
   body.innerHTML = html;
   $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
-  $("#diagNativeStatus")?.addEventListener("click", nativeStatus);
-  $("#diagNativeNormal")?.addEventListener("click", () => nativeMode("self_consumption"));
-  $("#diagNativeHold")?.addEventListener("click", () => nativeMode("hold"));
-  $$("#diagBody [data-mode-test]").forEach((button) => {
-    button.addEventListener("click", () => runModeTest(button.dataset.modeTest));
-  });
-  $("#diagNativeRestore")?.addEventListener("click", restoreNative);
   const auto = $("#diagAuto");
   if (auto) {
     auto.checked = state.diagnosticsAuto;
@@ -1332,89 +1304,6 @@ function renderDiagnostics(data) {
       state.diagnosticsAuto = auto.checked;
       startDiagnosticsTimer();
     });
-  }
-}
-
-async function nativeStatus() {
-  if (!state.diagnosticsAdapter) return;
-  const box = $("#diagNativeResult");
-  if (box) box.textContent = "Lezen…";
-  try {
-    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/native-status`);
-    if (box) box.textContent = JSON.stringify(data, null, 2);
-  } catch (error) {
-    if (box) box.textContent = error.message;
-  }
-}
-
-async function nativeMode(mode, targetSoc = null, chargePower = null) {
-  if (!state.diagnosticsAdapter) return;
-  const labels = { self_consumption: "self-consumption", hold: "hold", max_charge: "max laden", charge: "laden", max_discharge: "max ontladen", discharge: "ontladen" };
-  if (!confirm(`Deye-modus ${labels[mode]} nu toepassen?`)) return;
-  const box = $("#diagNativeResult");
-  if (box) box.textContent = "Toepassen…";
-  try {
-    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/native-mode`, {
-      method: "POST",
-      body: { mode, target_soc: targetSoc, charge_power_w: chargePower },
-    });
-    if (box) box.textContent = JSON.stringify(data, null, 2);
-  } catch (error) {
-    if (box) box.textContent = error.message;
-  }
-}
-
-async function runModeTest(mode) {
-  if (!state.diagnosticsAdapter) return;
-  const duration = Number($("#diagTestDuration")?.value || 30);
-  const power = Number($("#diagNativePower")?.value || 0) || null;
-  const target = Number($("#diagNativeSoc")?.value || 100);
-  const floor = Number($("#diagTouFloor")?.value || 10);
-  if (!confirm(`Deye ${mode}-test starten voor ${duration} seconden?`)) return;
-  const box = $("#diagNativeResult");
-  if (box) box.textContent = "Test starten…";
-  try {
-    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/mode-test`, {
-      method: "POST",
-      body: { mode, duration_s: duration, power_w: power, target_soc: target, floor_soc: floor },
-    });
-    if (box) box.textContent = JSON.stringify(data, null, 2) + "\n\nTest loopt; resultaat verschijnt automatisch.";
-    const adapterId = state.diagnosticsAdapter;
-    let attempts = 0;
-    const timer = setInterval(async () => {
-      attempts += 1;
-      try {
-        const status = await api(`diagnostics/${encodeURIComponent(adapterId)}`);
-        const result = status.native_control?.test_result;
-        const progress = status.native_control?.test_progress;
-        if (result) {
-          clearInterval(timer);
-          if (box) box.textContent = JSON.stringify(result, null, 2);
-        } else if (attempts >= 70) {
-          clearInterval(timer);
-          if (box) box.textContent = `Test duurt te lang; fase: ${progress || "onbekend"}`;
-        } else if (box) {
-          box.textContent = `Test loopt… fase: ${progress || "starten"}`;
-        }
-      } catch (error) {
-        clearInterval(timer);
-        if (box) box.textContent = error.message;
-      }
-    }, 2000);
-  } catch (error) {
-    if (box) box.textContent = error.message;
-  }
-}
-
-async function restoreNative() {
-  if (!state.diagnosticsAdapter) return;
-  const box = $("#diagNativeResult");
-  if (box) box.textContent = "Herstellen…";
-  try {
-    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/native-restore`, { method: "POST" });
-    if (box) box.textContent = JSON.stringify(data, null, 2);
-  } catch (error) {
-    if (box) box.textContent = error.message;
   }
 }
 
@@ -1695,9 +1584,7 @@ function renderDeviceConnection() {
     <label><span>Inverter loaduitgang zekering/fase (A)</span><input type="number" step="0.1" id="deviceInverterLoadFuse" value="${esc(setup.values.inverter_load_fuse_a ?? 16)}"></label>
     <label><span>Inverter loaduitgang limiet/fase (A)</span><input type="number" step="0.1" id="deviceInverterLoadLimit" value="${esc(setup.values.inverter_load_limit_a ?? 16)}"></label>
     <label><span>Loaduitgang fasen</span><select id="deviceInverterLoadPhases"><option value="1" ${setup.values.inverter_load_phases === 1 ? "selected" : ""}>1-fase</option><option value="3" ${setup.values.inverter_load_phases !== 1 ? "selected" : ""}>3-fase</option></select></label>
-    <label class="check-line"><input type="checkbox" id="deviceNativeControl" ${setup.values.native_control_enabled ? "checked" : ""}><span>Profiel read/write · native batterijsturing (experimenteel)</span></label>
-    <label><span>Max. ontlaadstroom (A)</span><input type="number" step="1" id="deviceNativeMaxDischarge" value="${esc(setup.values.native_max_discharge_current_a ?? 100)}"></label>
-    <label><span>Max. grid-laadstroom (A)</span><input type="number" step="1" id="deviceNativeGridCharge" value="${esc(setup.values.native_grid_charge_current_a ?? 60)}"></label>` : ""}
+    ` : ""}
     ${isHomeWizard ? `<label><span>API-versie</span><select id="deviceApiVersion"><option value="1" ${setup.values.api_version === "1" ? "selected" : ""}>v1 · lokaal, geen token</option><option value="2" ${setup.values.api_version !== "1" ? "selected" : ""}>v2 · HTTPS + token</option></select></label>
     <label><span>API-token (v2)</span><input type="password" id="deviceToken" value="${esc(setup.values.token || "")}"></label>` : ""}
   `;
@@ -1735,9 +1622,6 @@ function collectDeviceConnection() {
     inverter_load_fuse_a: Number($("#deviceInverterLoadFuse")?.value || setup.values.inverter_load_fuse_a || 16),
     inverter_load_limit_a: Number($("#deviceInverterLoadLimit")?.value || setup.values.inverter_load_limit_a || 16),
     inverter_load_phases: Number($("#deviceInverterLoadPhases")?.value || setup.values.inverter_load_phases || 3),
-    native_control_enabled: $("#deviceNativeControl")?.checked === true,
-    native_max_discharge_current_a: Number($("#deviceNativeMaxDischarge")?.value || setup.values.native_max_discharge_current_a || 100),
-    native_grid_charge_current_a: Number($("#deviceNativeGridCharge")?.value || setup.values.native_grid_charge_current_a || 60),
     enabled: setup.values.enabled !== false,
   };
   return setup.values;
@@ -1832,9 +1716,6 @@ async function openDeviceEdit(adapterId) {
       inverter_load_fuse_a: options.inverter_load_fuse_a || options.load_fuse_a || 16,
       inverter_load_limit_a: options.inverter_load_limit_a || options.load_limit_a || 16,
       inverter_load_phases: options.inverter_load_phases || options.load_phases || 3,
-      native_control_enabled: options.native_control_enabled === true,
-      native_max_discharge_current_a: options.native_max_discharge_current_a ?? 100,
-      native_grid_charge_current_a: options.native_grid_charge_current_a ?? 60,
       enabled: adapter.enabled !== false,
     };
     state.setup.assetNames = Object.fromEntries(assets.map((asset) => [asset.id, asset.name]));
@@ -1919,9 +1800,6 @@ async function saveDevice() {
         inverter_load_fuse_a: values.inverter_load_fuse_a,
         inverter_load_limit_a: values.inverter_load_limit_a,
         inverter_load_phases: values.inverter_load_phases,
-        native_control_enabled: Boolean(values.native_control_enabled),
-        native_max_discharge_current_a: values.native_max_discharge_current_a,
-        native_grid_charge_current_a: values.native_grid_charge_current_a,
         enabled: values.enabled !== false,
         asset_names: state.setup.assetNames || {},
       },

@@ -65,10 +65,6 @@ waarschuwing in de status.
 | GET | `/api/diagnostics` | Veilige technische momentopname van alle actieve adapters. |
 | GET | `/api/diagnostics/{adapter_id}` | Ruwe registers/payload en gedecodeerde waarden per adapter. Tokens worden geredigeerd. |
 | POST | `/api/diagnostics/{adapter_id}/registers` | Lees een registerblok (max. 125 registers) voor Deye-diagnostiek. |
-| GET | `/api/diagnostics/{adapter_id}/native-status` | Deye native batterijregisters en actieve modus lezen. |
-| POST | `/api/diagnostics/{adapter_id}/native-mode` | Deye native modus `self_consumption`, `hold`, `max_charge`, `charge`, `max_discharge` of `discharge` zetten. |
-| POST | `/api/diagnostics/{adapter_id}/mode-test` | Start één losse modustest met JSON-resultaat. |
-| POST | `/api/diagnostics/{adapter_id}/native-restore` | Deye native snapshot herstellen. |
 
 ## Plugins en discovery
 

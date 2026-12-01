@@ -1,7 +1,7 @@
 """Deye hybride-omvormeradapter.
 
-De adapter leest het modelprofiel en delegeert alle schrijfacties naar
-:class:`DeyeBatteryController`. Er is geen Remote-Mode-pad meer.
+De adapter leest alleen het modelprofiel. Schrijven is bewust uitgeschakeld;
+de pluginstructuur blijft beschikbaar voor een latere, aparte implementatie.
 """
 
 from __future__ import annotations
@@ -16,14 +16,10 @@ from ...adapters.base import Adapter, AdapterSnapshot
 from ...core.domain import (
     AssetKind,
     AssetState,
-    CommandAction,
-    CommandResult,
-    ControlCommand,
     DeviceHealth,
     MeterReading,
 )
 from ...core.timeutil import DEFAULT_TZ, UTC
-from .controller import DeyeBatteryController
 from .profiles import DeyeProfile, profile_for
 from .transports import DeyeTransportError, ModbusTcpTransport, SolarmanV5Transport
 
@@ -70,33 +66,11 @@ class DeyeAdapter(Adapter):
         self._last_ok: datetime | None = None
         self._last_warnings: list[str] = []
         self._io_lock = asyncio.Lock()
-        self._legacy_remote_checked = False
-
-        self.controller = DeyeBatteryController(
-            transport=self._transport,
-            values=lambda: self._values,
-            rated_power_w=self.rated_power_w,
-            tz=tz,
-            max_discharge_current_a=self._option_float(opts, "native_max_discharge_current_a", 100.0),
-            max_charge_current_a=self._option_float(opts, "native_max_charge_current_a", 100.0),
-            grid_charge_current_a=self._option_float(opts, "native_grid_charge_current_a", 60.0),
-            tou_floor_soc=self._option_float(opts, "native_tou_floor_soc", 10.0),
-            tou_power_scale=self._option_int(opts, "tou_power_scale", 1),
-            enabled=self._option_bool(opts, "native_control_enabled", False),
-            profile_id=self.profile.id,
-            profile_read_only=self.profile.read_only,
-            adapter_id=self.adapter_id,
-            lock=self._io_lock,
-        )
 
     def _build_transport(self) -> Any:
         if self.transport_name == "modbus_tcp":
             return ModbusTcpTransport(self.host, self.port, self.unit_id, min(self.timeout_s, 5.0))
         return SolarmanV5Transport(self.host, self.port, self.serial, self.unit_id, self.timeout_s)
-
-    @property
-    def supports_native_battery_mode(self) -> bool:
-        return self.controller.supports_native_battery_mode
 
     async def start(self) -> None:
         if not self.host:
@@ -115,15 +89,11 @@ class DeyeAdapter(Adapter):
 
     async def stop(self) -> None:
         self._stop.set()
-        await self.controller.cancel_tests()
         if self._task is not None:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._task
             self._task = None
-        with contextlib.suppress(Exception):
-            if self.controller._snapshot is not None:
-                await self.controller.restore()
         await self._transport.close()
         self._set_health(DeviceHealth.OFFLINE, "gestopt")
 
@@ -174,7 +144,7 @@ class DeyeAdapter(Adapter):
             for asset in self.grid_assets:
                 states.append(AssetState(asset_id=asset.id, kind=AssetKind.GRID_METER, ts=now, online=True, power_w=meter.net_power_w, current_a=meter.max_current_a, phases=3, health=DeviceHealth.ONLINE, detail=f"Deye CT {self.profile.model}", extra={"values": dict(self._values), "profile": self.profile.id}))
         for asset in self.battery_assets:
-            states.append(AssetState(asset_id=asset.id, kind=AssetKind.BATTERY, ts=now, online=online, power_w=battery_power if online else 0.0, soc_pct=soc if online else None, temperature_c=temperature if online else None, current_a=current if online else None, health=DeviceHealth.ONLINE if online else DeviceHealth.OFFLINE, detail=f"Deye {self.profile.model}", extra={"voltage_v": voltage, "values": dict(self._values), "profile": self.profile.id, "read_only": not self.controller.enabled}))
+            states.append(AssetState(asset_id=asset.id, kind=AssetKind.BATTERY, ts=now, online=online, power_w=battery_power if online else 0.0, soc_pct=soc if online else None, temperature_c=temperature if online else None, current_a=current if online else None, health=DeviceHealth.ONLINE if online else DeviceHealth.OFFLINE, detail=f"Deye {self.profile.model}", extra={"voltage_v": voltage, "values": dict(self._values), "profile": self.profile.id, "read_only": self.profile.read_only}))
         return AdapterSnapshot(states=states, meter=meter, warnings=warnings)
 
     def _grid_meter(self, now: datetime) -> MeterReading | None:
@@ -189,46 +159,6 @@ class DeyeAdapter(Adapter):
         currents = [abs(power) / max(voltage, 1.0) if power is not None else abs(total) / 3.0 / max(voltage, 1.0) for power, voltage in zip(phase_powers, voltages, strict=True)]
         return MeterReading(ts=now, power_import_w=max(0.0, total), power_export_w=max(0.0, -total), current_l1_a=currents[0], current_l2_a=currents[1], current_l3_a=currents[2], voltage_l1_v=voltages[0], voltage_l2_v=voltages[1], voltage_l3_v=voltages[2], phases=3, source="deye_ct", extra={"profile": self.profile.id, "values": dict(self._values)})
 
-    async def _release_legacy_remote_once(self) -> None:
-        if self._legacy_remote_checked or not self.controller.enabled:
-            return
-        self._legacy_remote_checked = True
-        with contextlib.suppress(Exception):
-            await self.controller.release_legacy_remote()
-
-    async def apply(self, command: ControlCommand) -> CommandResult:
-        if command.action is CommandAction.SET_BATTERY_MODE:
-            await self._release_legacy_remote_once()
-            mode = {1: "self_consumption", 2: "hold", 3: "max_charge", 4: "charge", 5: "max_discharge", 6: "discharge"}.get(int(command.value or 0))
-            if mode is None:
-                return self._result(command, ok=False, applied=False, message="Ongeldige Deye-batterijmodus")
-            payload = command.payload or {}
-            result = await self.controller.set_mode(
-                mode,
-                target_soc=payload.get("target_soc"),
-                charge_power_w=payload.get("charge_power_w", payload.get("power_w")),
-                floor_soc=payload.get("floor_soc"),
-            )
-            return self._result(command, ok=bool(result.get("ok")), applied=bool(result.get("ok")), message=str(result.get("message", mode)))
-        if command.action is CommandAction.SET_POWER and abs(float(command.value or 0.0)) < 1e-9 and self.controller.enabled:
-            result = await self.controller.set_mode("self_consumption")
-            return self._result(command, ok=bool(result.get("ok")), applied=bool(result.get("ok")), message="Deye self-consumption")
-        return self._result(command, ok=False, applied=False, message="Deye-profiel is read-only; gebruik SET_BATTERY_MODE")
-
-    async def set_native_mode(self, mode: str, *, target_soc: float | None = None, charge_power_w: float | None = None) -> dict[str, Any]:
-        await self._release_legacy_remote_once()
-        return await self.controller.set_mode(mode, target_soc=target_soc, charge_power_w=charge_power_w)
-
-    async def restore_native(self) -> dict[str, Any]:
-        return await self.controller.restore()
-
-    async def native_status(self) -> dict[str, Any]:
-        return await self.controller.status()
-
-    async def start_mode_test(self, mode: str, **kwargs: Any) -> dict[str, Any]:
-        await self._release_legacy_remote_once()
-        return await self.controller.start_mode_test(mode, **kwargs)
-
     async def read_register_block(self, address: int, count: int) -> list[int]:
         if not 0 <= address <= 65535 or not 1 <= count <= 125:
             raise ValueError("ongeldig registerbereik")
@@ -237,12 +167,6 @@ class DeyeAdapter(Adapter):
 
     def diagnostics(self) -> dict[str, Any]:
         data = super().diagnostics()
-        native = {
-            "enabled": self.controller.enabled,
-            "mode": self.controller.mode,
-            "test_progress": self.controller._test_progress,
-            "test_result": self.controller._test_result,
-        }
         data.update({
             "plugin": "deye",
             "profile": self.profile.id,
@@ -251,8 +175,7 @@ class DeyeAdapter(Adapter):
             "host": self.host,
             "port": self.port,
             "last_read_at": self._last_ok.isoformat() if self._last_ok else None,
-            "read_only": not self.controller.enabled,
-            "native_control": native,
+            "read_only": self.profile.read_only,
             "inverter_limits": {
                 "grid_fuse_a": self.inverter_grid_fuse_a,
                 "grid_limit_a": self.inverter_grid_limit_a,

@@ -38,7 +38,6 @@ from ..core.domain import (
     PriceSeries,
     PriceSlot,
     RuntimeStatus,
-    StrategyName,
     ThermalState,
     TimeSlot,
 )
@@ -513,42 +512,6 @@ class HemsRuntime:
             use_milp=cfg.optimizer.use_milp,
         )
 
-    def _native_battery_request(self, slot: Any, plan: Plan | None = None) -> tuple[int, dict[str, Any]]:
-        """Vertaal een optimizer-slot naar een Deye-batterijmodus.
-
-        1 = self_consumption, 2 = hold, 3 = max_charge,
-        4 = charge, 5 = max_discharge, 6 = discharge.
-        """
-        battery = self.house.battery
-        ev = self.house.ev
-        soc = float(battery.soc_pct) if battery is not None and battery.soc_pct is not None else None
-        ev_floor = float(self.config.ev.battery_discharge_floor_pct)
-        ev_active = bool(ev is not None and ev.connected and (ev.charging or slot.ev_power_w > 0.0))
-        if ev_active and soc is not None and soc <= ev_floor:
-            return 2, {"floor_soc": ev_floor}
-        if slot.battery_charge_w > 50.0 and slot.grid_import_w > 50.0 and soc is not None:
-            target = slot.soc_pct if slot.soc_pct is not None else soc
-            target = max(soc, min(100.0, float(target)))
-            if target > soc + 0.5:
-                charge_w = float(slot.battery_charge_w)
-                if charge_w >= float(self.config.battery.max_charge_w) * 0.9:
-                    return 3, {"target_soc": target}
-                return 4, {"target_soc": target, "charge_power_w": charge_w}
-        if (
-            plan is not None
-            and plan.strategy is StrategyName.COST_MINIMIZATION
-            and slot.battery_discharge_w > 50.0
-            and slot.grid_export_w > 50.0
-            and slot.price_export_eur_kwh > 0.0
-            and soc is not None
-        ):
-            power = float(slot.battery_discharge_w)
-            floor = float(self.config.battery.reserve_soc_pct)
-            if power >= float(self.config.battery.max_discharge_w) * 0.9:
-                return 5, {"floor_soc": floor}
-            return 6, {"charge_power_w": power, "floor_soc": floor}
-        return 1, {}
-
     async def _apply_plan(self, plan: Plan) -> None:
         slot = plan.first_slot
         if slot is None:
@@ -568,33 +531,17 @@ class HemsRuntime:
                 )
             )
         if self.config.battery.enabled and self.house.battery:
-            adapter = self.adapters.adapter_for_asset(self.config.battery.asset_id)
-            if adapter is not None and getattr(adapter, "supports_native_battery_mode", False):
-                mode, payload = self._native_battery_request(slot, plan)
-                commands.append(
-                    ControlCommand(
-                        asset_id=self.config.battery.asset_id,
-                        action=CommandAction.SET_BATTERY_MODE,
-                        value=float(mode),
-                        payload=payload,
-                        source=ControlSource.OPTIMIZER,
-                        reason=f"MPC {plan.strategy.value} native mode",
-                        created_at=now,
-                        valid_until=slot.end,
-                    )
+            commands.append(
+                ControlCommand(
+                    asset_id=self.config.battery.asset_id,
+                    action=CommandAction.SET_POWER,
+                    value=round(slot.battery_charge_w - slot.battery_discharge_w, 1),
+                    source=ControlSource.OPTIMIZER,
+                    reason=f"MPC {plan.strategy.value}",
+                    created_at=now,
+                    valid_until=slot.end,
                 )
-            else:
-                commands.append(
-                    ControlCommand(
-                        asset_id=self.config.battery.asset_id,
-                        action=CommandAction.SET_POWER,
-                        value=round(slot.battery_charge_w - slot.battery_discharge_w, 1),
-                        source=ControlSource.OPTIMIZER,
-                        reason=f"MPC {plan.strategy.value}",
-                        created_at=now,
-                        valid_until=slot.end,
-                    )
-                )
+            )
         if self.config.heat_pump.enabled and self.house.thermal:
             commands.append(
                 ControlCommand(

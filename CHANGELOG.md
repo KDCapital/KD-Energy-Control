@@ -3,6 +3,26 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.27.0] — 2026-12-01
+
+### Verwijderd
+
+- Alle Deye-aansturing is verwijderd:
+  - Remote Mode;
+  - native batterijmodi;
+  - TOU-schrijfacties;
+  - mode-test-API's en testknoppen;
+  - optimizer-koppeling naar Deye-modi.
+- De Deye-plugin en het profiel zijn weer **read-only**.
+
+### Behouden
+
+- pluginstructuur, modelprofielen, transports en adaptercontract;
+- volledige metingen van PV, net, load, batterij en temperatuur;
+- registerblok uitlezen in de diagnostiek.
+
+Een nieuwe communicatielaag tussen planner en plugin wordt apart opgebouwd.
+
 ## [1.26.1] — 2026-12-01
 
 ### Opgelost
