@@ -66,6 +66,9 @@ waarschuwing in de status.
 | GET | `/api/diagnostics/{adapter_id}` | Ruwe registers/payload en gedecodeerde waarden per adapter. Tokens worden geredigeerd. |
 | POST | `/api/diagnostics/{adapter_id}/registers` | Lees een registerblok (max. 125 registers) voor Deye-diagnostiek. |
 | POST | `/api/diagnostics/{adapter_id}/remote-stop` | Noodstop: laadopdracht, setpoint 0 en Remote Mode uit, met controle. |
+| GET | `/api/diagnostics/{adapter_id}/native-status` | Deye native batterijregisters en actieve modus lezen. |
+| POST | `/api/diagnostics/{adapter_id}/native-mode` | Deye native modus `normal`, `hold_discharge` of `charge` zetten. |
+| POST | `/api/diagnostics/{adapter_id}/native-restore` | Deye native snapshot herstellen. |
 
 ## Plugins en discovery
 

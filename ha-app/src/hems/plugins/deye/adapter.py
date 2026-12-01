@@ -12,6 +12,7 @@ from ...adapters.base import Adapter, AdapterSnapshot
 from ...core.domain import (
     AssetKind,
     AssetState,
+    CommandAction,
     CommandResult,
     ControlCommand,
     DeviceHealth,
@@ -69,6 +70,17 @@ class DeyeAdapter(Adapter):
         self.inverter_load_phases = max(
             1, min(3, self._option_int(opts, "inverter_load_phases", self._option_int(opts, "load_phases", 3)))
         )
+        self.native_control_enabled = self._option_bool(opts, "native_control_enabled", False)
+        self.native_max_discharge_current_a = max(
+            1.0, self._option_float(opts, "native_max_discharge_current_a", 100.0)
+        )
+        self.native_grid_charge_current_a = max(
+            1.0, self._option_float(opts, "native_grid_charge_current_a", 60.0)
+        )
+        self._native_snapshot: dict[int, int] | None = None
+        self._native_mode = "normal" if self.native_control_enabled else "read_only"
+        self._native_target_soc: float | None = None
+        self._native_charge_current_a: float | None = None
         self.pv_assets = [asset for asset in assets if asset.kind is AssetKind.PV_INVERTER]
         self.battery_assets = [asset for asset in assets if asset.kind is AssetKind.BATTERY]
         self.grid_assets = [asset for asset in assets if asset.kind is AssetKind.GRID_METER]
@@ -108,7 +120,11 @@ class DeyeAdapter(Adapter):
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await self._task
             self._task = None
-        await self._disable_remote()
+        with contextlib.suppress(Exception):
+            if self._native_snapshot is not None:
+                await self.restore_native()
+            else:
+                await self._disable_remote()
         await self._transport.close()
         self._set_health(DeviceHealth.OFFLINE, "gestopt")
 
@@ -236,12 +252,135 @@ class DeyeAdapter(Adapter):
             extra={"profile": self.profile.id, "values": dict(self._values)},
         )
 
+    @property
+    def supports_native_battery_mode(self) -> bool:
+        return self.native_control_enabled
+
+    async def _native_read(self, address: int) -> int:
+        return int((await self._transport.read_holding(address, 1))[0])
+
+    async def _native_write_verified(self, address: int, value: int) -> None:
+        await self._transport.write_holding(address, value)
+        await asyncio.sleep(0.08)
+        actual = await self._native_read(address)
+        if actual != value:
+            raise DeyeTransportError(
+                f"register {address} readback {actual} != {value}"
+            )
+
+    async def _native_snapshot_registers(self) -> dict[int, int]:
+        if self._native_snapshot is None:
+            self._native_snapshot = {
+                address: await self._native_read(address)
+                for address in (109, 127, 128, 130, 146)
+            }
+        return dict(self._native_snapshot)
+
+    async def set_native_mode(
+        self,
+        mode: str,
+        *,
+        target_soc: float | None = None,
+        charge_power_w: float | None = None,
+    ) -> dict[str, Any]:
+        if not self.native_control_enabled:
+            return {"ok": False, "message": "Native Deye-sturing is niet ingeschakeld"}
+        if mode not in ("normal", "hold_discharge", "charge"):
+            return {"ok": False, "message": f"Onbekende Deye-modus {mode}"}
+        async with self._io_lock:
+            snapshot = await self._native_snapshot_registers()
+            try:
+                if mode == "normal":
+                    for address, value in snapshot.items():
+                        if address == 109:
+                            value = min(value, round(self.native_max_discharge_current_a))
+                        await self._native_write_verified(address, value)
+                    self._native_target_soc = None
+                    self._native_charge_current_a = None
+                elif mode == "hold_discharge":
+                    await self._native_write_verified(109, 0)
+                    self._native_target_soc = None
+                    self._native_charge_current_a = None
+                else:
+                    soc = float(target_soc if target_soc is not None else (self._values.get("battery_soc") or 100.0))
+                    soc = max(0.0, min(100.0, soc))
+                    voltage = float(self._values.get("battery_voltage") or 48.0)
+                    power = max(0.0, float(charge_power_w or 0.0))
+                    requested_current = power / max(voltage, 1.0) if power > 0 else self.native_grid_charge_current_a
+                    current = max(0.0, min(self.native_grid_charge_current_a, requested_current))
+                    await self._native_write_verified(128, round(current))
+                    await self._native_write_verified(127, round(soc))
+                    await self._native_write_verified(146, 0)
+                    await self._native_write_verified(130, 1)
+                    self._native_target_soc = soc
+                    self._native_charge_current_a = current
+                self._native_mode = mode
+            except Exception as exc:
+                self._native_mode = "error"
+                return {"ok": False, "message": f"Deye native mode {mode} mislukt: {exc}", "snapshot": snapshot}
+        return {
+            "ok": True,
+            "mode": mode,
+            "snapshot": snapshot,
+            "target_soc": self._native_target_soc,
+            "charge_current_a": self._native_charge_current_a,
+        }
+
+    async def restore_native(self) -> dict[str, Any]:
+        if self._native_snapshot is None:
+            return {"ok": False, "message": "Geen Deye-snapshot om te herstellen"}
+        async with self._io_lock:
+            errors: list[str] = []
+            for address, value in self._native_snapshot.items():
+                try:
+                    await self._native_write_verified(address, value)
+                except Exception as exc:
+                    errors.append(f"{address}: {exc}")
+            self._native_mode = "normal"
+            self._native_target_soc = None
+            self._native_charge_current_a = None
+        return {"ok": not errors, "mode": "normal", "snapshot": dict(self._native_snapshot), "errors": errors}
+
+    async def native_status(self) -> dict[str, Any]:
+        async with self._io_lock:
+            values = {address: await self._native_read(address) for address in (109, 127, 128, 130, 146)}
+        return {
+            "enabled": self.native_control_enabled,
+            "mode": self._native_mode,
+            "snapshot": dict(self._native_snapshot or {}),
+            "values": values,
+            "target_soc": self._native_target_soc,
+            "charge_current_a": self._native_charge_current_a,
+        }
+
     async def apply(self, command: ControlCommand) -> CommandResult:
+        if command.action is CommandAction.SET_BATTERY_MODE:
+            mode = {1: "normal", 2: "hold_discharge", 3: "charge"}.get(int(command.value or 0))
+            if mode is None:
+                return self._result(command, ok=False, applied=False, message="Ongeldige Deye-batterijmodus")
+            result = await self.set_native_mode(
+                mode,
+                target_soc=(command.payload.get("target_soc") if command.payload else None),
+                charge_power_w=(command.payload.get("charge_power_w") if command.payload else None),
+            )
+            return self._result(
+                command,
+                ok=bool(result.get("ok")),
+                applied=bool(result.get("ok")),
+                message=str(result.get("message", mode)),
+            )
+        if (
+            command.action is CommandAction.SET_POWER
+            and abs(float(command.value or 0.0)) < 1e-9
+            and self.native_control_enabled
+        ):
+            result = await self.set_native_mode("normal")
+            return self._result(command, ok=bool(result.get("ok")), applied=bool(result.get("ok")), message="Deye normal")
         return self._result(
             command,
             ok=False,
             applied=False,
-            message="Deye-profiel is read-only; schrijven is nog niet ingeschakeld",
+            message="Deye-profiel is read-only; gebruik SET_BATTERY_MODE voor native modi",
         )
 
 
@@ -296,7 +435,16 @@ class DeyeAdapter(Adapter):
                 "host": self.host,
                 "port": self.port,
                 "last_read_at": self._last_ok.isoformat() if self._last_ok else None,
-                "read_only": True,
+                "read_only": not self.native_control_enabled,
+                "native_control": {
+                    "enabled": self.native_control_enabled,
+                    "mode": self._native_mode,
+                    "max_discharge_current_a": self.native_max_discharge_current_a,
+                    "grid_charge_current_a": self.native_grid_charge_current_a,
+                    "snapshot": self._native_snapshot,
+                    "target_soc": self._native_target_soc,
+                    "charge_current_a": self._native_charge_current_a,
+                },
                 "ct_as_grid_meter": self.ct_as_grid_meter,
                 "inverter_limits": {
                     "grid_fuse_a": self.inverter_grid_fuse_a,

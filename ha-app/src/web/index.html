@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.21.3">
-  <script src="static/app.js?v=1.21.3" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.22.0">
+  <script src="static/app.js?v=1.22.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -431,7 +431,8 @@
               <label><span>Max. laadstroom (A)</span><input type="number" step="1" data-config="ev.max_current_a"></label>
               <label><span>Fasen</span><select data-config="ev.phases"><option value="1">1-fase</option><option value="3">3-fase</option></select></label>
               <label><span>Accucapaciteit auto (kWh)</span><input type="number" step="0.1" data-config="ev.battery_capacity_kwh"></label>
-              <label><span>Doel-SoC (%)</span><input type="number" step="1" data-config="ev.target_soc_pct"></label>
+              <label><span>Doel-SoC auto (%)</span><input type="number" step="1" data-config="ev.target_soc_pct"></label>
+              <label><span>Batterij-ontlaadvloer voor EV (%)</span><input type="number" step="1" min="0" max="100" data-config="ev.battery_discharge_floor_pct"></label>
               <label><span>Vertrektijd</span><input type="time" data-config="ev.departure_time"></label>
               <label class="check-line"><input type="checkbox" data-config="ev.deadline_hard"><span>Vertrektijd is een harde eis</span></label>
               <label><span>Laadrendement</span><input type="number" step="0.01" data-config="ev.charge_efficiency"></label>

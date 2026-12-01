@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.21.3"
+VERSION = "1.22.0"
 
 
 # ---------------------------------------------------------------------------
@@ -290,6 +290,14 @@ class EvConfig(BaseModel):
     vehicle: str = ""
     tag: str = ""
     default_mode: Literal["price", "solar", "off"] = "price"
+    battery_discharge_floor_pct: float = 70.0
+
+    @field_validator("battery_discharge_floor_pct")
+    @classmethod
+    def _battery_floor(cls, value: float) -> float:
+        if not 0.0 <= value <= 100.0:
+            raise ValueError("EV-ontlaadvloer moet tussen 0 en 100% liggen")
+        return value
 
     @field_validator("departure_time")
     @classmethod

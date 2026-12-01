@@ -512,6 +512,33 @@ class HemsRuntime:
             use_milp=cfg.optimizer.use_milp,
         )
 
+    def _native_battery_request(self, slot: Any) -> tuple[int, dict[str, float]]:
+        """Vertaal een optimizer-slot naar een Deye-native modus.
+
+        1 = normal, 2 = hold_discharge, 3 = charge_to_soc.
+        """
+        battery = self.house.battery
+        ev = self.house.ev
+        soc = float(battery.soc_pct) if battery is not None and battery.soc_pct is not None else None
+        floor = float(self.config.ev.battery_discharge_floor_pct)
+        ev_active = bool(
+            ev is not None
+            and ev.connected
+            and (ev.charging or slot.ev_power_w > 0.0)
+        )
+        if ev_active and soc is not None and soc <= floor:
+            return 2, {}
+        if (
+            slot.battery_charge_w > 50.0
+            and slot.grid_import_w > 50.0
+            and soc is not None
+        ):
+            target = slot.soc_pct if slot.soc_pct is not None else soc
+            target = max(soc, min(100.0, float(target)))
+            if target > soc + 0.5:
+                return 3, {"target_soc": target, "charge_power_w": float(slot.battery_charge_w)}
+        return 1, {}
+
     async def _apply_plan(self, plan: Plan) -> None:
         slot = plan.first_slot
         if slot is None:
@@ -531,17 +558,33 @@ class HemsRuntime:
                 )
             )
         if self.config.battery.enabled and self.house.battery:
-            commands.append(
-                ControlCommand(
-                    asset_id=self.config.battery.asset_id,
-                    action=CommandAction.SET_POWER,
-                    value=round(slot.battery_charge_w - slot.battery_discharge_w, 1),
-                    source=ControlSource.OPTIMIZER,
-                    reason=f"MPC {plan.strategy.value}",
-                    created_at=now,
-                    valid_until=slot.end,
+            adapter = self.adapters.adapter_for_asset(self.config.battery.asset_id)
+            if adapter is not None and getattr(adapter, "supports_native_battery_mode", False):
+                mode, payload = self._native_battery_request(slot)
+                commands.append(
+                    ControlCommand(
+                        asset_id=self.config.battery.asset_id,
+                        action=CommandAction.SET_BATTERY_MODE,
+                        value=float(mode),
+                        payload=payload,
+                        source=ControlSource.OPTIMIZER,
+                        reason=f"MPC {plan.strategy.value} native mode",
+                        created_at=now,
+                        valid_until=slot.end,
+                    )
                 )
-            )
+            else:
+                commands.append(
+                    ControlCommand(
+                        asset_id=self.config.battery.asset_id,
+                        action=CommandAction.SET_POWER,
+                        value=round(slot.battery_charge_w - slot.battery_discharge_w, 1),
+                        source=ControlSource.OPTIMIZER,
+                        reason=f"MPC {plan.strategy.value}",
+                        created_at=now,
+                        valid_until=slot.end,
+                    )
+                )
         if self.config.heat_pump.enabled and self.house.thermal:
             commands.append(
                 ControlCommand(

@@ -3,6 +3,29 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.22.0] — 2026-12-01
+
+### Toegevoegd
+
+- Deye native batterijsturing met drie modi:
+  - `normal`
+  - `hold_discharge`
+  - `charge_to_soc`
+- De optimizer kiest voor een Deye-batterij nu een native modus in plaats van
+  een niet-ondersteund exact vermogen.
+- EV-instelling **Batterij-ontlaadvloer voor EV (%)**: de EV mag de batterij
+  gebruiken tot deze SOC; daaronder wordt ontladen geblokkeerd.
+- Snapshot/restore van Deye-registers `109`, `127`, `128`, `130` en `146`.
+- Diagnostiek-API en UI voor native modus, status en herstel.
+- Native sturing is per Deye-adapter opt-in en standaard uit.
+
+### Belangrijk
+
+- Er is nog **geen externe watchdog**. Bij een harde crash kan de laatste
+  native modus actief blijven. Schakel dit daarom alleen in als je dat risico
+  bewust accepteert.
+- De Deye-plugin blijft zonder native opt-in volledig read-only.
+
 ## [1.21.3] — 2026-11-29
 
 ### Toegevoegd

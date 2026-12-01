@@ -7,7 +7,15 @@ from fastapi.testclient import TestClient
 
 from hems.api.app import create_app
 from hems.config import APP_DEFAULT_CONFIG, AdapterConfig, Settings
-from hems.core.domain import AssetConfig, AssetKind, AssetLimits, Capability, DeviceHealth
+from hems.core.domain import (
+    AssetConfig,
+    AssetKind,
+    AssetLimits,
+    Capability,
+    CommandAction,
+    ControlCommand,
+    DeviceHealth,
+)
 from hems.core.ledger import LedgerStore
 from hems.core.timeutil import UTC
 from hems.plugins.alfen.adapter import AlfenAdapter
@@ -780,3 +788,83 @@ def test_deye_load_phase_registers_in_profile() -> None:
         point = profile.point(key)
         assert point is not None
         assert point.address == address
+
+
+def test_deye_native_modes_snapshot_hold_charge_restore() -> None:
+    import asyncio
+
+    config = AdapterConfig(
+        id="deye", type="deye", enabled=True,
+        options={
+            "host": "192.0.2.10",
+            "profile": "deye-sun-12k-sg05lp3-eu-sm2",
+            "transport": "modbus_tcp",
+            "native_control_enabled": True,
+            "native_grid_charge_current_a": 60,
+        },
+    )
+    adapter = DeyeAdapter(config, [])
+
+    class FakeTransport:
+        def __init__(self) -> None:
+            self.registers = {109: 100, 127: 20, 128: 30, 130: 0, 146: 255}
+
+        async def read_holding(self, address: int, count: int = 1) -> list[int]:
+            return [self.registers.get(address, 0)]
+
+        async def write_holding(self, address: int, value: int) -> None:
+            self.registers[address] = value
+
+    adapter._transport = FakeTransport()
+    adapter._values = {"battery_soc": 50.0, "battery_voltage": 50.0}
+
+    hold = asyncio.run(adapter.set_native_mode("hold_discharge"))
+    assert hold["ok"] is True
+    assert adapter._transport.registers[109] == 0
+    assert adapter.native_control_enabled is True
+
+    normal = asyncio.run(adapter.set_native_mode("normal"))
+    assert normal["ok"] is True
+    assert adapter._transport.registers[109] == 100
+
+    charge = asyncio.run(adapter.set_native_mode("charge", target_soc=80, charge_power_w=1000))
+    assert charge["ok"] is True
+    assert adapter._transport.registers[127] == 80
+    assert adapter._transport.registers[128] == 20
+    assert adapter._transport.registers[130] == 1
+    assert adapter._transport.registers[146] == 0
+
+    restored = asyncio.run(adapter.restore_native())
+    assert restored["ok"] is True
+    assert adapter._transport.registers == {109: 100, 127: 20, 128: 30, 130: 0, 146: 255}
+
+
+def test_deye_set_battery_mode_command() -> None:
+    import asyncio
+
+    config = AdapterConfig(
+        id="deye", type="deye", enabled=True,
+        options={
+            "host": "192.0.2.10",
+            "profile": "deye-sun-12k-sg05lp3-eu-sm2",
+            "transport": "modbus_tcp",
+            "native_control_enabled": True,
+        },
+    )
+    adapter = DeyeAdapter(config, [])
+
+    class FakeTransport:
+        def __init__(self) -> None:
+            self.registers = {109: 100, 127: 20, 128: 30, 130: 0, 146: 0}
+
+        async def read_holding(self, address: int, count: int = 1) -> list[int]:
+            return [self.registers.get(address, 0)]
+
+        async def write_holding(self, address: int, value: int) -> None:
+            self.registers[address] = value
+
+    adapter._transport = FakeTransport()
+    adapter._values = {"battery_soc": 50.0, "battery_voltage": 50.0}
+    result = asyncio.run(adapter.apply(ControlCommand(asset_id="battery", action=CommandAction.SET_BATTERY_MODE, value=2)))
+    assert result.ok is True
+    assert adapter._transport.registers[109] == 0
