@@ -154,10 +154,10 @@ class DeyeBatteryController:
             return max(before, key=lambda item: item[1])
         return max(valid, key=lambda item: item[1])
 
-    async def _write_slot(self, index: int, *, power_w: float, soc: float, charge: bool) -> None:
+    async def _write_slot(self, index: int, *, power_w: float, soc: float, flag: int) -> None:
         await self._write(154 + index, max(0, round(float(power_w) / self.tou_power_scale)))
         await self._write(166 + index, max(0, min(100, round(float(soc)))))
-        await self._write(172 + index, 1 if charge else 0)
+        await self._write(172 + index, int(flag))
 
     async def set_mode(
         self,
@@ -174,6 +174,8 @@ class DeyeBatteryController:
             return {"ok": False, "message": f"Onbekende Deye-modus {mode}"}
         async with self._lock:
             await self.snapshot()
+            self._target_soc = None
+            self._charge_current_a = None
             try:
                 voltage = float(self.values().get("battery_voltage") or 48.0)
                 current_soc = float(self.values().get("battery_soc") or 50.0)
@@ -188,7 +190,8 @@ class DeyeBatteryController:
                     await self._write(146, 255)
                     await self._write(109, 0)
                     await self._zero_tou_power()
-                    await self._write_slot(slot, power_w=0, soc=current_soc, charge=False)
+                    await self._write(154 + slot, 0)
+                    await self._write(172 + slot, 0)
                     self._target_soc = current_soc
                 elif mode in ("max_charge", "charge"):
                     max_power = (self.max_charge_current_a if mode == "max_charge" else self.grid_charge_current_a) * voltage
@@ -203,7 +206,7 @@ class DeyeBatteryController:
                     await self._write(127, round(soc))
                     await self._write(130, 1)
                     await self._write(146, 255)
-                    await self._write_slot(slot, power_w=power, soc=soc, charge=True)
+                    await self._write_slot(slot, power_w=power, soc=soc, flag=1)
                     self._target_soc = soc
                     self._charge_current_a = current
                 else:
@@ -212,14 +215,14 @@ class DeyeBatteryController:
                     floor = self.tou_floor_soc if floor_soc is None else max(0.0, min(100.0, float(floor_soc)))
                     if (self._snapshot or {}).get(148, 0) in (0, None):
                         await self._write(148 + slot, now_hhmm)
-                    await self._write(142, 0)  # Selling First / Export First
+                    await self._write(142, 2)  # Zero Export to CT: laat TOU-ontlading toe
                     await self._write(141, 1)
                     await self._write(145, 1)
                     await self._write(130, 0)
                     await self._write(146, 255)
                     await self._write(109, round(self.max_discharge_current_a))
                     await self._zero_tou_power()
-                    await self._write_slot(slot, power_w=power, soc=floor, charge=False)
+                    await self._write_slot(slot, power_w=power, soc=floor, flag=34)  # Sell/ontladen
                     self._target_soc = floor
                 self._mode = mode
                 self._tou_signature = None
@@ -329,6 +332,17 @@ class DeyeBatteryController:
             result["checks"]["apply"] = applied
             if not applied.get("ok"):
                 raise DeyeTransportError(str(applied.get("message", "toepassen mislukt")))
+            result["checks"]["registers"] = {
+                "109": await self._read(109),
+                "127": await self._read(127),
+                "128": await self._read(128),
+                "130": await self._read(130),
+                "142": await self._read(142),
+                "146": await self._read(146),
+                "154": await self._read(154),
+                "166": await self._read(166),
+                "172": await self._read(172),
+            }
             measure_mode = "charge" if mode in ("max_charge", "charge") else "discharge" if mode in ("max_discharge", "discharge") else "hold"
             self._test_progress = f"{mode}: meten"
             measured = await self.wait_power(measure_mode, duration_s, requested_power)
@@ -353,7 +367,7 @@ class DeyeBatteryController:
             with contextlib.suppress(Exception):
                 await self.set_mode("self_consumption")
             with contextlib.suppress(Exception):
-                await asyncio.sleep(2.0)
+                await asyncio.sleep(6.0)
                 result["checks"]["self_consumption"] = {
                     "battery_power_w": float(self.values().get("battery_power") or 0.0),
                 }

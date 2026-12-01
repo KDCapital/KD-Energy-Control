@@ -3,6 +3,19 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.26.1] — 2026-12-01
+
+### Opgelost
+
+- TOU-ontlading gebruikt nu `142 = 2` (Zero Export to CT) en de actieve
+  TOU-slotflag `172 = 34` (Sell). Met `142 = 0` negeert de Deye de
+  TOU-ontlaadprogramma’s.
+- Hold probeert register `166` niet meer te wijzigen. De Deye accepteert die
+  SOC-waarde niet; hold gebruikt `109 = 0`, TOU-power 0 en de actieve slotflag.
+- De mode-test geeft nu readbacks van `109`, `127`, `128`, `130`, `142`,
+  `146`, `154`, `166` en `172`.
+- Na een test wordt 6 seconden gewacht voordat self-consumption wordt gemeten.
+
 ## [1.26.0] — 2026-12-01
 
 ### Gewijzigd
