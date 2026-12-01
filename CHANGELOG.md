@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.25.4] — 2026-12-01
+
+### Opgelost
+
+- Modustests wachten nu echt op het batterijvermogen in plaats van één meting
+  na 8 seconden. De Deye heeft enkele seconden nodig voordat een mode zichtbaar
+  wordt.
+- `hold_discharge` wacht tot ontladen stopt; charge/TOU wachten op het
+  verwachte teken van het batterijvermogen.
+- Na elke test gaat de Deye expliciet naar **self-consumption**:
+  `142=2`, `141=1`, `145=1`, `130=0`, `146=0`, TOU-power 0 en `109=max`.
+- `normal` betekent nu echt self-consumption; de oude snapshot wordt alleen
+  via **Herstel** of bij stoppen teruggezet.
+
 ## [1.25.3] — 2026-12-01
 
 ### Opgelost

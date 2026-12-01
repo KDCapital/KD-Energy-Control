@@ -120,6 +120,16 @@ class DeyeBatteryController:
         for address in range(154, 160):
             await self._write(address, 0)
 
+    async def _apply_self_consumption(self) -> None:
+        """Zet de Deye terug naar native self-consumption zonder TOU-ontlading."""
+        await self._write(142, 2)  # Zero export to CT / self-consumption
+        await self._write(141, 1)  # Load first
+        await self._write(145, 1)  # Solar sell enabled
+        await self._write(130, 0)  # Grid charging off
+        await self._write(146, 0)  # TOU off
+        await self._zero_tou_power()
+        await self._write(109, round(self.max_discharge_current_a))
+
     async def set_mode(
         self,
         mode: str,
@@ -132,11 +142,10 @@ class DeyeBatteryController:
         if mode not in ("normal", "hold_discharge", "charge"):
             return {"ok": False, "message": f"Onbekende Deye-modus {mode}"}
         async with self._lock:
-            snapshot = await self.snapshot()
+            await self.snapshot()
             try:
                 if mode == "normal":
-                    for address, value in snapshot.items():
-                        await self._write(address, value)
+                    await self._apply_self_consumption()
                     self._target_soc = None
                     self._charge_current_a = None
                     self._tou_signature = None
@@ -232,10 +241,21 @@ class DeyeBatteryController:
         }
 
     async def wait_power(self, mode: str, seconds: float) -> dict[str, Any]:
-        await asyncio.sleep(max(2.0, seconds))
+        deadline = asyncio.get_running_loop().time() + max(2.0, seconds)
         power = float(self.values().get("battery_power") or 0.0)
-        ok = power > 100.0 if mode == "charge" else power < -100.0 if mode == "discharge" else True
-        return {"ok": ok, "battery_power_w": power, "expected": mode}
+        while True:
+            power = float(self.values().get("battery_power") or 0.0)
+            if mode == "charge":
+                ok = power > 100.0
+            elif mode == "discharge":
+                ok = power < -100.0
+            elif mode == "hold":
+                ok = power > -100.0
+            else:
+                ok = True
+            if ok or asyncio.get_running_loop().time() >= deadline:
+                return {"ok": ok, "battery_power_w": power, "expected": mode}
+            await asyncio.sleep(1.0)
 
     async def cancel_tests(self) -> None:
         if self._test_task is not None:
@@ -290,7 +310,7 @@ class DeyeBatteryController:
             self._test_progress = f"{mode}: meten"
             measured = await self.wait_power(
                 "charge" if mode == "charge" else "discharge" if mode == "tou_discharge" else "hold",
-                min(duration_s, 8.0),
+                duration_s,
             )
             result["checks"]["measurement"] = measured
             if mode == "normal":
@@ -301,9 +321,6 @@ class DeyeBatteryController:
                 result["ok"] = bool(applied.get("ok")) and await self._read(130) == 1 and measured["battery_power_w"] > 100
             else:
                 result["ok"] = bool(applied.get("ok")) and await self._read(142) == 0 and await self._read(154) > 0 and measured["battery_power_w"] < -100
-            remaining = max(0.0, duration_s - min(duration_s, 8.0))
-            if remaining:
-                await asyncio.sleep(remaining)
             result["message"] = f"{mode}-test {'geslaagd' if result['ok'] else 'geen verwacht vermogen of readback'}"
         except asyncio.CancelledError:
             result["message"] = f"{mode}-test geannuleerd"
@@ -311,9 +328,14 @@ class DeyeBatteryController:
         except Exception as exc:
             result["message"] = f"{mode}-test mislukt: {exc}"
         finally:
-            self._test_progress = "restore"
+            self._test_progress = "self_consumption"
             with contextlib.suppress(Exception):
-                await self.restore()
+                await self._apply_self_consumption()
+            with contextlib.suppress(Exception):
+                await asyncio.sleep(2.0)
+                result["checks"]["self_consumption"] = {
+                    "battery_power_w": float(self.values().get("battery_power") or 0.0),
+                }
             result["finished_at"] = datetime.now(UTC).isoformat()
             self._test_progress = "done"
             self._test_result = result
