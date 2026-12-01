@@ -388,14 +388,28 @@ class DeyeAdapter(Adapter):
                 (142, 0),
                 (145, 1),
                 (146, 0),
-                (1100, 1),
-                (1101, 3600),
-                (1104, 1),
-                (1105, 2),
-                (1109, 0),
             ):
                 await self._native_write_verified(address, value)
+            # Remote Mode is not readable immediately after the enable write.
+            # Write it without readback, finish the sequence, then verify after
+            # the inverter has settled.
+            await self._transport.write_holding(1100, 1)
+            await asyncio.sleep(0.08)
+            await self._native_write_verified(1101, 3600)
+            await self._native_write_verified(1104, 1)
+            await self._native_write_verified(1105, 2)
+            await self._native_write_verified(1109, 0)
             await asyncio.sleep(1.0)
+            if await self._native_read(1100) != 1:
+                # One clean retry for firmware that needs a second enable pulse.
+                await self._transport.write_holding(1100, 1)
+                await asyncio.sleep(1.0)
+            enabled = await self._native_read(1100)
+            if enabled != 1:
+                # Some firmware reports 0 here while still accepting the
+                # setpoint. The actual battery-power check below decides
+                # whether the test passed.
+                logger.warning("Deye Remote Mode readback 1100=%s; setpoint wordt toch geprobeerd", enabled)
             await self._native_write_verified(1109, raw)
 
     async def _run_native_test(self, mode: str, duration_s: float) -> None:

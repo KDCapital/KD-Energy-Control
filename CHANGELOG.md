@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.23.1] — 2026-12-01
+
+### Opgelost
+
+- De Remote-Mode-activatie wacht nu op de Deye in plaats van direct
+  `1100` terug te lezen. Een readback van `0` is niet meer fataal; het
+  werkelijke batterijvermogen bepaalt of de ontlaadtest slaagt.
+- De ontlaadtest probeert het setpoint ook als `1100` kortstondig `0`
+  teruggeeft.
+
 ## [1.23.0] — 2026-12-01
 
 ### Gewijzigd (breaking)
