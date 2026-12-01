@@ -1293,10 +1293,12 @@ function renderDiagnostics(data) {
         <button class="secondary-btn" type="button" id="diagNativeStatus">Status lezen</button>
         <button class="secondary-btn" type="button" id="diagNativeNormal">Normal</button>
         <button class="secondary-btn" type="button" id="diagNativeHold">Ontladen blokkeren</button>
-        <button class="secondary-btn" type="button" data-mode-test="normal">Test normaal</button>
-        <button class="secondary-btn" type="button" data-mode-test="hold_discharge">Test hold</button>
+        <button class="secondary-btn" type="button" data-mode-test="self_consumption">Test self-consumption</button>
+        <button class="secondary-btn" type="button" data-mode-test="hold">Test hold</button>
+        <button class="secondary-btn" type="button" data-mode-test="max_charge">Test max laden</button>
         <button class="secondary-btn" type="button" data-mode-test="charge">Test laden</button>
-        <button class="secondary-btn" type="button" data-mode-test="tou_discharge">Test TOU-ontladen</button>
+        <button class="secondary-btn" type="button" data-mode-test="max_discharge">Test max ontladen</button>
+        <button class="secondary-btn" type="button" data-mode-test="discharge">Test ontladen</button>
         <button class="secondary-btn" type="button" id="diagNativeRestore">Herstel</button>
       </div>
       <div class="form-grid">
@@ -1317,8 +1319,8 @@ function renderDiagnostics(data) {
   body.innerHTML = html;
   $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
   $("#diagNativeStatus")?.addEventListener("click", nativeStatus);
-  $("#diagNativeNormal")?.addEventListener("click", () => nativeMode("normal"));
-  $("#diagNativeHold")?.addEventListener("click", () => nativeMode("hold_discharge"));
+  $("#diagNativeNormal")?.addEventListener("click", () => nativeMode("self_consumption"));
+  $("#diagNativeHold")?.addEventListener("click", () => nativeMode("hold"));
   $$("#diagBody [data-mode-test]").forEach((button) => {
     button.addEventListener("click", () => runModeTest(button.dataset.modeTest));
   });
@@ -1347,7 +1349,7 @@ async function nativeStatus() {
 
 async function nativeMode(mode, targetSoc = null, chargePower = null) {
   if (!state.diagnosticsAdapter) return;
-  const labels = { normal: "normaal", hold_discharge: "ontladen blokkeren", charge: "laden naar doel" };
+  const labels = { self_consumption: "self-consumption", hold: "hold", max_charge: "max laden", charge: "laden", max_discharge: "max ontladen", discharge: "ontladen" };
   if (!confirm(`Deye-modus ${labels[mode]} nu toepassen?`)) return;
   const box = $("#diagNativeResult");
   if (box) box.textContent = "Toepassen…";

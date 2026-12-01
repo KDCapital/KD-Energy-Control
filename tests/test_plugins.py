@@ -785,13 +785,13 @@ def test_deye_native_modes_snapshot_hold_charge_restore() -> None:
     adapter.controller.transport = FakeTransport()
     adapter._values = {"battery_soc": 50.0, "battery_voltage": 50.0}
 
-    hold = asyncio.run(adapter.set_native_mode("hold_discharge"))
+    hold = asyncio.run(adapter.set_native_mode("hold"))
     assert hold["ok"] is True
     assert adapter.controller.transport.registers[109] == 0
     assert adapter.controller.transport.registers[154] == 0
     assert adapter.controller.enabled is True
 
-    normal = asyncio.run(adapter.set_native_mode("normal"))
+    normal = asyncio.run(adapter.set_native_mode("self_consumption"))
     assert normal["ok"] is True
     assert adapter.controller.transport.registers[109] == 100
 
@@ -800,7 +800,8 @@ def test_deye_native_modes_snapshot_hold_charge_restore() -> None:
     assert adapter.controller.transport.registers[127] == 80
     assert adapter.controller.transport.registers[128] == 20
     assert adapter.controller.transport.registers[130] == 1
-    assert adapter.controller.transport.registers[146] == 0
+    assert adapter.controller.transport.registers[146] == 255
+    assert adapter.controller.transport.registers[172] & 1 == 1
 
     restored = asyncio.run(adapter.restore_native())
     assert restored["ok"] is True
@@ -842,86 +843,4 @@ def test_deye_set_battery_mode_command() -> None:
 
 
 
-def test_deye_tou_discharge_and_restore() -> None:
-    import asyncio
-    from datetime import datetime
 
-    from hems.core.timeutil import UTC
-
-    config = AdapterConfig(
-        id="deye", type="deye", enabled=True,
-        options={
-            "host": "192.0.2.10",
-            "profile": "deye-sun-12k-sg05lp3-eu-sm2",
-            "transport": "modbus_tcp",
-            "native_control_enabled": True,
-        },
-    )
-    adapter = DeyeAdapter(config, [])
-
-    class FakeTransport:
-        def __init__(self) -> None:
-            self.registers = {142: 1, 146: 0}
-            for address in range(148, 178):
-                self.registers[address] = 0
-            self.registers[166] = 50
-
-        async def read_holding(self, address: int, count: int = 1) -> list[int]:
-            return [self.registers.get(address, 0)]
-
-        async def write_holding(self, address: int, value: int) -> None:
-            self.registers[address] = value
-
-    adapter.controller.transport = FakeTransport()
-    start = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
-    end = datetime(2026, 12, 1, 12, 30, tzinfo=UTC)
-    result = asyncio.run(adapter.set_tou_discharge(start, end, 2000, 15))
-    assert result["ok"] is True
-    assert adapter.controller.transport.registers[142] == 0
-    assert adapter.controller.transport.registers[146] == 255
-    assert adapter.controller.transport.registers[148] == 1300
-    assert adapter.controller.transport.registers[149] == 1330
-    assert adapter.controller.transport.registers[154] == 2000
-    assert adapter.controller.transport.registers[166] == 15
-    assert adapter.controller.transport.registers[172] == 0
-    restored = asyncio.run(adapter.restore_native())
-    assert restored["ok"] is True
-    assert adapter.controller.transport.registers[142] == 1
-    assert adapter.controller.transport.registers[146] == 0
-    assert adapter.controller.transport.registers[166] == 50
-
-
-def test_deye_tou_time_quantizes_to_five_minutes() -> None:
-    import asyncio
-    from datetime import datetime
-
-    from hems.core.timeutil import UTC
-
-    config = AdapterConfig(
-        id="deye", type="deye", enabled=True,
-        options={"host": "192.0.2.10", "profile": "deye-sun-12k-sg05lp3-eu-sm2", "transport": "modbus_tcp", "native_control_enabled": True},
-    )
-    adapter = DeyeAdapter(config, [])
-
-    class FakeTransport:
-        def __init__(self) -> None:
-            self.registers = {142: 2, 146: 255}
-            for address in range(148, 178):
-                self.registers[address] = 0
-
-        async def read_holding(self, address: int, count: int = 1) -> list[int]:
-            return [self.registers.get(address, 0)]
-
-        async def write_holding(self, address: int, value: int) -> None:
-            self.registers[address] = value
-
-    adapter.controller.transport = FakeTransport()
-    result = asyncio.run(adapter.set_tou_discharge(
-        datetime(2026, 12, 1, 16, 57, tzinfo=UTC),
-        datetime(2026, 12, 1, 17, 57, tzinfo=UTC),
-        2000,
-        10,
-    ))
-    assert result["ok"] is True
-    assert adapter.controller.transport.registers[148] == 1755
-    assert adapter.controller.transport.registers[149] == 1855

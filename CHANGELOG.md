@@ -3,6 +3,28 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.26.0] — 2026-12-01
+
+### Gewijzigd
+
+- Deye-batterijsturing heeft nu exact zes modi:
+  - `self_consumption`
+  - `hold`
+  - `max_charge`
+  - `charge`
+  - `max_discharge`
+  - `discharge`
+- De modi gebruiken het actieve TOU-tijdslot en laten de overige vijf zoveel
+  mogelijk staan.
+- `charge`/`max_charge` schrijven `108`, `128`, `127`, `130` en de actieve
+  TOU-slot-power/SOC/charge-enable.
+- `discharge`/`max_discharge` schrijven `109`, `142=0`, de actieve
+  TOU-slot-power en floor-SOC.
+- De optimizer kiest automatisch tussen de zes modi op basis van plan,
+  EV-vloer en batterijreserve.
+- De losse testknoppen in de diagnostiek gebruiken de nieuwe modi en geven per
+  test JSON met gemeten batterijvermogen.
+
 ## [1.25.6] — 2026-12-01
 
 ### Gewijzigd

@@ -126,7 +126,7 @@ class RegisterReadRequest(BaseModel):
 
 
 class NativeModeRequest(BaseModel):
-    mode: str = "normal"
+    mode: str = "self_consumption"
     target_soc: float | None = Field(default=None, ge=0, le=100)
     charge_power_w: float | None = Field(default=None, ge=0, le=50000)
 

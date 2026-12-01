@@ -514,30 +514,26 @@ class HemsRuntime:
         )
 
     def _native_battery_request(self, slot: Any, plan: Plan | None = None) -> tuple[int, dict[str, Any]]:
-        """Vertaal een optimizer-slot naar een Deye-native modus.
+        """Vertaal een optimizer-slot naar een Deye-batterijmodus.
 
-        1 = normal, 2 = hold_discharge, 3 = charge_to_soc, 4 = TOU-discharge.
+        1 = self_consumption, 2 = hold, 3 = max_charge,
+        4 = charge, 5 = max_discharge, 6 = discharge.
         """
         battery = self.house.battery
         ev = self.house.ev
         soc = float(battery.soc_pct) if battery is not None and battery.soc_pct is not None else None
-        floor = float(self.config.ev.battery_discharge_floor_pct)
-        ev_active = bool(
-            ev is not None
-            and ev.connected
-            and (ev.charging or slot.ev_power_w > 0.0)
-        )
-        if ev_active and soc is not None and soc <= floor:
-            return 2, {}
-        if (
-            slot.battery_charge_w > 50.0
-            and slot.grid_import_w > 50.0
-            and soc is not None
-        ):
+        ev_floor = float(self.config.ev.battery_discharge_floor_pct)
+        ev_active = bool(ev is not None and ev.connected and (ev.charging or slot.ev_power_w > 0.0))
+        if ev_active and soc is not None and soc <= ev_floor:
+            return 2, {"floor_soc": ev_floor}
+        if slot.battery_charge_w > 50.0 and slot.grid_import_w > 50.0 and soc is not None:
             target = slot.soc_pct if slot.soc_pct is not None else soc
             target = max(soc, min(100.0, float(target)))
             if target > soc + 0.5:
-                return 3, {"target_soc": target, "charge_power_w": float(slot.battery_charge_w)}
+                charge_w = float(slot.battery_charge_w)
+                if charge_w >= float(self.config.battery.max_charge_w) * 0.9:
+                    return 3, {"target_soc": target}
+                return 4, {"target_soc": target, "charge_power_w": charge_w}
         if (
             plan is not None
             and plan.strategy is StrategyName.COST_MINIMIZATION
@@ -546,30 +542,11 @@ class HemsRuntime:
             and slot.price_export_eur_kwh > 0.0
             and soc is not None
         ):
-            end = slot.end
-            power = slot.battery_discharge_w
-            if plan is not None:
-                try:
-                    index = plan.slots.index(slot)
-                except ValueError:
-                    index = -1
-                if index >= 0:
-                    for future in plan.slots[index + 1:]:
-                        if (
-                            future.battery_discharge_w > 50.0
-                            and future.grid_export_w > 50.0
-                            and future.price_export_eur_kwh > 0.0
-                        ):
-                            end = future.end
-                            power = max(power, future.battery_discharge_w)
-                        else:
-                            break
-            return 4, {
-                "start": slot.start.isoformat(),
-                "end": end.isoformat(),
-                "power_w": power,
-                "floor_soc": float(self.config.battery.reserve_soc_pct),
-            }
+            power = float(slot.battery_discharge_w)
+            floor = float(self.config.battery.reserve_soc_pct)
+            if power >= float(self.config.battery.max_discharge_w) * 0.9:
+                return 5, {"floor_soc": floor}
+            return 6, {"charge_power_w": power, "floor_soc": floor}
         return 1, {}
 
     async def _apply_plan(self, plan: Plan) -> None:

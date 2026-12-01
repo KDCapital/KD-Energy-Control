@@ -22,7 +22,7 @@ from ...core.domain import (
     DeviceHealth,
     MeterReading,
 )
-from ...core.timeutil import DEFAULT_TZ, UTC, parse_datetime
+from ...core.timeutil import DEFAULT_TZ, UTC
 from .controller import DeyeBatteryController
 from .profiles import DeyeProfile, profile_for
 from .transports import DeyeTransportError, ModbusTcpTransport, SolarmanV5Transport
@@ -78,6 +78,7 @@ class DeyeAdapter(Adapter):
             rated_power_w=self.rated_power_w,
             tz=tz,
             max_discharge_current_a=self._option_float(opts, "native_max_discharge_current_a", 100.0),
+            max_charge_current_a=self._option_float(opts, "native_max_charge_current_a", 100.0),
             grid_charge_current_a=self._option_float(opts, "native_grid_charge_current_a", 60.0),
             tou_floor_soc=self._option_float(opts, "native_tou_floor_soc", 10.0),
             tou_power_scale=self._option_int(opts, "tou_power_scale", 1),
@@ -198,32 +199,25 @@ class DeyeAdapter(Adapter):
     async def apply(self, command: ControlCommand) -> CommandResult:
         if command.action is CommandAction.SET_BATTERY_MODE:
             await self._release_legacy_remote_once()
-            mode = {1: "normal", 2: "hold_discharge", 3: "charge", 4: "tou_discharge"}.get(int(command.value or 0))
+            mode = {1: "self_consumption", 2: "hold", 3: "max_charge", 4: "charge", 5: "max_discharge", 6: "discharge"}.get(int(command.value or 0))
             if mode is None:
                 return self._result(command, ok=False, applied=False, message="Ongeldige Deye-batterijmodus")
-            if mode == "tou_discharge":
-                payload = command.payload or {}
-                result = await self.controller.set_tou_discharge(
-                    parse_datetime(str(payload.get("start", ""))),
-                    parse_datetime(str(payload.get("end", ""))),
-                    float(payload.get("power_w", 0.0)),
-                    float(payload.get("floor_soc", self.controller.tou_floor_soc)),
-                )
-            else:
-                result = await self.controller.set_mode(mode, target_soc=(command.payload or {}).get("target_soc"), charge_power_w=(command.payload or {}).get("charge_power_w"))
+            payload = command.payload or {}
+            result = await self.controller.set_mode(
+                mode,
+                target_soc=payload.get("target_soc"),
+                charge_power_w=payload.get("charge_power_w", payload.get("power_w")),
+                floor_soc=payload.get("floor_soc"),
+            )
             return self._result(command, ok=bool(result.get("ok")), applied=bool(result.get("ok")), message=str(result.get("message", mode)))
         if command.action is CommandAction.SET_POWER and abs(float(command.value or 0.0)) < 1e-9 and self.controller.enabled:
-            result = await self.controller.set_mode("normal")
-            return self._result(command, ok=bool(result.get("ok")), applied=bool(result.get("ok")), message="Deye normal")
+            result = await self.controller.set_mode("self_consumption")
+            return self._result(command, ok=bool(result.get("ok")), applied=bool(result.get("ok")), message="Deye self-consumption")
         return self._result(command, ok=False, applied=False, message="Deye-profiel is read-only; gebruik SET_BATTERY_MODE")
 
     async def set_native_mode(self, mode: str, *, target_soc: float | None = None, charge_power_w: float | None = None) -> dict[str, Any]:
         await self._release_legacy_remote_once()
         return await self.controller.set_mode(mode, target_soc=target_soc, charge_power_w=charge_power_w)
-
-    async def set_tou_discharge(self, start: datetime, end: datetime, power_w: float, floor_soc: float | None = None) -> dict[str, Any]:
-        await self._release_legacy_remote_once()
-        return await self.controller.set_tou_discharge(start, end, power_w, floor_soc)
 
     async def restore_native(self) -> dict[str, Any]:
         return await self.controller.restore()

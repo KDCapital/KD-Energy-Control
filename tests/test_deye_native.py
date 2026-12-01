@@ -30,7 +30,7 @@ def test_deye_native_hold_when_ev_would_cross_floor() -> None:
     )
     mode, payload = runtime._native_battery_request(_slot(ev_power_w=5000))
     assert mode == 2
-    assert payload == {}
+    assert payload["floor_soc"] == 70
 
 
 def test_deye_native_allows_ev_above_floor() -> None:
@@ -53,7 +53,7 @@ def test_deye_native_charge_when_plan_uses_grid() -> None:
     mode, payload = runtime._native_battery_request(
         _slot(battery_charge_w=2000, grid_import_w=2500, soc_pct=55.0)
     )
-    assert mode == 3
+    assert mode == 4
     assert payload["target_soc"] == 55.0
     assert payload["charge_power_w"] == 2000
 
@@ -73,7 +73,6 @@ def test_deye_native_tou_discharge_window() -> None:
     ]
     plan = SimpleNamespace(strategy=StrategyName.COST_MINIMIZATION, slots=slots)
     mode, payload = runtime._native_battery_request(slots[0], plan)
-    assert mode == 4
-    assert payload["end"] == slots[1].end.isoformat()
-    assert payload["power_w"] == 2500
+    assert mode == 6
+    assert payload["charge_power_w"] == 2000
     assert payload["floor_soc"] == 15

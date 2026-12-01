@@ -50,6 +50,7 @@ class DeyePlugin(DevicePlugin):
             "inverter_load_phases": {"type": "integer", "default": 3},
             "native_control_enabled": {"type": "boolean", "default": False},
             "native_max_discharge_current_a": {"type": "number", "default": 100.0},
+            "native_max_charge_current_a": {"type": "number", "default": 100.0},
             "native_grid_charge_current_a": {"type": "number", "default": 60.0},
             "native_tou_floor_soc": {"type": "number", "default": 10.0},
             "tou_power_scale": {"type": "integer", "default": 1},
