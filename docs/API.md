@@ -69,6 +69,7 @@ waarschuwing in de status.
 | GET | `/api/diagnostics/{adapter_id}/native-status` | Deye native batterijregisters en actieve modus lezen. |
 | POST | `/api/diagnostics/{adapter_id}/native-mode` | Deye native modus `normal`, `hold_discharge` of `charge` zetten. |
 | POST | `/api/diagnostics/{adapter_id}/native-test` | Start een 1-minuut laad- of ontlaadtest met de maximale ingestelde waarden. |
+| POST | `/api/diagnostics/{adapter_id}/full-test` | Start één volledige Deye-sweep en retourneert later een JSON-resultaat. |
 | POST | `/api/diagnostics/{adapter_id}/native-restore` | Deye native snapshot herstellen. |
 
 ## Plugins en discovery

@@ -3,6 +3,22 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.24.1] — 2026-12-01
+
+### Toegevoegd
+
+- Eén knop **Volledige Deye-sweep** in de diagnostiek.
+- De sweep test achtereenvolgens:
+  - profiel read/write;
+  - verbinding en snapshot;
+  - normal;
+  - hold_discharge;
+  - charge_to_soc;
+  - TOU-ontlading;
+  - herstel van alle registers.
+- Het resultaat is één JSON-object met per test `ok`, readbackwaarden en
+  gemeten batterijvermogen.
+
 ## [1.24.0] — 2026-12-01
 
 ### Toegevoegd

@@ -1294,6 +1294,7 @@ function renderDiagnostics(data) {
         <button class="secondary-btn" type="button" id="diagNativeNormal">Normal</button>
         <button class="secondary-btn" type="button" id="diagNativeHold">Ontladen blokkeren</button>
         <button class="secondary-btn" type="button" id="diagNativeTestCharge">Test laden 1 min</button>
+        <button class="primary-btn" type="button" id="diagFullTest">Volledige Deye-sweep</button>
         <button class="danger-btn" type="button" id="diagRemoteStop">Remote Mode uitschakelen</button>
       </div>
       <div class="form-grid">
@@ -1319,6 +1320,7 @@ function renderDiagnostics(data) {
   $("#diagNativeHold")?.addEventListener("click", () => nativeMode("hold_discharge"));
   $("#diagNativeCharge")?.addEventListener("click", () => nativeMode("charge", Number($("#diagNativeSoc")?.value || 80), Number($("#diagNativePower")?.value || 2000)));
   $("#diagNativeTestCharge")?.addEventListener("click", () => nativeTest("charge"));
+  $("#diagFullTest")?.addEventListener("click", fullDeyeTest);
   const auto = $("#diagAuto");
   if (auto) {
     auto.checked = state.diagnosticsAuto;
@@ -1353,6 +1355,40 @@ async function nativeMode(mode, targetSoc = null, chargePower = null) {
       body: { mode, target_soc: targetSoc, charge_power_w: chargePower },
     });
     if (box) box.textContent = JSON.stringify(data, null, 2);
+  } catch (error) {
+    if (box) box.textContent = error.message;
+  }
+}
+
+async function fullDeyeTest() {
+  if (!state.diagnosticsAdapter) return;
+  if (!confirm("Volledige Deye-sweep starten? De test schakelt kort tussen normaal, ontlaadblokkade, laden en TOU-ontlading. Zorg dat de batterij en installatie dit aankunnen.")) return;
+  const box = $("#diagNativeResult");
+  if (box) box.textContent = "Volledige test starten…";
+  try {
+    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/full-test`, {
+      method: "POST",
+      body: { phase_s: 6 },
+    });
+    if (box) box.textContent = JSON.stringify(data, null, 2) + "\n\nTest loopt; resultaat verschijnt automatisch.";
+    const adapterId = state.diagnosticsAdapter;
+    let attempts = 0;
+    const timer = setInterval(async () => {
+      attempts += 1;
+      try {
+        const status = await api(`diagnostics/${encodeURIComponent(adapterId)}/native-status`);
+        if (status.full_test_result) {
+          clearInterval(timer);
+          if (box) box.textContent = JSON.stringify(status.full_test_result, null, 2);
+        } else if (attempts >= 60) {
+          clearInterval(timer);
+          if (box) box.textContent = "Test duurt te lang; controleer de diagnostiek.";
+        }
+      } catch (error) {
+        clearInterval(timer);
+        if (box) box.textContent = error.message;
+      }
+    }, 3000);
   } catch (error) {
     if (box) box.textContent = error.message;
   }
