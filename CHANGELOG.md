@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.25.1] — 2026-12-01
+
+### Opgelost
+
+- De volledige Deye-sweep gebruikt nu de juiste controllervelden
+  `test_progress` en `test_result`. De UI bleef eerder op “starten” staan
+  omdat zij nog naar `full_test_*` zocht.
+- De voortgangsfase wordt nu correct getoond tijdens snapshot, normal,
+  hold, charge, TOU en restore.
+
 ## [1.25.0] — 2026-12-01
 
 ### Herbouwd

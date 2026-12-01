@@ -1372,8 +1372,8 @@ async function fullDeyeTest() {
       attempts += 1;
       try {
         const status = await api(`diagnostics/${encodeURIComponent(adapterId)}`);
-        const full = status.native_control?.full_test_result;
-        const progress = status.native_control?.full_test_progress;
+        const full = status.native_control?.test_result;
+        const progress = status.native_control?.test_progress;
         if (full) {
           clearInterval(timer);
           if (box) box.textContent = JSON.stringify(full, null, 2);
