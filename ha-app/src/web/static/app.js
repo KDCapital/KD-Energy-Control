@@ -1293,6 +1293,8 @@ function renderDiagnostics(data) {
         <button class="secondary-btn" type="button" id="diagNativeStatus">Status lezen</button>
         <button class="secondary-btn" type="button" id="diagNativeNormal">Normal</button>
         <button class="secondary-btn" type="button" id="diagNativeHold">Ontladen blokkeren</button>
+        <button class="secondary-btn" type="button" id="diagNativeTestCharge">Test laden 1 min</button>
+        <button class="secondary-btn" type="button" id="diagNativeTestDischarge">Test ontladen 1 min</button>
         <button class="danger-btn" type="button" id="diagRemoteStop">Remote Mode uitschakelen</button>
       </div>
       <div class="form-grid">
@@ -1317,6 +1319,8 @@ function renderDiagnostics(data) {
   $("#diagNativeNormal")?.addEventListener("click", () => nativeMode("normal"));
   $("#diagNativeHold")?.addEventListener("click", () => nativeMode("hold_discharge"));
   $("#diagNativeCharge")?.addEventListener("click", () => nativeMode("charge", Number($("#diagNativeSoc")?.value || 80), Number($("#diagNativePower")?.value || 2000)));
+  $("#diagNativeTestCharge")?.addEventListener("click", () => nativeTest("charge"));
+  $("#diagNativeTestDischarge")?.addEventListener("click", () => nativeTest("discharge"));
   const auto = $("#diagAuto");
   if (auto) {
     auto.checked = state.diagnosticsAuto;
@@ -1351,6 +1355,22 @@ async function nativeMode(mode, targetSoc = null, chargePower = null) {
       body: { mode, target_soc: targetSoc, charge_power_w: chargePower },
     });
     if (box) box.textContent = JSON.stringify(data, null, 2);
+  } catch (error) {
+    if (box) box.textContent = error.message;
+  }
+}
+
+async function nativeTest(mode) {
+  if (!state.diagnosticsAdapter) return;
+  if (!confirm(`Deye ${mode === "charge" ? "laden" : "ontladen"} testen met de maximale ingestelde waarden gedurende 60 seconden?`)) return;
+  const box = $("#diagNativeResult");
+  if (box) box.textContent = "Test starten…";
+  try {
+    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/native-test`, {
+      method: "POST",
+      body: { mode, duration_s: 60 },
+    });
+    if (box) box.textContent = JSON.stringify(data, null, 2) + "\n\nDe modus wordt na 60 seconden automatisch hersteld.";
   } catch (error) {
     if (box) box.textContent = error.message;
   }

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from datetime import datetime
+import logging
+from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -21,6 +22,8 @@ from ...core.domain import (
 from ...core.timeutil import DEFAULT_TZ, UTC
 from .profiles import DeyeProfile, profile_for
 from .transports import DeyeTransportError, ModbusTcpTransport, SolarmanV5Transport
+
+logger = logging.getLogger(__name__)
 
 
 class DeyeAdapter(Adapter):
@@ -81,6 +84,9 @@ class DeyeAdapter(Adapter):
         self._native_mode = "normal" if self.native_control_enabled else "read_only"
         self._native_target_soc: float | None = None
         self._native_charge_current_a: float | None = None
+        self._native_test_task: asyncio.Task[None] | None = None
+        self._native_test_mode: str | None = None
+        self._native_test_until: datetime | None = None
         self.pv_assets = [asset for asset in assets if asset.kind is AssetKind.PV_INVERTER]
         self.battery_assets = [asset for asset in assets if asset.kind is AssetKind.BATTERY]
         self.grid_assets = [asset for asset in assets if asset.kind is AssetKind.GRID_METER]
@@ -115,6 +121,11 @@ class DeyeAdapter(Adapter):
 
     async def stop(self) -> None:
         self._stop.set()
+        if self._native_test_task is not None:
+            self._native_test_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._native_test_task
+            self._native_test_task = None
         if self._task is not None:
             self._task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -324,6 +335,8 @@ class DeyeAdapter(Adapter):
             "snapshot": snapshot,
             "target_soc": self._native_target_soc,
             "charge_current_a": self._native_charge_current_a,
+            "test_mode": self._native_test_mode,
+            "test_until": self._native_test_until.isoformat() if self._native_test_until else None,
         }
 
     async def restore_native(self) -> dict[str, Any]:
@@ -351,6 +364,74 @@ class DeyeAdapter(Adapter):
             "values": values,
             "target_soc": self._native_target_soc,
             "charge_current_a": self._native_charge_current_a,
+            "test_mode": self._native_test_mode,
+            "test_until": self._native_test_until.isoformat() if self._native_test_until else None,
+        }
+
+    async def _start_remote_discharge(self) -> None:
+        """Forceer een korte ontlading via Deye Remote Mode (1109)."""
+        async with self._io_lock:
+            voltage = float(self._values.get("battery_voltage") or 48.0)
+            power_w = self.native_max_discharge_current_a * voltage
+            # 1109: 0,1% van nominaal vermogen; positief = ontladen.
+            raw = max(0, min(1200, round(power_w * 1000.0 / max(self.rated_power_w, 1))))
+            await self._native_write_verified(1105, 5)
+            await self._native_write_verified(1104, 1)
+            await self._native_write_verified(1110, 0)
+            await self._native_write_verified(1101, 60)
+            await self._native_write_verified(130, 0)
+            await self._native_write_verified(172, 0)
+            await self._native_write_verified(1100, 1)
+            await self._native_write_verified(1109, raw)
+
+    async def _run_native_test(self, mode: str, duration_s: float) -> None:
+        try:
+            if mode == "charge":
+                await self._native_snapshot_registers()
+                voltage = float(self._values.get("battery_voltage") or 48.0)
+                result = await self.set_native_mode(
+                    "charge",
+                    target_soc=100.0,
+                    charge_power_w=self.native_grid_charge_current_a * voltage,
+                )
+                if not result.get("ok"):
+                    raise DeyeTransportError(str(result.get("message", "laadtest mislukt")))
+            else:
+                await self._native_snapshot_registers()
+                await self._start_remote_discharge()
+            await asyncio.sleep(duration_s)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning("Deye-test %s mislukt: %s", mode, exc)
+        finally:
+            with contextlib.suppress(Exception):
+                if mode == "discharge":
+                    await self._disable_remote()
+                await self.restore_native()
+            self._native_test_mode = None
+            self._native_test_until = None
+            self._native_test_task = None
+
+    async def start_native_test(self, mode: str, duration_s: float = 60.0) -> dict[str, Any]:
+        if not self.native_control_enabled:
+            return {"ok": False, "message": "Native Deye-sturing is niet ingeschakeld"}
+        if mode not in ("charge", "discharge"):
+            return {"ok": False, "message": "Testmodus moet charge of discharge zijn"}
+        if self._native_test_task is not None and not self._native_test_task.done():
+            return {"ok": False, "message": "Er loopt al een Deye-test"}
+        duration_s = max(5.0, min(300.0, float(duration_s)))
+        self._native_test_mode = mode
+        self._native_test_until = datetime.now(UTC) + timedelta(seconds=duration_s)
+        self._native_test_task = asyncio.create_task(
+            self._run_native_test(mode, duration_s),
+            name=f"deye-test-{self.adapter_id}",
+        )
+        return {
+            "ok": True,
+            "mode": mode,
+            "duration_s": duration_s,
+            "message": f"Deye {mode}-test gestart voor {duration_s:.0f} seconden",
         }
 
     async def apply(self, command: ControlCommand) -> CommandResult:
@@ -437,6 +518,8 @@ class DeyeAdapter(Adapter):
                 "last_read_at": self._last_ok.isoformat() if self._last_ok else None,
                 "read_only": not self.native_control_enabled,
                 "native_control": {
+                    "test_mode": self._native_test_mode,
+                    "test_until": self._native_test_until.isoformat() if self._native_test_until else None,
                     "enabled": self.native_control_enabled,
                     "mode": self._native_mode,
                     "max_discharge_current_a": self.native_max_discharge_current_a,

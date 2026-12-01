@@ -131,6 +131,11 @@ class NativeModeRequest(BaseModel):
     charge_power_w: float | None = Field(default=None, ge=0, le=50000)
 
 
+class NativeTestRequest(BaseModel):
+    mode: str
+    duration_s: float = Field(default=60.0, ge=5, le=300)
+
+
 class SetupPreviewRequest(BaseModel):
     plugin_id: str
     model: str = ""
@@ -871,6 +876,20 @@ def create_app(
         if status is None:
             raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen native modus")
         return await status()
+
+    @app.post("/api/diagnostics/{adapter_id}/native-test")
+    async def native_test(adapter_id: str, body: NativeTestRequest) -> dict[str, Any]:
+        adapter = runtime.adapters.adapters.get(adapter_id)
+        if adapter is None:
+            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+        starter = getattr(adapter, "start_native_test", None)
+        if starter is None:
+            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen native test")
+        result = await starter(body.mode, duration_s=body.duration_s)
+        store.audit("diagnostics", "native_test", {"adapter_id": adapter_id, "mode": body.mode, "result": result})
+        if not result.get("ok"):
+            raise HTTPException(status_code=400, detail=str(result.get("message", "Test starten mislukt")))
+        return result
 
     @app.post("/api/diagnostics/{adapter_id}/native-mode")
     async def native_mode(adapter_id: str, body: NativeModeRequest) -> dict[str, Any]:

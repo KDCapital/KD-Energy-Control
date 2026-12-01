@@ -868,3 +868,39 @@ def test_deye_set_battery_mode_command() -> None:
     result = asyncio.run(adapter.apply(ControlCommand(asset_id="battery", action=CommandAction.SET_BATTERY_MODE, value=2)))
     assert result.ok is True
     assert adapter._transport.registers[109] == 0
+
+
+def test_deye_remote_discharge_test_setpoint() -> None:
+    import asyncio
+
+    config = AdapterConfig(
+        id="deye", type="deye", enabled=True,
+        options={
+            "host": "192.0.2.10",
+            "profile": "deye-sun-12k-sg05lp3-eu-sm2",
+            "transport": "modbus_tcp",
+            "native_control_enabled": True,
+            "native_max_discharge_current_a": 100,
+        },
+    )
+    adapter = DeyeAdapter(config, [])
+
+    class FakeTransport:
+        def __init__(self) -> None:
+            self.registers = {109: 100, 1100: 0, 1105: 2, 1109: 0}
+
+        async def read_holding(self, address: int, count: int = 1) -> list[int]:
+            return [self.registers.get(address, 0)]
+
+        async def write_holding(self, address: int, value: int) -> None:
+            self.registers[address] = value
+
+    adapter._transport = FakeTransport()
+    adapter._values = {"battery_soc": 60.0, "battery_voltage": 50.0}
+    asyncio.run(adapter._start_remote_discharge())
+    # 100 A x 50 V = 5 kW; 0,1% van 12 kW = 120 W per eenheid -> 416.
+    assert adapter._transport.registers[1109] == 417
+    assert adapter._transport.registers[1101] == 60
+    assert adapter._transport.registers[1104] == 1
+    assert adapter._transport.registers[1105] == 5
+    assert adapter._transport.registers[1100] == 1

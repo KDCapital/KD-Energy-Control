@@ -3,6 +3,23 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.22.1] — 2026-12-01
+
+### Toegevoegd
+
+- Twee Deye-testknoppen in de diagnostiek:
+  - **Test laden 1 min** met de maximale ingestelde grid-laadstroom.
+  - **Test ontladen 1 min** met de maximale ingestelde ontlaadstroom.
+- De ontlaadtest gebruikt Deye Remote Mode met register `1109`
+  (0,1%-eenheden van het nominale vermogen); daarna wordt de native snapshot
+  hersteld.
+- Nieuw endpoint `POST /api/diagnostics/{adapter_id}/native-test`.
+
+### Opmerking
+
+- De test duurt standaard 60 seconden en herstelt daarna automatisch.
+- Zonder externe watchdog blijft een harde crash tijdens de test een risico.
+
 ## [1.22.0] — 2026-12-01
 
 ### Toegevoegd

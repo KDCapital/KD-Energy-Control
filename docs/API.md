@@ -68,6 +68,7 @@ waarschuwing in de status.
 | POST | `/api/diagnostics/{adapter_id}/remote-stop` | Noodstop: laadopdracht, setpoint 0 en Remote Mode uit, met controle. |
 | GET | `/api/diagnostics/{adapter_id}/native-status` | Deye native batterijregisters en actieve modus lezen. |
 | POST | `/api/diagnostics/{adapter_id}/native-mode` | Deye native modus `normal`, `hold_discharge` of `charge` zetten. |
+| POST | `/api/diagnostics/{adapter_id}/native-test` | Start een 1-minuut laad- of ontlaadtest met de maximale ingestelde waarden. |
 | POST | `/api/diagnostics/{adapter_id}/native-restore` | Deye native snapshot herstellen. |
 
 ## Plugins en discovery
