@@ -1293,17 +1293,14 @@ function renderDiagnostics(data) {
         <button class="secondary-btn" type="button" id="diagNativeStatus">Status lezen</button>
         <button class="secondary-btn" type="button" id="diagNativeNormal">Normal</button>
         <button class="secondary-btn" type="button" id="diagNativeHold">Ontladen blokkeren</button>
-        <button class="secondary-btn" type="button" id="diagNativeTestCharge">Test laden 1 min</button>
         <button class="primary-btn" type="button" id="diagFullTest">Volledige Deye-sweep</button>
-        <button class="danger-btn" type="button" id="diagRemoteStop">Remote Mode uitschakelen</button>
       </div>
       <div class="form-grid">
         <label><span>Doel-SoC (%)</span><input type="number" id="diagNativeSoc" value="80" min="0" max="100"></label>
         <label><span>Laadvermogen (W)</span><input type="number" id="diagNativePower" value="2000" min="0" max="50000"></label>
         <label><span>&nbsp;</span><button class="primary-btn" type="button" id="diagNativeCharge">Laden naar doel</button></label>
       </div>
-      <pre class="diag-json" id="diagNativeResult">Nog niet opgehaald.</pre>
-      <pre class="diag-json" id="diagRemoteResult">Nog niet gestart.</pre>`;
+      <pre class="diag-json" id="diagNativeResult">Nog niet opgehaald.</pre>`;
     const register = state.diagnosticsRegister;
     html += `<h4>Registerblok uitlezen</h4><div class="diag-register-read">
       <label><span>Startadres</span><input type="number" id="diagRegAddress" value="${esc(register.address)}"></label>
@@ -1314,12 +1311,10 @@ function renderDiagnostics(data) {
   html += `<details><summary>Volledige diagnostiek</summary><pre class="diag-json">${esc(JSON.stringify(data, null, 2))}</pre></details>`;
   body.innerHTML = html;
   $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
-  $("#diagRemoteStop")?.addEventListener("click", stopRemoteMode);
   $("#diagNativeStatus")?.addEventListener("click", nativeStatus);
   $("#diagNativeNormal")?.addEventListener("click", () => nativeMode("normal"));
   $("#diagNativeHold")?.addEventListener("click", () => nativeMode("hold_discharge"));
   $("#diagNativeCharge")?.addEventListener("click", () => nativeMode("charge", Number($("#diagNativeSoc")?.value || 80), Number($("#diagNativePower")?.value || 2000)));
-  $("#diagNativeTestCharge")?.addEventListener("click", () => nativeTest("charge"));
   $("#diagFullTest")?.addEventListener("click", fullDeyeTest);
   const auto = $("#diagAuto");
   if (auto) {
@@ -1393,52 +1388,6 @@ async function fullDeyeTest() {
         if (box) box.textContent = error.message;
       }
     }, 3000);
-  } catch (error) {
-    if (box) box.textContent = error.message;
-  }
-}
-
-async function nativeTest(mode) {
-  if (!state.diagnosticsAdapter) return;
-  if (!confirm(`Deye ${mode === "charge" ? "laden" : "ontladen"} testen met de maximale ingestelde waarden gedurende 60 seconden?`)) return;
-  const box = $("#diagNativeResult");
-  if (box) box.textContent = "Test starten…";
-  try {
-    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/native-test`, {
-      method: "POST",
-      body: { mode, duration_s: 60 },
-    });
-    if (box) box.textContent = JSON.stringify(data, null, 2) + "\n\nTest loopt; resultaat verschijnt automatisch.";
-    const adapterId = state.diagnosticsAdapter;
-    let attempts = 0;
-    const timer = setInterval(async () => {
-      attempts += 1;
-      try {
-        const status = await api(`diagnostics/${encodeURIComponent(adapterId)}/native-status`);
-        if (status.test_result) {
-          clearInterval(timer);
-          if (box) box.textContent = JSON.stringify(status.test_result, null, 2);
-        } else if (attempts >= 40) {
-          clearInterval(timer);
-        }
-      } catch (error) {
-        clearInterval(timer);
-        if (box) box.textContent = error.message;
-      }
-    }, 3000);
-  } catch (error) {
-    if (box) box.textContent = error.message;
-  }
-}
-
-async function stopRemoteMode() {
-  if (!state.diagnosticsAdapter) return;
-  if (!confirm("Remote Mode nu uitschakelen? Setpoint wordt 0 en Remote Mode wordt uitgeschakeld.")) return;
-  const box = $("#diagRemoteResult");
-  if (box) box.textContent = "Uitschakelen…";
-  try {
-    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/remote-stop`, { method: "POST" });
-    if (box) box.textContent = JSON.stringify(data, null, 2);
   } catch (error) {
     if (box) box.textContent = error.message;
   }

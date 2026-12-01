@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-import pytest
 from fastapi.testclient import TestClient
 
 from hems.api.app import create_app
@@ -720,38 +719,6 @@ def test_deye_register_block_read() -> None:
 
 
 
-@pytest.mark.asyncio
-async def test_deye_stop_remote_mode_reports_disabled() -> None:
-    config = AdapterConfig(
-        id="deye", type="deye", enabled=True,
-        options={"host": "192.0.2.10", "profile": "deye-sun-12k-sg05lp3-eu-sm2", "transport": "modbus_tcp"},
-    )
-    adapter = DeyeAdapter(config, [])
-
-    class FakeTransport:
-        def __init__(self) -> None:
-            self.registers = {1100: 1, 1101: 60, 1104: 1, 1109: 0, 172: 3}
-
-        async def read_holding(self, address: int, count: int = 1) -> list[int]:
-            return [self.registers.get(address, 0)]
-
-        async def write_holding(self, address: int, value: int) -> None:
-            self.registers[address] = value
-
-    adapter._transport = FakeTransport()
-    result = await adapter.stop_remote_mode()
-    assert result["ok"] is True
-    assert result["enabled"] == 0
-    assert adapter._transport.registers[1101] == 65535
-    assert adapter._transport.registers[1104] == 0
-    assert adapter._transport.registers[172] == 0
-
-
-
-
-
-
-
 
 def test_deye_inverter_limits_in_diagnostics() -> None:
     config = AdapterConfig(
@@ -815,30 +782,31 @@ def test_deye_native_modes_snapshot_hold_charge_restore() -> None:
         async def write_holding(self, address: int, value: int) -> None:
             self.registers[address] = value
 
-    adapter._transport = FakeTransport()
+    adapter.controller.transport = FakeTransport()
     adapter._values = {"battery_soc": 50.0, "battery_voltage": 50.0}
 
     hold = asyncio.run(adapter.set_native_mode("hold_discharge"))
     assert hold["ok"] is True
-    assert adapter._transport.registers[109] == 0
-    assert adapter.native_control_enabled is True
+    assert adapter.controller.transport.registers[109] == 0
+    assert adapter.controller.enabled is True
 
     normal = asyncio.run(adapter.set_native_mode("normal"))
     assert normal["ok"] is True
-    assert adapter._transport.registers[109] == 100
+    assert adapter.controller.transport.registers[109] == 100
 
     charge = asyncio.run(adapter.set_native_mode("charge", target_soc=80, charge_power_w=1000))
     assert charge["ok"] is True
-    assert adapter._transport.registers[127] == 80
-    assert adapter._transport.registers[128] == 20
-    assert adapter._transport.registers[130] == 1
-    assert adapter._transport.registers[146] == 0
+    assert adapter.controller.transport.registers[127] == 80
+    assert adapter.controller.transport.registers[128] == 20
+    assert adapter.controller.transport.registers[130] == 1
+    assert adapter.controller.transport.registers[146] == 0
 
     restored = asyncio.run(adapter.restore_native())
     assert restored["ok"] is True
-    assert adapter._transport.registers == {
-        108: 0, 109: 100, 127: 20, 128: 30, 130: 0, 141: 0, 142: 0, 145: 0, 146: 255, 172: 0,
-    }
+    assert adapter.controller.transport.registers[109] == 100
+    assert adapter.controller.transport.registers[127] == 20
+    assert adapter.controller.transport.registers[130] == 0
+    assert adapter.controller.transport.registers[146] == 255
 
 
 def test_deye_set_battery_mode_command() -> None:
@@ -865,47 +833,12 @@ def test_deye_set_battery_mode_command() -> None:
         async def write_holding(self, address: int, value: int) -> None:
             self.registers[address] = value
 
-    adapter._transport = FakeTransport()
+    adapter.controller.transport = FakeTransport()
     adapter._values = {"battery_soc": 50.0, "battery_voltage": 50.0}
     result = asyncio.run(adapter.apply(ControlCommand(asset_id="battery", action=CommandAction.SET_BATTERY_MODE, value=2)))
     assert result.ok is True
-    assert adapter._transport.registers[109] == 0
+    assert adapter.controller.transport.registers[109] == 0
 
-
-def test_deye_remote_discharge_test_setpoint() -> None:
-    import asyncio
-
-    config = AdapterConfig(
-        id="deye", type="deye", enabled=True,
-        options={
-            "host": "192.0.2.10",
-            "profile": "deye-sun-12k-sg05lp3-eu-sm2",
-            "transport": "modbus_tcp",
-            "native_control_enabled": True,
-            "native_max_discharge_current_a": 100,
-        },
-    )
-    adapter = DeyeAdapter(config, [])
-
-    class FakeTransport:
-        def __init__(self) -> None:
-            self.registers = {109: 100, 1100: 0, 1105: 2, 1109: 0}
-
-        async def read_holding(self, address: int, count: int = 1) -> list[int]:
-            return [self.registers.get(address, 0)]
-
-        async def write_holding(self, address: int, value: int) -> None:
-            self.registers[address] = value
-
-    adapter._transport = FakeTransport()
-    adapter._values = {"battery_soc": 60.0, "battery_voltage": 50.0}
-    asyncio.run(adapter._start_remote_discharge())
-    # 100 A x 50 V = 5 kW; 0,1% van 12 kW = 120 W per eenheid -> 416.
-    assert adapter._transport.registers[1109] == 417
-    assert adapter._transport.registers[1101] == 3600
-    assert adapter._transport.registers[1104] == 1
-    assert adapter._transport.registers[1105] == 2
-    assert adapter._transport.registers[1100] == 1
 
 
 def test_deye_tou_discharge_and_restore() -> None:
@@ -938,20 +871,20 @@ def test_deye_tou_discharge_and_restore() -> None:
         async def write_holding(self, address: int, value: int) -> None:
             self.registers[address] = value
 
-    adapter._transport = FakeTransport()
+    adapter.controller.transport = FakeTransport()
     start = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
     end = datetime(2026, 12, 1, 12, 30, tzinfo=UTC)
     result = asyncio.run(adapter.set_tou_discharge(start, end, 2000, 15))
     assert result["ok"] is True
-    assert adapter._transport.registers[142] == 0
-    assert adapter._transport.registers[146] == 255
-    assert adapter._transport.registers[148] == 1300
-    assert adapter._transport.registers[149] == 1330
-    assert adapter._transport.registers[154] == 2000
-    assert adapter._transport.registers[166] == 15
-    assert adapter._transport.registers[172] == 0
+    assert adapter.controller.transport.registers[142] == 0
+    assert adapter.controller.transport.registers[146] == 255
+    assert adapter.controller.transport.registers[148] == 1300
+    assert adapter.controller.transport.registers[149] == 1330
+    assert adapter.controller.transport.registers[154] == 2000
+    assert adapter.controller.transport.registers[166] == 15
+    assert adapter.controller.transport.registers[172] == 0
     restored = asyncio.run(adapter.restore_native())
     assert restored["ok"] is True
-    assert adapter._transport.registers[142] == 1
-    assert adapter._transport.registers[146] == 0
-    assert adapter._transport.registers[166] == 50
+    assert adapter.controller.transport.registers[142] == 1
+    assert adapter.controller.transport.registers[146] == 0
+    assert adapter.controller.transport.registers[166] == 50

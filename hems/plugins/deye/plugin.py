@@ -18,7 +18,7 @@ class DeyePlugin(DevicePlugin):
         id="deye",
         name="Deye hybride omvormers",
         vendor="Deye",
-        version="1.0.0",
+        version="1.1.0",
         description="Deye hybride omvormers via Solarman V5-dongle of Modbus TCP/RS485-gateway.",
         kinds=(AssetKind.PV_INVERTER, AssetKind.BATTERY),
         categories=(DeviceCategory.HYBRID_INVERTER,),
@@ -51,6 +51,8 @@ class DeyePlugin(DevicePlugin):
             "native_control_enabled": {"type": "boolean", "default": False},
             "native_max_discharge_current_a": {"type": "number", "default": 100.0},
             "native_grid_charge_current_a": {"type": "number", "default": 60.0},
+            "native_tou_floor_soc": {"type": "number", "default": 10.0},
+            "tou_power_scale": {"type": "integer", "default": 1},
         },
     )
 

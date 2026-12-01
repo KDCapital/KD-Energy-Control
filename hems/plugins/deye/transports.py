@@ -25,6 +25,9 @@ class DeyeTransport(ABC):
     async def read_holding(self, address: int, count: int = 1) -> list[int]: ...
 
     @abstractmethod
+    async def write_holding(self, address: int, value: int) -> None: ...
+
+    @abstractmethod
     async def close(self) -> None: ...
 
 

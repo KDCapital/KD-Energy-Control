@@ -3,6 +3,27 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.25.0] — 2026-12-01
+
+### Herbouwd
+
+- Deye-plugin opgesplitst in een schone **adapter** en **batterijcontroller**.
+- Alle Remote-Mode-code is verwijderd. Er blijft één native controller over:
+  - `normal`
+  - `hold_discharge`
+  - `charge_to_soc`
+  - `tou_discharge`
+- Eén gedeelde Modbus-lock voorkomt races tussen pollen en schrijven.
+- Snapshot/restore omvat nu ook work mode en het volledige TOU-blok.
+- Profiel staat op read/write; schrijven blijft per adapter opt-in.
+- Eén **Volledige Deye-sweep** test profiel, verbinding, snapshot, normal,
+  hold, charge, TOU en herstel.
+- Oude Remote-Mode-API's en testknoppen zijn verwijderd.
+
+### Belangrijk
+
+- Geen externe watchdog.
+- TOU/work-mode blijft coarse en moet op hardware worden gevalideerd.
 ## [1.24.2] — 2026-12-01
 
 ### Opgelost
