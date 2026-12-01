@@ -825,7 +825,7 @@ function renderSessions() {
     <td>${esc(session.tag || "—")}</td>
     <td>${num(session.energy_kwh, 2)}</td>
     <td>${euro(session.cost?.total_eur)}</td>
-    <td>${euro(session.ere_eur)}</td>
+    <td>${euro(session.compensation_eur)}</td>
     <td>${euro(session.cost?.net_eur)}</td>
     <td>${session.cost?.detail?.mid_meter ? `<span class="badge mid">MID</span>` : `<span class="badge">sessie</span>`}</td>
   </tr>`).join("");
@@ -840,7 +840,7 @@ async function loadSessionDetail(sessionId) {
       <div class="declaration-summary">
         <div><span>Energie</span><strong>${num(session.energy_kwh, 2)} kWh</strong></div>
         <div><span>Kostprijs</span><strong>${euro(cost.total_eur)}</strong></div>
-        <div><span>ERE</span><strong>${euro(session.ere_eur)}</strong></div>
+        <div><span>Laadvergoeding</span><strong>${euro(session.compensation_eur)}</strong></div>
         <div><span>Netto</span><strong>${euro(cost.net_eur)}</strong></div>
       </div>
       <p class="form-note">Herkomst: net ${num(cost.grid_kwh, 2)} kWh · zon ${num(cost.solar_kwh, 2)} kWh · batterij ${num(cost.battery_kwh, 2)} kWh. Effectieve prijs ${num(cost.effective_price_eur_kwh * 100, 2)} ct/kWh.</p>
@@ -857,7 +857,7 @@ function declarationQuery() {
     period: declarationPeriodValue(),
     employee: $("#declarationEmployee").value || "",
     vehicle: $("#declarationVehicle").value || "",
-    apply_ere: $("#declarationEre").checked ? "true" : "false",
+    apply_compensation: $("#declarationCompensation").checked ? "true" : "false",
     market_doorlevering: $("#declarationMarket").checked ? "true" : "false",
   });
   return params.toString();
@@ -872,11 +872,11 @@ async function loadDeclaration(event) {
       <div class="declaration-summary">
         <div><span>Totaal kWh</span><strong>${num(report.total_kwh, 2)}</strong></div>
         <div><span>Integrale kostprijs</span><strong>${euro(report.integral_cost_eur)}</strong></div>
-        <div><span>ERE</span><strong>${euro(report.ere_eur)}</strong></div>
+        <div><span>Laadvergoeding</span><strong>${euro(report.compensation_eur)}</strong></div>
         <div><span>Netto</span><strong>${euro(report.net_cost_eur)}</strong></div>
       </div>
-      <div class="table-wrap"><table class="data-table compact"><thead><tr><th>Start</th><th>Voertuig</th><th>kWh</th><th>Kostprijs</th><th>ERE</th><th>Netto</th></tr></thead><tbody>
-      ${sessions.map((session) => `<tr><td>${dateTimeLabel(session.started_at)}</td><td>${esc(session.vehicle || "—")}</td><td>${num(session.energy_kwh, 2)}</td><td>${euro(session.cost?.total_eur)}</td><td>${euro(session.ere_eur)}</td><td>${euro(session.cost?.net_eur)}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">Geen sessies in deze periode.</td></tr>`}
+      <div class="table-wrap"><table class="data-table compact"><thead><tr><th>Start</th><th>Voertuig</th><th>kWh</th><th>Kostprijs</th><th>Laadvergoeding</th><th>Netto</th></tr></thead><tbody>
+      ${sessions.map((session) => `<tr><td>${dateTimeLabel(session.started_at)}</td><td>${esc(session.vehicle || "—")}</td><td>${num(session.energy_kwh, 2)}</td><td>${euro(session.cost?.total_eur)}</td><td>${euro(session.compensation_eur)}</td><td>${euro(session.cost?.net_eur)}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">Geen sessies in deze periode.</td></tr>`}
       </tbody></table></div>
       <p class="form-note">${(report.notes || []).map(esc).join(" ")}</p>`;
   } catch (error) { toast(error.message, "err"); }
@@ -1370,7 +1370,24 @@ async function nativeTest(mode) {
       method: "POST",
       body: { mode, duration_s: 60 },
     });
-    if (box) box.textContent = JSON.stringify(data, null, 2) + "\n\nDe modus wordt na 60 seconden automatisch hersteld.";
+    if (box) box.textContent = JSON.stringify(data, null, 2) + "\n\nTest loopt; resultaat verschijnt automatisch.";
+    const adapterId = state.diagnosticsAdapter;
+    let attempts = 0;
+    const timer = setInterval(async () => {
+      attempts += 1;
+      try {
+        const status = await api(`diagnostics/${encodeURIComponent(adapterId)}/native-status`);
+        if (status.test_result) {
+          clearInterval(timer);
+          if (box) box.textContent = JSON.stringify(status.test_result, null, 2);
+        } else if (attempts >= 40) {
+          clearInterval(timer);
+        }
+      } catch (error) {
+        clearInterval(timer);
+        if (box) box.textContent = error.message;
+      }
+    }, 3000);
   } catch (error) {
     if (box) box.textContent = error.message;
   }
@@ -2133,19 +2150,19 @@ async function loadEre(force = false) {
 async function loadCompensationPreview() {
   const box = $("#compensationPreview");
   if (!box) return;
-  const mode = $("#compensationWizard [data-config=\"ere.compensation_mode\"]")?.value || state.config?.ere?.compensation_mode || "fixed";
+  const mode = $("#compensationWizard [data-config=\"compensation.mode\"]")?.value || state.config?.compensation?.mode || "fixed";
   const body = {
     mode,
-    rate_eur_kwh: Number($("#compensationWizard [data-config=\"ere.rate_eur_kwh\"]")?.value || 0),
-    dynamic_surcharge_eur_kwh: Number($("#compensationWizard [data-config=\"ere.dynamic_surcharge_eur_kwh\"]")?.value || 0),
-    dynamic_surcharge_pct: Number($("#compensationWizard [data-config=\"ere.dynamic_surcharge_pct\"]")?.value || 0),
-    dynamic_interval: $("#compensationWizard [data-config=\"ere.dynamic_interval\"]")?.value || "hour",
-    backup_rate_eur_kwh: Number($("#compensationWizard [data-config=\"ere.backup_rate_eur_kwh\"]")?.value || 0),
+    rate_eur_kwh: Number($("#compensationWizard [data-config=\"compensation.rate_eur_kwh\"]")?.value || 0),
+    dynamic_surcharge_eur_kwh: Number($("#compensationWizard [data-config=\"compensation.dynamic_surcharge_eur_kwh\"]")?.value || 0),
+    dynamic_surcharge_pct: Number($("#compensationWizard [data-config=\"compensation.dynamic_surcharge_pct\"]")?.value || 0),
+    dynamic_interval: $("#compensationWizard [data-config=\"compensation.dynamic_interval\"]")?.value || "hour",
+    backup_rate_eur_kwh: Number($("#compensationWizard [data-config=\"compensation.backup_rate_eur_kwh\"]")?.value || 0),
   };
   const strong = box.querySelector("strong");
   const detail = box.querySelector(".muted");
   try {
-    const data = await api("ere/compensation", { method: "POST", body });
+    const data = await api("compensation/preview", { method: "POST", body });
     if (strong) strong.textContent = `${euro(data.rate_eur_kwh, 3)}/kWh`;
     if (detail) {
       if (data.mode === "fixed") {
@@ -2163,8 +2180,8 @@ async function loadCompensationPreview() {
   }
 }
 
-function renderEreCompensation() {
-  const mode = $("#compensationWizard [data-config=\"ere.compensation_mode\"]")?.value || state.config?.ere?.compensation_mode || "fixed";
+function renderCompensationModel() {
+  const mode = $("#compensationWizard [data-config=\"compensation.mode\"]")?.value || state.config?.compensation?.mode || "fixed";
   $$("#compensationWizard [data-compensation-fixed]").forEach((node) => node.classList.toggle("hidden", mode !== "fixed"));
   $$("#compensationWizard [data-compensation-dynamic]").forEach((node) => node.classList.toggle("hidden", mode !== "dynamic"));
 }
@@ -2172,15 +2189,15 @@ function renderEreCompensation() {
 function renderCompensationSummary() {
   const box = $("#compensationSummary");
   if (!box) return;
-  const mode = $("#compensationWizard [data-config=\"ere.compensation_mode\"]")?.value || state.config?.ere?.compensation_mode || "fixed";
+  const mode = $("#compensationWizard [data-config=\"compensation.mode\"]")?.value || state.config?.compensation?.mode || "fixed";
   if (mode === "fixed") {
-    const rate = Number($("#compensationWizard [data-config=\"ere.rate_eur_kwh\"]")?.value || 0);
+    const rate = Number($("#compensationWizard [data-config=\"compensation.rate_eur_kwh\"]")?.value || 0);
     box.innerHTML = `<div><span>Model</span><strong>Vast tarief</strong></div><div><span>Tarief</span><strong>€ ${rate.toFixed(3)}/kWh</strong></div>`;
   } else {
-    const surcharge = Number($("#compensationWizard [data-config=\"ere.dynamic_surcharge_eur_kwh\"]")?.value || 0);
-    const surchargePct = Number($("#compensationWizard [data-config=\"ere.dynamic_surcharge_pct\"]")?.value || 0);
-    const interval = $("#compensationWizard [data-config=\"ere.dynamic_interval\"]")?.value || "hour";
-    const backup = Number($("#compensationWizard [data-config=\"ere.backup_rate_eur_kwh\"]")?.value || 0);
+    const surcharge = Number($("#compensationWizard [data-config=\"compensation.dynamic_surcharge_eur_kwh\"]")?.value || 0);
+    const surchargePct = Number($("#compensationWizard [data-config=\"compensation.dynamic_surcharge_pct\"]")?.value || 0);
+    const interval = $("#compensationWizard [data-config=\"compensation.dynamic_interval\"]")?.value || "hour";
+    const backup = Number($("#compensationWizard [data-config=\"compensation.backup_rate_eur_kwh\"]")?.value || 0);
     box.innerHTML = `<div><span>Model</span><strong>Dynamisch per ${interval === "quarter" ? "kwartier" : "uur"}</strong></div><div><span>Vaste toeslag</span><strong>€ ${surcharge.toFixed(3)}/kWh</strong></div><div><span>Toeslagpercentage</span><strong>${surchargePct.toFixed(0)}%</strong></div><div><span>Back-up</span><strong>€ ${backup.toFixed(3)}/kWh</strong></div>`;
   }
 }
@@ -2199,13 +2216,13 @@ function renderEreState() {
   const sub = $("#ereCurrentSub");
   if (title) title.textContent = "Joulo";
   if (sub) sub.textContent = configured ? `API-token gekoppeld · boekjaar automatisch (${new Date().getFullYear()})` : "Nog geen token";
-  renderEreCompensation();
+  renderCompensationModel();
   renderCompensationState();
 }
 
 function renderCompensationState() {
-  const cfg = state.config?.ere;
-  const mode = cfg?.compensation_mode || "fixed";
+  const cfg = state.config?.compensation;
+  const mode = cfg?.mode || "fixed";
   const configured = mode === "dynamic"
     ? Number(cfg?.dynamic_surcharge_eur_kwh || 0) > 0 || Number(cfg?.backup_rate_eur_kwh || 0) > 0
     : Number(cfg?.rate_eur_kwh || 0) > 0;
@@ -2256,7 +2273,7 @@ function showCompensationStep(step, editing = false) {
     item.classList.toggle("active", item.dataset.compensationIndicator === step);
     item.classList.toggle("complete", index >= 0 && index < current);
   });
-  renderEreCompensation();
+  renderCompensationModel();
   renderCompensationSummary();
   renderCompensationState();
   loadCompensationPreview();
@@ -2309,7 +2326,7 @@ function initSettings() {
     const back = event.target.closest("[data-compensation-back]");
     if (back) showCompensationStep(back.dataset.compensationBack, true);
   });
-  $("#compensationWizard [data-config=\"ere.compensation_mode\"]")?.addEventListener("change", () => { renderEreCompensation(); renderCompensationSummary(); loadCompensationPreview(); });
+  $("#compensationWizard [data-config=\"compensation.mode\"]")?.addEventListener("change", () => { renderCompensationModel(); renderCompensationSummary(); loadCompensationPreview(); });
   let compensationPreviewTimer = null;
   $("#compensationWizard")?.addEventListener("input", () => {
     clearTimeout(compensationPreviewTimer);

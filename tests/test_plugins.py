@@ -836,7 +836,9 @@ def test_deye_native_modes_snapshot_hold_charge_restore() -> None:
 
     restored = asyncio.run(adapter.restore_native())
     assert restored["ok"] is True
-    assert adapter._transport.registers == {109: 100, 127: 20, 128: 30, 130: 0, 146: 255}
+    assert adapter._transport.registers == {
+        108: 0, 109: 100, 127: 20, 128: 30, 130: 0, 141: 0, 142: 0, 145: 0, 146: 255, 172: 0,
+    }
 
 
 def test_deye_set_battery_mode_command() -> None:
@@ -900,7 +902,7 @@ def test_deye_remote_discharge_test_setpoint() -> None:
     asyncio.run(adapter._start_remote_discharge())
     # 100 A x 50 V = 5 kW; 0,1% van 12 kW = 120 W per eenheid -> 416.
     assert adapter._transport.registers[1109] == 417
-    assert adapter._transport.registers[1101] == 60
+    assert adapter._transport.registers[1101] == 3600
     assert adapter._transport.registers[1104] == 1
-    assert adapter._transport.registers[1105] == 5
+    assert adapter._transport.registers[1105] == 2
     assert adapter._transport.registers[1100] == 1

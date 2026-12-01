@@ -18,7 +18,7 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class DatabaseError(RuntimeError):
@@ -141,6 +141,40 @@ class Database:
         return default if value is None else value
 
     # -- schema ---------------------------------------------------------------
+
+    def _table_exists(self, conn: Any, table: str) -> bool:
+        if self.is_postgres:
+            row = conn.execute(
+                "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = %s",
+                (table,),
+            ).fetchone()
+        else:
+            row = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()
+        return row is not None
+
+    def _table_columns(self, conn: Any, table: str) -> set[str]:
+        if self.is_postgres:
+            rows = conn.execute(
+                "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = %s",
+                (table,),
+            ).fetchall()
+            return {str(row["column_name"]) for row in rows}
+        return {str(row[1]) for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+
+    def _migrate_legacy_names(self, conn: Any) -> None:
+        """Hernoem de oude ERE-grootboeknamen naar laadvergoeding.
+
+        Bestaande databases uit 1.22 en eerder hebben ``ev_sessions.ere_eur``
+        en de tabel ``ere_credits``. De waarden en rijen blijven behouden.
+        """
+        if self._table_exists(conn, "ev_sessions"):
+            columns = self._table_columns(conn, "ev_sessions")
+            if "ere_eur" in columns and "compensation_eur" not in columns:
+                conn.execute("ALTER TABLE ev_sessions RENAME COLUMN ere_eur TO compensation_eur")
+                logger.info("Database gemigreerd: ev_sessions.ere_eur -> compensation_eur")
+        if self._table_exists(conn, "ere_credits") and not self._table_exists(conn, "compensation_credits"):
+            conn.execute("ALTER TABLE ere_credits RENAME TO compensation_credits")
+            logger.info("Database gemigreerd: ere_credits -> compensation_credits")
 
     def init_schema(self) -> None:
         auto = "BIGSERIAL PRIMARY KEY" if self.is_postgres else "INTEGER PRIMARY KEY AUTOINCREMENT"
@@ -291,7 +325,7 @@ class Database:
                 end_meter_kwh {real},
                 energy_kwh {real} NOT NULL,
                 status TEXT NOT NULL,
-                ere_eur {real} NOT NULL,
+                compensation_eur {real} NOT NULL,
                 cost_json TEXT NOT NULL,
                 notes TEXT NOT NULL,
                 meter_source TEXT NOT NULL
@@ -309,7 +343,7 @@ class Database:
             )
             """,
             f"""
-            CREATE TABLE IF NOT EXISTS ere_credits (
+            CREATE TABLE IF NOT EXISTS compensation_credits (
                 credit_id TEXT PRIMARY KEY,
                 session_id TEXT NOT NULL,
                 energy_kwh {real} NOT NULL,
@@ -360,6 +394,7 @@ class Database:
         ]
         with self._lock:
             conn = self._ensure()
+            self._migrate_legacy_names(conn)
             for statement in statements:
                 conn.execute(statement)
             conn.execute(

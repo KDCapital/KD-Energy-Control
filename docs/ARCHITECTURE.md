@@ -31,7 +31,7 @@ optimizer vastloopt, en de tariefmotor moet los testbaar blijven van netwerk en 
 3. De **MPC-lus** verse prijzen en voorspellingen, bouwt `OptimizationInput` en lost het
    MILP op in een thread. Alleen de eerste tijdstap wordt geschreven; de rest is plan.
 4. De **grootboeklus** sluit afgeronde kwartieren, integreert vermogens naar energie,
-   alloceert naar net/zon/batterij en schrijft kosten, EV-sessies en ERE-credits.
+   alloceert naar net/zon/batterij en schrijft kosten, EV-sessies en laadvergoedingscredits.
 5. De **watchdog** controleert of de veiligheidslus recent heeft gedraaid. Zo niet, dan
    gaan OCPP, batterij en SG-Ready naar veilige standen.
 
@@ -152,7 +152,7 @@ het intervaldetail.
 Kosten per apparaat zijn een transparante toerekening, geen vervanging van de
 meterrekening. Het dashboard toont beide naast elkaar.
 
-## EV, MID en ERE
+## EV, MID, laadvergoeding en ERE
 
 OCPP `StartTransaction`/`MeterValues`/`StopTransaction` worden omgezet naar
 `EvSession`-events. Het grootboek bewaart:
@@ -162,12 +162,15 @@ OCPP `StartTransaction`/`MeterValues`/`StopTransaction` worden omgezet naar
 * alle MeterValues,
 * de energiekosten naar herkomst,
 * vaste kosten naar rato,
-* ERE-vergoeding als apart veld.
+* de laadvergoeding als apart veld.
 
 De integrale kostprijs is de som van variabele kosten, energiebelasting/btw voor zover
-van toepassing en het vaste-kostenaandeel. ERE verlaagt die kostprijs bij integrale
-vergoeding, maar niet bij een marktconforme doorleveringsafspraak. Zonder MID-meter wordt
-bij `ere.require_mid_meter` geen ERE toegekend.
+van toepassing en het vaste-kostenaandeel. De laadvergoeding verlaagt die kostprijs bij
+integrale vergoeding, maar niet bij een marktconforme doorleveringsafspraak. Zonder
+MID-meter wordt bij `compensation.require_mid_meter` geen laadvergoeding toegekend.
+
+De ERE-koppeling met Joulo staat hier los van: die leest alleen de ERE-positie,
+openstaande verkopen en marktprijs en boekt niets automatisch.
 
 ## Adaptercontract
 

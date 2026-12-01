@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 from datetime import datetime, timedelta
 
 import pytest
@@ -151,7 +152,7 @@ def test_recorder_builds_interval_from_meter_and_assets(tmp_path) -> None:
 
 
 def test_ev_session_cost_with_ere_and_without_allocations(tmp_path) -> None:
-    config = make_config(ere={"enabled": True, "rate_eur_kwh": 0.05, "require_mid_meter": True})
+    config = make_config(compensation={"enabled": True, "mode": "fixed", "rate_eur_kwh": 0.05, "require_mid_meter": True})
     store = make_store(tmp_path)
     start = datetime(2027, 2, 1, 22, 0, tzinfo=UTC)
     end = start + timedelta(hours=2)
@@ -180,14 +181,14 @@ def test_ev_session_cost_with_ere_and_without_allocations(tmp_path) -> None:
     result = service.finalize_session("s1")
     assert result is not None
     assert result.cost.energy_cost_eur == pytest.approx(2.5)
-    assert result.ere_eur == pytest.approx(0.5)
+    assert result.compensation_eur == pytest.approx(0.5)
     assert result.cost.total_eur == pytest.approx(2.5)
     assert result.cost.net_eur == pytest.approx(2.0)
     assert result.cost.detail["mid_meter"] == 1.0
 
 
 def test_ev_session_without_mid_gets_no_ere(tmp_path) -> None:
-    config = make_config(ere={"enabled": True, "rate_eur_kwh": 0.05, "require_mid_meter": True})
+    config = make_config(compensation={"enabled": True, "mode": "fixed", "rate_eur_kwh": 0.05, "require_mid_meter": True})
     store = make_store(tmp_path)
     start = datetime(2027, 2, 1, 22, 0, tzinfo=UTC)
     session = EvSession(
@@ -202,12 +203,12 @@ def test_ev_session_without_mid_gets_no_ere(tmp_path) -> None:
     service = EvCostService(store, config)
     result = service.finalize_session("s2")
     assert result is not None
-    assert result.ere_eur == 0.0
+    assert result.compensation_eur == 0.0
     assert "MID" in result.notes
 
 
 def test_declaration_csv_and_pdf(tmp_path) -> None:
-    config = make_config(ere={"enabled": True, "rate_eur_kwh": 0.05})
+    config = make_config(compensation={"enabled": True, "mode": "fixed", "rate_eur_kwh": 0.05})
     store = make_store(tmp_path)
     start = datetime(2027, 2, 1, 22, 0, tzinfo=UTC)
     session = EvSession(
@@ -245,7 +246,7 @@ def test_period_bounds_month_and_custom_range() -> None:
 def test_ocpp_events_reach_ledger_and_finalize_session(tmp_path) -> None:
     from hems.adapters.base import AdapterEvent
 
-    config = make_config(ere={"enabled": True, "rate_eur_kwh": 0.05})
+    config = make_config(compensation={"enabled": True, "mode": "fixed", "rate_eur_kwh": 0.05})
     store = make_store(tmp_path)
     start = datetime(2027, 2, 1, 22, 0, tzinfo=UTC)
     store.save_prices(
@@ -303,3 +304,56 @@ def test_ocpp_events_reach_ledger_and_finalize_session(tmp_path) -> None:
     assert session.energy_kwh == pytest.approx(10.0)
     assert session.status.value == "completed"
     assert session.cost.total_eur > 0
+
+
+def test_database_migrates_legacy_ere_names(tmp_path) -> None:
+    path = tmp_path / "legacy.db"
+    conn = sqlite3.connect(path)
+    conn.executescript(
+        """
+        CREATE TABLE ev_sessions (
+            session_id TEXT PRIMARY KEY,
+            asset_id TEXT NOT NULL,
+            tag TEXT NOT NULL,
+            vehicle TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            ended_at TEXT,
+            start_meter_kwh REAL,
+            end_meter_kwh REAL,
+            energy_kwh REAL NOT NULL,
+            status TEXT NOT NULL,
+            ere_eur REAL NOT NULL,
+            cost_json TEXT NOT NULL,
+            notes TEXT NOT NULL,
+            meter_source TEXT NOT NULL
+        );
+        CREATE TABLE ere_credits (
+            credit_id TEXT PRIMARY KEY,
+            session_id TEXT NOT NULL,
+            energy_kwh REAL NOT NULL,
+            amount_eur REAL NOT NULL,
+            status TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        INSERT INTO ev_sessions VALUES (
+            's1', 'ev', 'TAG', 'Auto', '2027-01-01T00:00:00+00:00', NULL, NULL, NULL,
+            1.0, 'completed', 0.25, '{}', '', ''
+        );
+        INSERT INTO ere_credits VALUES ('ere-s1', 's1', 1.0, 0.25, 'registered', '2027-01-01T00:00:00+00:00');
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    Database(f"sqlite:///{path}").connect()
+
+    conn = sqlite3.connect(path)
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(ev_sessions)")}
+    assert "compensation_eur" in columns
+    assert "ere_eur" not in columns
+    assert conn.execute("SELECT compensation_eur FROM ev_sessions").fetchone()[0] == 0.25
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    assert "compensation_credits" in tables
+    assert "ere_credits" not in tables
+    assert conn.execute("SELECT amount_eur FROM compensation_credits").fetchone()[0] == 0.25
+    conn.close()

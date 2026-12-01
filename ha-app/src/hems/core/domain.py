@@ -801,7 +801,7 @@ class EvCostBreakdown(DomainModel):
     energy_cost_eur: float = 0.0
     fixed_cost_eur: float = 0.0
     total_eur: float = 0.0
-    ere_eur: float = 0.0
+    compensation_eur: float = 0.0
     net_eur: float = 0.0
     effective_price_eur_kwh: float = 0.0
     detail: dict[str, Any] = Field(default_factory=dict)
@@ -819,7 +819,7 @@ class EvSession(DomainModel):
     energy_kwh: float = 0.0
     status: SessionStatus = SessionStatus.ACTIVE
     cost: EvCostBreakdown = Field(default_factory=EvCostBreakdown)
-    ere_eur: float = 0.0
+    compensation_eur: float = 0.0
     notes: str = ""
     meter_source: str = ""
 
@@ -829,7 +829,7 @@ class EvSession(DomainModel):
         return ensure_utc(value) if value is not None else None
 
 
-class EreCredit(DomainModel):
+class CompensationCredit(DomainModel):
     credit_id: str
     session_id: str
     energy_kwh: float
@@ -846,7 +846,7 @@ class DeclarationReport(DomainModel):
     sessions: list[EvSession] = Field(default_factory=list)
     total_kwh: float = 0.0
     integral_cost_eur: float = 0.0
-    ere_eur: float = 0.0
+    compensation_eur: float = 0.0
     net_cost_eur: float = 0.0
     fixed_cost_rule: str = ""
     notes: list[str] = Field(default_factory=list)

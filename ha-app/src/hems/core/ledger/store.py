@@ -22,9 +22,9 @@ from ...storage.database import Database
 from ..domain import (
     AssetState,
     CommandResult,
+    CompensationCredit,
     ControlCommand,
     CostSummary,
-    EreCredit,
     EvCostBreakdown,
     EvSession,
     ForecastSeries,
@@ -603,9 +603,9 @@ class LedgerStore:
     def upsert_ev_session(self, session: EvSession) -> None:
         self.db.execute(
             "INSERT INTO ev_sessions(session_id, asset_id, tag, vehicle, started_at, ended_at, start_meter_kwh, "
-            "end_meter_kwh, energy_kwh, status, ere_eur, cost_json, notes, meter_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "end_meter_kwh, energy_kwh, status, compensation_eur, cost_json, notes, meter_source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT(session_id) DO UPDATE SET ended_at=excluded.ended_at, end_meter_kwh=excluded.end_meter_kwh, "
-            "energy_kwh=excluded.energy_kwh, status=excluded.status, ere_eur=excluded.ere_eur, cost_json=excluded.cost_json, "
+            "energy_kwh=excluded.energy_kwh, status=excluded.status, compensation_eur=excluded.compensation_eur, cost_json=excluded.cost_json, "
             "tag=excluded.tag, vehicle=excluded.vehicle, notes=excluded.notes, meter_source=excluded.meter_source",
             (
                 session.session_id,
@@ -618,7 +618,7 @@ class LedgerStore:
                 session.end_meter_kwh,
                 session.energy_kwh,
                 session.status.value,
-                session.ere_eur,
+                session.compensation_eur,
                 json.dumps(session.cost.model_dump(mode="json"), ensure_ascii=False),
                 session.notes,
                 session.meter_source,
@@ -642,7 +642,7 @@ class LedgerStore:
             energy_kwh=float(row["energy_kwh"]),
             status=row["status"],
             cost=EvCostBreakdown.model_validate(json.loads(row["cost_json"] or "{}")),
-            ere_eur=float(row["ere_eur"]),
+            compensation_eur=float(row["compensation_eur"]),
             notes=row["notes"],
             meter_source=row["meter_source"],
         )
@@ -671,15 +671,15 @@ class LedgerStore:
     def ev_meter_values(self, session_id: str) -> list[dict[str, Any]]:
         return self.db.query("SELECT * FROM ev_meter_values WHERE session_id = ? ORDER BY ts", (session_id,))
 
-    def save_ere_credit(self, credit: EreCredit) -> None:
+    def save_compensation_credit(self, credit: CompensationCredit) -> None:
         self.db.execute(
-            "INSERT INTO ere_credits(credit_id, session_id, energy_kwh, amount_eur, status, created_at) "
+            "INSERT INTO compensation_credits(credit_id, session_id, energy_kwh, amount_eur, status, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(credit_id) DO UPDATE SET amount_eur=excluded.amount_eur, status=excluded.status",
             (credit.credit_id, credit.session_id, credit.energy_kwh, credit.amount_eur, credit.status, _ts(credit.created_at)),
         )
 
-    def ere_credits_between(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
+    def compensation_credits_between(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
         return self.db.query(
-            "SELECT * FROM ere_credits WHERE created_at >= ? AND created_at < ? ORDER BY created_at",
+            "SELECT * FROM compensation_credits WHERE created_at >= ? AND created_at < ? ORDER BY created_at",
             (_ts(start), _ts(end)),
         )

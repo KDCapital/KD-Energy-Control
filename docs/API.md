@@ -124,15 +124,23 @@ Periodeformaten: `today`, `yesterday`, `week`, `month`, `30d`, `YYYY-MM`,
 |---|---|---|
 | GET | `/api/ev/sessions?limit=50` | Recente laadsessies. |
 | GET | `/api/ev/sessions/{id}` | Sessie plus alle MeterValues. |
-| POST | `/api/ev/sessions/{id}/finalize` | Herberekent kostprijs en ERE. |
+| POST | `/api/ev/sessions/{id}/finalize` | Herberekent kostprijs en laadvergoeding. |
 | GET | `/api/ev/declaration?period=YYYY-MM&employee=...&vehicle=...` | Declaratiemodel. |
 | GET | `/api/ev/declaration.csv?...` | CSV met UTF-8 BOM, puntkomma en Nederlandse decimalen. |
 | GET | `/api/ev/declaration.pdf?...` | PDF-overzicht. |
 
-Extra queryparameters: `apply_ere=true|false`, `market_doorlevering=true|false`.
+Extra queryparameters: `apply_compensation=true|false`, `market_doorlevering=true|false`.
 
-De PDF/CSV bevatten de integrale kostprijs, ERE als apart veld en een toelichting op de
+De PDF/CSV bevatten de integrale kostprijs, de laadvergoeding als apart veld en een toelichting op de
 fiscale kaders. Zij zijn administratieve ondersteuning, geen fiscaal advies.
+
+## Laadvergoeding
+
+| Methode | Pad | Omschrijving |
+|---|---|---|
+| POST | `/api/compensation/preview` | Bereken de actuele laadvergoeding per kWh voor het opgegeven model en marktprijsinterval. |
+
+Deze berekening staat los van de ERE-koppeling met Joulo.
 
 ## Benchmark en veiligheid
 
@@ -148,7 +156,6 @@ fiscale kaders. Zij zijn administratieve ondersteuning, geen fiscaal advies.
 | GET | `/api/ere` | Joulo ERE-position en laatst bekende marktprijs. Token wordt nooit teruggegeven. |
 | POST | `/api/ere/refresh` | Forceer een nieuwe Joulo-opvraag. |
 | GET | `/api/ere/price` | Publieke wekelijkse ERE-marktprijs. |
-| POST | `/api/ere/compensation` | Bereken de actuele laadvergoeding per kWh voor het opgegeven model en marktprijsinterval. |
 
 De persoonlijke Joulo-token wordt in de configuratie opgeslagen maar door
 `GET /api/config` geredigeerd als `ere.api_token = ""` met

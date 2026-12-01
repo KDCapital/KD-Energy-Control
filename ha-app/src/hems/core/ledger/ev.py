@@ -25,8 +25,8 @@ from datetime import datetime, timedelta
 from ...config import HemsConfig
 from ..domain import (
     Capability,
+    CompensationCredit,
     DeclarationReport,
-    EreCredit,
     EvCostBreakdown,
     EvSession,
     SessionStatus,
@@ -80,36 +80,37 @@ class EvCostService:
 
         fixed_cost = energy * self.config.ledger.fixed_cost_per_kwh
         total = energy_cost + fixed_cost
+        compensation = self.config.compensation
         has_mid = self._has_mid_meter(session.asset_id, session)
-        ere_allowed = self.config.ere.enabled and (has_mid or not self.config.ere.require_mid_meter)
+        compensation_allowed = compensation.enabled and (has_mid or not compensation.require_mid_meter)
         compensation_rate = 0.0
         compensation_detail: dict[str, float | str] = {
-            "mode": self.config.ere.compensation_mode,
-            "fixed_rate_eur_kwh": self.config.ere.rate_eur_kwh,
-            "surcharge_eur_kwh": self.config.ere.dynamic_surcharge_eur_kwh,
-            "surcharge_pct": self.config.ere.dynamic_surcharge_pct,
-            "backup_rate_eur_kwh": self.config.ere.backup_rate_eur_kwh,
+            "mode": compensation.mode,
+            "fixed_rate_eur_kwh": compensation.rate_eur_kwh,
+            "surcharge_eur_kwh": compensation.dynamic_surcharge_eur_kwh,
+            "surcharge_pct": compensation.dynamic_surcharge_pct,
+            "backup_rate_eur_kwh": compensation.backup_rate_eur_kwh,
         }
-        if ere_allowed:
-            if self.config.ere.compensation_mode == "fixed":
-                compensation_rate = max(0.0, self.config.ere.rate_eur_kwh)
+        if compensation_allowed:
+            if compensation.mode == "fixed":
+                compensation_rate = max(0.0, compensation.rate_eur_kwh)
             else:
                 price_slots = self.store.price_series(session.started_at, end).slots
                 average = average_rate(
                     price_slots,
                     mode="dynamic",
-                    fixed_rate_eur_kwh=self.config.ere.rate_eur_kwh,
-                    surcharge_eur_kwh=self.config.ere.dynamic_surcharge_eur_kwh,
-                    surcharge_pct=self.config.ere.dynamic_surcharge_pct,
-                    backup_rate_eur_kwh=self.config.ere.backup_rate_eur_kwh,
-                    interval=self.config.ere.dynamic_interval,
+                    fixed_rate_eur_kwh=compensation.rate_eur_kwh,
+                    surcharge_eur_kwh=compensation.dynamic_surcharge_eur_kwh,
+                    surcharge_pct=compensation.dynamic_surcharge_pct,
+                    backup_rate_eur_kwh=compensation.backup_rate_eur_kwh,
+                    interval=compensation.dynamic_interval,
                 )
                 if average is None:
-                    average = max(0.0, self.config.ere.backup_rate_eur_kwh)
+                    average = max(0.0, compensation.backup_rate_eur_kwh)
                 compensation_rate = average
         compensation_detail["rate_eur_kwh"] = round(compensation_rate, 6)
-        ere_amount = round(energy * compensation_rate, 6)
-        net = max(0.0, total - ere_amount)
+        compensation_amount = round(energy * compensation_rate, 6)
+        net = max(0.0, total - compensation_amount)
         effective = total / energy if energy > 0 else 0.0
         breakdown = EvCostBreakdown(
             energy_kwh=round(energy, 6),
@@ -119,32 +120,32 @@ class EvCostService:
             energy_cost_eur=round(energy_cost, 6),
             fixed_cost_eur=round(fixed_cost, 6),
             total_eur=round(total, 6),
-            ere_eur=round(ere_amount, 6),
+            compensation_eur=round(compensation_amount, 6),
             net_eur=round(net, 6),
             effective_price_eur_kwh=round(effective, 6),
             detail={
                 "mid_meter": float(has_mid),
                 "allocated_kwh": round(alloc_energy, 6),
                 "fixed_cost_per_kwh": self.config.ledger.fixed_cost_per_kwh,
-                "ere_compensation": compensation_detail,
+                "compensation": compensation_detail,
             },
         )
         session.cost = breakdown
-        session.ere_eur = ere_amount
+        session.compensation_eur = compensation_amount
         if session.status == SessionStatus.ACTIVE and session.ended_at is not None:
             session.status = SessionStatus.COMPLETED
-        if not has_mid and self.config.ere.enabled and self.config.ere.require_mid_meter:
+        if not has_mid and compensation.enabled and compensation.require_mid_meter:
             session.notes = (session.notes + " " if session.notes else "") + (
-                "Geen MID-meter vastgesteld; ERE-vergoeding niet toegekend."
+                "Geen MID-meter vastgesteld; laadvergoeding niet toegekend."
             )
         self.store.upsert_ev_session(session)
-        if ere_amount > 0:
-            self.store.save_ere_credit(
-                EreCredit(
-                    credit_id=f"ere-{session_id}",
+        if compensation_amount > 0:
+            self.store.save_compensation_credit(
+                CompensationCredit(
+                    credit_id=f"comp-{session_id}",
                     session_id=session_id,
                     energy_kwh=round(energy, 6),
-                    amount_eur=ere_amount,
+                    amount_eur=compensation_amount,
                     status="registered",
                 )
             )
@@ -163,7 +164,7 @@ class EvCostService:
         employee: str = "",
         vehicle: str = "",
         *,
-        apply_ere: bool = True,
+        apply_compensation: bool = True,
         market_doorlevering: bool = False,
     ) -> DeclarationReport:
         start, end = period_bounds(period)
@@ -178,16 +179,16 @@ class EvCostService:
             completed.append(session)
         total_kwh = sum(session.energy_kwh for session in completed)
         integral = sum(session.cost.total_eur for session in completed)
-        ere = sum(session.ere_eur for session in completed) if apply_ere and not market_doorlevering else 0.0
-        net = integral - ere
+        compensation = sum(session.compensation_eur for session in completed) if apply_compensation and not market_doorlevering else 0.0
+        net = integral - compensation
         notes = [
             "Integrale kostprijs = variabele stroomprijs (net/zon/batterij naar herkomst), "
             "energiebelasting en btw, plus een naar rato aandeel vaste kosten.",
-            "ERE-vergoeding is geen loon; bij vergoeding van de integrale kostprijs verlaagt "
-            "de ontvangen ERE die kostprijs, behalve bij een zakelijke doorleveringsafspraak.",
+            "Laadvergoeding is geen loon; bij vergoeding van de integrale kostprijs verlaagt "
+            "de ontvangen vergoeding die kostprijs, behalve bij een zakelijke doorleveringsafspraak.",
         ]
         if any(not session.cost.detail.get("mid_meter", 0) for session in completed):
-            notes.append("Niet alle sessies hebben een MID-meterstand; controleer de ERE-voorwaarden.")
+            notes.append("Niet alle sessies hebben een MID-meterstand; controleer de vergoedingseisen.")
         return DeclarationReport(
             period=period,
             employee=employee,
@@ -195,7 +196,7 @@ class EvCostService:
             sessions=completed,
             total_kwh=round(total_kwh, 6),
             integral_cost_eur=round(integral, 6),
-            ere_eur=round(ere, 6),
+            compensation_eur=round(compensation, 6),
             net_cost_eur=round(net, 6),
             fixed_cost_rule=(
                 f"EUR {self.config.ledger.fixed_cost_per_kwh:.4f}/kWh vaste kosten"

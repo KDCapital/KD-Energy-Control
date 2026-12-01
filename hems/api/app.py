@@ -390,8 +390,6 @@ def create_app(
     async def put_config(config: HemsConfig) -> dict[str, Any]:
         if not config.ere.api_token:
             config.ere.api_token = runtime.config.ere.api_token
-        config.ere.enabled = True
-        config.ere.year = None
         try:
             save_config(config, settings.resolved_config_file)
         except OSError as exc:
@@ -471,8 +469,8 @@ def create_app(
         ere_cache["price_at"] = now
         return {"ok": True, "price": price}
 
-    @app.post("/api/ere/compensation")
-    async def ere_compensation_preview(body: CompensationPreviewRequest) -> dict[str, Any]:
+    @app.post("/api/compensation/preview")
+    async def compensation_preview(body: CompensationPreviewRequest) -> dict[str, Any]:
         mode = body.mode if body.mode in ("fixed", "dynamic") else "fixed"
         interval = body.dynamic_interval if body.dynamic_interval in ("hour", "quarter") else "hour"
         now = datetime.now(UTC)
@@ -696,13 +694,13 @@ def create_app(
             raise HTTPException(status_code=404, detail="Sessie niet gevonden")
         return {"ok": True, "session": _model(session)}
 
-    def _report(period: str, employee: str, vehicle: str, apply_ere: bool, market_doorlevering: bool) -> DeclarationReport:
+    def _report(period: str, employee: str, vehicle: str, apply_compensation: bool, market_doorlevering: bool) -> DeclarationReport:
         try:
             return runtime.ledger.ev_costs.declaration(
                 period,
                 employee=employee,
                 vehicle=vehicle,
-                apply_ere=apply_ere,
+                apply_compensation=apply_compensation,
                 market_doorlevering=market_doorlevering,
             )
         except ValueError as exc:
@@ -713,10 +711,10 @@ def create_app(
         period: str = Query(..., pattern=r"^\d{4}-\d{2}(-\d{2}(\.\.\d{4}-\d{2}-\d{2})?)?$"),
         employee: str = "",
         vehicle: str = "",
-        apply_ere: bool = True,
+        apply_compensation: bool = True,
         market_doorlevering: bool = False,
     ) -> dict[str, Any]:
-        report = _report(period, employee, vehicle, apply_ere, market_doorlevering)
+        report = _report(period, employee, vehicle, apply_compensation, market_doorlevering)
         return _model(report)
 
     @app.get("/api/ev/declaration.csv")
@@ -724,10 +722,10 @@ def create_app(
         period: str = Query(..., pattern=r"^\d{4}-\d{2}(-\d{2}(\.\.\d{4}-\d{2}-\d{2})?)?$"),
         employee: str = "",
         vehicle: str = "",
-        apply_ere: bool = True,
+        apply_compensation: bool = True,
         market_doorlevering: bool = False,
     ) -> Response:
-        report = _report(period, employee, vehicle, apply_ere, market_doorlevering)
+        report = _report(period, employee, vehicle, apply_compensation, market_doorlevering)
         return Response(
             content=declaration_to_csv(report),
             media_type="text/csv; charset=utf-8",
@@ -739,10 +737,10 @@ def create_app(
         period: str = Query(..., pattern=r"^\d{4}-\d{2}(-\d{2}(\.\.\d{4}-\d{2}-\d{2})?)?$"),
         employee: str = "",
         vehicle: str = "",
-        apply_ere: bool = True,
+        apply_compensation: bool = True,
         market_doorlevering: bool = False,
     ) -> Response:
-        report = _report(period, employee, vehicle, apply_ere, market_doorlevering)
+        report = _report(period, employee, vehicle, apply_compensation, market_doorlevering)
         return Response(
             content=declaration_to_pdf(report),
             media_type="application/pdf",

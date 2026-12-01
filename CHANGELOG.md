@@ -3,6 +3,52 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.23.0] — 2026-12-01
+
+### Gewijzigd (breaking)
+
+- **Laadvergoeding en ERE zijn nu volledig gescheiden.**
+  - Nieuwe configuratiesectie `compensation` met `enabled`, `mode`,
+    `rate_eur_kwh`, `dynamic_surcharge_eur_kwh`, `dynamic_surcharge_pct`,
+    `dynamic_interval`, `backup_rate_eur_kwh` en `require_mid_meter`.
+  - `ere` bevat alleen nog de Joulo-koppeling (`provider`, `api_token`,
+    `base_url`, `price_url`, `refresh_interval_s`).
+  - Bestaande configuratie wordt bij het laden automatisch gemigreerd; oude
+    `ere.*`-velden (inclusief `dynamic_vat_pct`) verhuizen naar
+    `compensation.*`.
+- Grootboek en database: `ev_sessions.ere_eur` wordt `compensation_eur` en
+  `ere_credits` wordt `compensation_credits`. Bestaande SQLite- en
+  PostgreSQL-data wordt bij het openen omgedoopt; waarden en rijen blijven
+  behouden.
+- API: `POST /api/ere/compensation` is nu `POST /api/compensation/preview`.
+  De declaratieparameter `apply_ere` is `apply_compensation`; sessies en
+  declaraties leveren `compensation_eur` in plaats van `ere_eur`.
+- UI: de laadvergoeding staat nu vóór de ERE-koppeling en heeft eigen labels.
+  De declaratie toont **Laadvergoeding** in plaats van ERE.
+- Home Assistant App-opties `ere_rate` en `ere_enabled` heten nu
+  `compensation_rate` en `compensation_enabled`.
+
+### Belangrijk
+
+- Dit is een breaking change voor externe API-consumenten en voor
+  `config.json`-velden. De app migreert bestaande configuratie en databases
+  automatisch; maak voor de zekerheid een back-up van `config.json` en de
+  database.
+- De ERE-koppeling met Joulo leest alleen positie, openstaande verkopen en
+  marktprijs. Zij beïnvloedt de laadvergoeding niet meer.
+
+## [1.22.3] — 2026-12-01
+
+### Opgelost
+
+- De ontlaadtest gebruikt nu de bewezen Deye Remote-Mode-volgorde:
+  `1105 = 2`, `1101 = 3600`, `1100` vroeg in de reeks en daarna `1109`.
+  De vorige volgorde (`1105 = 5`, `1110 = 0`) activeerde de ontlading niet.
+- `1109` wordt bij het herstellen via een korte wiggle (`1 → 0`) vrijgegeven.
+- De test controleert na enkele seconden het werkelijke batterijvermogen en
+  rapporteert nu **pass/fail** in plaats van alleen “test gestart”.
+- De UI pollt de teststatus en toont het eindresultaat.
+
 ## [1.22.2] — 2026-12-01
 
 ### Gewijzigd

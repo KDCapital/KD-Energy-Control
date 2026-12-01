@@ -98,13 +98,43 @@ def test_legacy_energy_sources_are_migrated_and_require_setup() -> None:
     assert "entsoe_token" not in dumped
 
 
-def test_legacy_ere_vat_pct_is_migrated_to_surcharge_pct() -> None:
+def test_legacy_ere_compensation_is_migrated_to_compensation_section() -> None:
     data = DEFAULT_CONFIG.model_dump(mode="json")
-    data["ere"].pop("dynamic_surcharge_pct", None)
-    data["ere"]["dynamic_vat_pct"] = 21.0
+    data.pop("compensation", None)
+    data["ere"].update(
+        {
+            "enabled": True,
+            "compensation_mode": "dynamic",
+            "rate_eur_kwh": 0.05,
+            "dynamic_vat_pct": 21.0,
+            "dynamic_surcharge_eur_kwh": 0.1,
+            "dynamic_interval": "quarter",
+            "backup_rate_eur_kwh": 0.2,
+            "require_mid_meter": False,
+            "year": 2026,
+        }
+    )
     config = config_from_dict(data)
-    assert config.ere.dynamic_surcharge_pct == pytest.approx(21.0)
-    assert "dynamic_vat_pct" not in config.ere.model_dump()
+    compensation = config.compensation
+    assert compensation.enabled is True
+    assert compensation.mode == "dynamic"
+    assert compensation.rate_eur_kwh == pytest.approx(0.05)
+    assert compensation.dynamic_surcharge_pct == pytest.approx(21.0)
+    assert compensation.dynamic_surcharge_eur_kwh == pytest.approx(0.1)
+    assert compensation.dynamic_interval == "quarter"
+    assert compensation.backup_rate_eur_kwh == pytest.approx(0.2)
+    assert compensation.require_mid_meter is False
+    dumped_ere = config.ere.model_dump()
+    for obsolete in (
+        "enabled",
+        "compensation_mode",
+        "rate_eur_kwh",
+        "dynamic_surcharge_pct",
+        "dynamic_vat_pct",
+        "require_mid_meter",
+        "year",
+    ):
+        assert obsolete not in dumped_ere
 
 
 def test_production_default_has_no_simulated_devices() -> None:

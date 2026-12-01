@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.22.2"
+VERSION = "1.23.0"
 
 
 # ---------------------------------------------------------------------------
@@ -413,15 +413,31 @@ class LedgerConfig(BaseModel):
     sample_interval_s: int = 60
 
 
-class EreConfig(BaseModel):
+class CompensationConfig(BaseModel):
+    """Laadvergoeding per kWh, los van de ERE-koppeling."""
+
     model_config = ConfigDict(extra="forbid")
     enabled: bool = True
-    compensation_mode: Literal["fixed", "dynamic"] = "fixed"
+    mode: Literal["fixed", "dynamic"] = "fixed"
     rate_eur_kwh: float = 0.0
     dynamic_surcharge_eur_kwh: float = 0.0
     dynamic_surcharge_pct: float = 0.0
     dynamic_interval: Literal["quarter", "hour"] = "hour"
     backup_rate_eur_kwh: float = 0.0
+    require_mid_meter: bool = True
+
+    @field_validator("dynamic_surcharge_pct")
+    @classmethod
+    def _surcharge_pct(cls, value: float) -> float:
+        if not 0.0 <= value <= 100.0:
+            raise ValueError("toeslagpercentage moet tussen 0 en 100 liggen")
+        return value
+
+
+class EreConfig(BaseModel):
+    """Joulo-koppeling voor de ERE-positie; staat los van de laadvergoeding."""
+
+    model_config = ConfigDict(extra="forbid")
     provider: str = "joulo"
     api_token: str = ""
     api_token_set: bool = Field(default=False, exclude=True)
@@ -436,15 +452,6 @@ class EreConfig(BaseModel):
     base_url: str = "https://api.joulo.nl/functions/v1/api"
     price_url: str = "https://joulo.nl/api/ere-price"
     refresh_interval_s: int = 900
-    year: int | None = None
-    require_mid_meter: bool = True
-
-    @field_validator("dynamic_surcharge_pct")
-    @classmethod
-    def _surcharge_pct(cls, value: float) -> float:
-        if not 0.0 <= value <= 100.0:
-            raise ValueError("toeslagpercentage moet tussen 0 en 100 liggen")
-        return value
 
     @field_validator("refresh_interval_s")
     @classmethod
@@ -485,6 +492,7 @@ class HemsConfig(BaseModel):
     safety: SafetyConfig = Field(default_factory=SafetyConfig)
     ledger: LedgerConfig = Field(default_factory=LedgerConfig)
     ere: EreConfig = Field(default_factory=EreConfig)
+    compensation: CompensationConfig = Field(default_factory=CompensationConfig)
     ui: UiConfig = Field(default_factory=UiConfig)
     adapters: list[AdapterConfig] = Field(default_factory=list)
     assets: list[AssetConfig] = Field(default_factory=list)
@@ -657,23 +665,46 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
     return merged
 
 
-def _migrate_ere_vat_pct(data: dict[str, Any]) -> dict[str, Any]:
-    """Hernoem het oude ERE-veld ``dynamic_vat_pct`` naar ``dynamic_surcharge_pct``.
+_ERE_COMPENSATION_FIELDS = {
+    "compensation_mode": "mode",
+    "rate_eur_kwh": "rate_eur_kwh",
+    "dynamic_surcharge_eur_kwh": "dynamic_surcharge_eur_kwh",
+    "dynamic_surcharge_pct": "dynamic_surcharge_pct",
+    "dynamic_interval": "dynamic_interval",
+    "backup_rate_eur_kwh": "backup_rate_eur_kwh",
+    "require_mid_meter": "require_mid_meter",
+    "enabled": "enabled",
+}
 
-    De laadvergoeding rekent niet langer met btw, maar met een toeslagpercentage.
-    Een bestaande opgeslagen waarde blijft behouden.
+
+def _migrate_ere_compensation(data: dict[str, Any]) -> dict[str, Any]:
+    """Verplaats de oude laadvergoeding uit ``ere`` naar ``compensation``.
+
+    Tot en met 1.22 zat de laadvergoeding in de ERE-configuratie. Bestaande
+    waarden (inclusief het nog oudere ``dynamic_vat_pct``) worden eenmalig
+    verplaatst; het ERE-blok houdt alleen de Joulo-koppeling over.
     """
     ere = data.get("ere")
-    if not isinstance(ere, dict) or "dynamic_vat_pct" not in ere:
+    if not isinstance(ere, dict):
         return data
     ere = dict(ere)
-    ere.setdefault("dynamic_surcharge_pct", ere["dynamic_vat_pct"])
-    ere.pop("dynamic_vat_pct", None)
-    return {**data, "ere": ere}
+    if "dynamic_vat_pct" in ere:
+        ere.setdefault("dynamic_surcharge_pct", ere["dynamic_vat_pct"])
+        ere.pop("dynamic_vat_pct", None)
+    moved = {new: ere.pop(old) for old, new in _ERE_COMPENSATION_FIELDS.items() if old in ere}
+    ere.pop("year", None)
+    data = {**data, "ere": ere}
+    if not moved:
+        return data
+    compensation = data.get("compensation")
+    compensation = dict(compensation) if isinstance(compensation, dict) else {}
+    for key, value in moved.items():
+        compensation.setdefault(key, value)
+    return {**data, "compensation": compensation}
 
 
 def config_from_dict(data: dict[str, Any]) -> HemsConfig:
-    data = _migrate_ere_vat_pct(data)
+    data = _migrate_ere_compensation(data)
     base = APP_DEFAULT_CONFIG.model_dump(mode="json")
     merged = _deep_merge(base, data)
 
@@ -823,8 +854,8 @@ def apply_ha_options(config: HemsConfig, options_path: Path) -> HemsConfig:
     set_if("latitude", "forecast", "latitude", float)
     set_if("longitude", "forecast", "longitude", float)
     set_if("forecast_provider", "forecast", "pv_provider")
-    set_if("ere_rate", "ere", "rate_eur_kwh", float)
-    set_if("ere_enabled", "ere", "enabled", bool)
+    set_if("compensation_rate", "compensation", "rate_eur_kwh", float)
+    set_if("compensation_enabled", "compensation", "enabled", bool)
     set_if("dry_run", "optimizer", "dry_run", bool)
     set_if("demo", "ui", "show_demo_banner", bool)
 

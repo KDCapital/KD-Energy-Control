@@ -55,11 +55,9 @@ def test_config_redacts_and_preserves_joulo_token(tmp_path) -> None:
     store = LedgerStore(Database(settings.resolved_database_url))
     config = APP_DEFAULT_CONFIG.model_copy(deep=True)
     config.setup_completed = True
-    config.ere.enabled = False
     config.ere.provider = "joulo"
     config.ere.api_token = "jpt_secret"
-    config.ere.rate_eur_kwh = 0.05
-    config.ere.year = 2025
+    config.compensation.rate_eur_kwh = 0.05
     runtime = HemsRuntime(settings, config, store)
     client = TestClient(create_app(runtime, settings, store, start_runtime=False))
     with client:
@@ -74,6 +72,19 @@ def test_config_redacts_and_preserves_joulo_token(tmp_path) -> None:
         saved = client.put("/api/config", json=body)
         assert saved.status_code == 200
         assert runtime.config.ere.api_token == "jpt_secret"
-        assert runtime.config.ere.rate_eur_kwh == 0.05
-        assert runtime.config.ere.enabled is True
-        assert runtime.config.ere.year is None
+        assert runtime.config.compensation.rate_eur_kwh == 0.05
+
+
+def test_compensation_preview_is_separate_from_joulo(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'preview.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
+    config.setup_completed = True
+    runtime = HemsRuntime(settings, config, store)
+    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
+    with client:
+        response = client.post("/api/compensation/preview", json={"mode": "fixed", "rate_eur_kwh": 0.12})
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["rate_eur_kwh"] == 0.12
+        assert "ere" not in payload

@@ -52,7 +52,7 @@ def declaration_to_csv(report: DeclarationReport, *, delimiter: str = ";") -> by
             "Energiekosten (EUR)",
             "Vaste kosten (EUR)",
             "Integrale kostprijs (EUR)",
-            "ERE (EUR)",
+            "Laadvergoeding (EUR)",
             "Netto (EUR)",
         ]
     )
@@ -74,14 +74,14 @@ def declaration_to_csv(report: DeclarationReport, *, delimiter: str = ";") -> by
                 _fmt(session.cost.energy_cost_eur),
                 _fmt(session.cost.fixed_cost_eur),
                 _fmt(session.cost.total_eur),
-                _fmt(session.ere_eur),
+                _fmt(session.compensation_eur),
                 _fmt(session.cost.net_eur),
             ]
         )
     writer.writerow([])
     writer.writerow(["Totaal kWh", _fmt(report.total_kwh, 3)])
     writer.writerow(["Integrale kostprijs", _fmt(report.integral_cost_eur)])
-    writer.writerow(["ERE-vergoeding", _fmt(report.ere_eur)])
+    writer.writerow(["Laadvergoeding", _fmt(report.compensation_eur)])
     writer.writerow(["Netto kosten", _fmt(report.net_cost_eur)])
     writer.writerow(["Vaste-kostenregel", report.fixed_cost_rule])
     writer.writerow([])
@@ -96,7 +96,7 @@ def session_to_csv(session: EvSession) -> bytes:
         sessions=[session],
         total_kwh=session.energy_kwh,
         integral_cost_eur=session.cost.total_eur,
-        ere_eur=session.ere_eur,
+        compensation_eur=session.compensation_eur,
         net_cost_eur=session.cost.net_eur,
         vehicle=session.vehicle,
         fixed_cost_rule="",
@@ -134,7 +134,7 @@ def declaration_to_pdf(report: DeclarationReport) -> bytes:
     pdf.cell(0, 7, f"Aantal sessies: {len(report.sessions)}", new_x="LMARGIN", new_y="NEXT")
     pdf.ln(4)
 
-    headers = ["Start", "Eind", "Tag", "Energie", "Net", "Zon", "Batt.", "Kostprijs", "ERE", "Netto"]
+    headers = ["Start", "Eind", "Tag", "Energie", "Net", "Zon", "Batt.", "Kostprijs", "Vergoeding", "Netto"]
     widths = [32, 32, 30, 20, 18, 18, 18, 26, 22, 24]
     pdf.set_font("Helvetica", "B", 9)
     pdf.set_fill_color(230, 238, 245)
@@ -152,7 +152,7 @@ def declaration_to_pdf(report: DeclarationReport) -> bytes:
             _fmt(session.cost.solar_kwh, 2),
             _fmt(session.cost.battery_kwh, 2),
             _fmt(session.cost.total_eur),
-            _fmt(session.ere_eur),
+            _fmt(session.compensation_eur),
             _fmt(session.cost.net_eur),
         ]
         for value, width in zip(values, widths, strict=True):
@@ -163,7 +163,7 @@ def declaration_to_pdf(report: DeclarationReport) -> bytes:
     pdf.set_font("Helvetica", "B", 10)
     pdf.cell(80, 6, f"Totaal energie: {_fmt(report.total_kwh, 2)} kWh")
     pdf.cell(80, 6, f"Integrale kostprijs: EUR {_fmt(report.integral_cost_eur)}")
-    pdf.cell(0, 6, f"ERE: EUR {_fmt(report.ere_eur)}", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 6, f"Laadvergoeding: EUR {_fmt(report.compensation_eur)}", new_x="LMARGIN", new_y="NEXT")
     pdf.cell(80, 6, f"Netto kosten: EUR {_fmt(report.net_cost_eur)}")
     pdf.cell(0, 6, report.fixed_cost_rule, new_x="LMARGIN", new_y="NEXT")
     pdf.ln(4)
@@ -180,7 +180,7 @@ def declaration_to_pdf(report: DeclarationReport) -> bytes:
         0,
         4,
         "De integrale kostprijs volgt de Nederlandse fiscale kaders voor intermediaire kosten. "
-        "Bij een zakelijke doorleveringsafspraak tegen marktprijs wordt de ERE-uitkering niet op de "
+        "Bij een zakelijke doorleveringsafspraak tegen marktprijs wordt de laadvergoeding niet op de "
         "kostprijs in mindering gebracht. Bewaar de ruwe MeterValues en MID-meterstanden bij deze "
         "declaratie.",
     )

@@ -1,5 +1,5 @@
 name: KD Energy Control
-version: "1.22.2"
+version: "1.23.0"
 slug: kd_energy_control
 description: Modulair Nederlands Home Energy Management System met MPC/MILP, kwartierprijzen, batterij- en EV-sturing, grootboek en EV-declaratie.
 url: https://github.com/boronz/KD-Energy-Control
@@ -35,8 +35,8 @@ options:
   latitude: 52.3676
   longitude: 4.9041
   forecast_provider: open_meteo
-  ere_enabled: false
-  ere_rate: 0.0
+  compensation_enabled: true
+  compensation_rate: 0.0
   dry_run: false
 schema:
   log_level: list(debug|info|warning|error)
@@ -55,6 +55,6 @@ schema:
   latitude: float(-90,90)
   longitude: float(-180,180)
   forecast_provider: list(open_meteo|forecast_solar|solcast|knmi|manual)
-  ere_enabled: bool
-  ere_rate: float(0.0,1.0)
+  compensation_enabled: bool
+  compensation_rate: float(0.0,1.0)
   dry_run: bool

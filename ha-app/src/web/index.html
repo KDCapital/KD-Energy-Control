@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.22.2">
-  <script src="static/app.js?v=1.22.2" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.23.0">
+  <script src="static/app.js?v=1.23.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -244,7 +244,7 @@
     <!-- ================= LADEN ================= -->
     <section class="tab-page" id="tab-laden">
       <div class="page-head">
-        <div><p class="eyebrow">EV &amp; MID</p><h1>Laadsessies en zakelijke declaratie</h1><p class="lede">MID-meterstanden, integrale kostprijs en ERE-verrekening volgens de Nederlandse fiscale kaders.</p></div>
+        <div><p class="eyebrow">EV &amp; MID</p><h1>Laadsessies en zakelijke declaratie</h1><p class="lede">MID-meterstanden, integrale kostprijs en laadvergoeding volgens de Nederlandse fiscale kaders.</p></div>
         <div class="head-actions"><button class="secondary-btn" id="evRefreshBtn">Sessies verversen</button></div>
       </div>
       <div class="split-grid wide-left">
@@ -252,7 +252,7 @@
           <div class="panel-head"><div><h2>Laadsessies</h2><p>Klik op een sessie voor meterwaarden en kostenspecificatie</p></div><span class="muted" id="sessionCount">—</span></div>
           <div class="table-wrap">
             <table class="data-table" id="sessionTable">
-              <thead><tr><th>Start</th><th>Voertuig</th><th>Tag</th><th>kWh</th><th>Kostprijs</th><th>ERE</th><th>Netto</th><th>MID</th></tr></thead>
+              <thead><tr><th>Start</th><th>Voertuig</th><th>Tag</th><th>kWh</th><th>Kostprijs</th><th>Laadvergoeding</th><th>Netto</th><th>MID</th></tr></thead>
               <tbody><tr><td colspan="8" class="empty">Nog geen laadsessies.</td></tr></tbody>
             </table>
           </div>
@@ -263,12 +263,12 @@
         </article>
       </div>
       <article class="panel">
-        <div class="panel-head"><div><h2>Declaratie genereren</h2><p>Maandoverzicht met integrale kostprijs en ERE als apart veld</p></div></div>
+        <div class="panel-head"><div><h2>Declaratie genereren</h2><p>Maandoverzicht met integrale kostprijs en laadvergoeding als apart veld</p></div></div>
         <form class="form-grid" id="declarationForm">
           <label><span>Periode</span><input type="month" id="declarationPeriod" required></label>
           <label><span>Werknemer</span><input type="text" id="declarationEmployee" placeholder="Naam"></label>
           <label><span>Voertuig</span><input type="text" id="declarationVehicle" placeholder="Kenteken / omschrijving"></label>
-          <label class="check-line"><input type="checkbox" id="declarationEre" checked><span>ERE-vergoeding in mindering brengen</span></label>
+          <label class="check-line"><input type="checkbox" id="declarationCompensation" checked><span>Laadvergoeding in mindering brengen</span></label>
           <label class="check-line"><input type="checkbox" id="declarationMarket"><span>Zakelijke doorleveringsafspraak tegen marktprijs</span></label>
           <div class="form-actions"><button type="submit" class="primary-btn">Toon declaratie</button><button type="button" class="secondary-btn" id="downloadCsv">CSV</button><button type="button" class="secondary-btn" id="downloadPdf">PDF</button></div>
         </form>
@@ -276,7 +276,7 @@
       </article>
       <article class="panel legal-note">
         <h2>Fiscale aandachtspunten</h2>
-        <p>Vergoed als werkgever alleen de werkelijke integrale kostprijs als intermediaire kosten, of maak een marktconforme doorleveringsafspraak. Een vast forfait of CBS-gemiddelde is niet automatisch onbelast. ERE-uitkeringen zijn geen loon, maar verlagen bij integrale kostenvergoeding wel de kostprijs — behalve bij een doorleveringsafspraak. Bewaar per sessie de MID-meterstanden en OCPP MeterValues.</p>
+        <p>Vergoed als werkgever alleen de werkelijke integrale kostprijs als intermediaire kosten, of maak een marktconforme doorleveringsafspraak. Een vast forfait of CBS-gemiddelde is niet automatisch onbelast. De laadvergoeding is geen loon, maar verlaagt bij integrale kostenvergoeding wel de kostprijs — behalve bij een doorleveringsafspraak. Bewaar per sessie de MID-meterstanden en OCPP MeterValues.</p>
       </article>
     </section>
 
@@ -295,7 +295,7 @@
           <button data-settings="optimizer">Optimizer</button>
           <button data-settings="voorspelling">Voorspelling</button>
           <button data-settings="adapters">Apparaten &amp; adapters</button>
-          <button data-settings="declaratie">Vergoedingen &amp; ERE</button>
+          <button data-settings="declaratie">Laadvergoeding &amp; ERE</button>
         </nav>
         <form class="settings-form" id="configForm">
           <section class="settings-section active" data-section="algemeen">
@@ -562,13 +562,65 @@
           <section class="settings-section" data-section="declaratie">
             <div class="panel-head">
               <div>
-                <p class="eyebrow">ERE</p>
-                <h2>Vergoedingen &amp; ERE</h2>
-                <p class="form-note">Beheer de Joulo-koppeling en de laadvergoeding apart van elkaar.</p>
+                <p class="eyebrow">Vergoedingen</p>
+                <h2>Laadvergoeding &amp; ERE</h2>
+                <p class="form-note">Beheer de laadvergoeding en de Joulo-ERE apart van elkaar.</p>
               </div>
             </div>
 
             <div class="panel-head">
+              <div>
+                <h3>Laadvergoeding</h3>
+                <p class="form-note">Kies een vast tarief of het E-Flux dynamische model.</p>
+              </div>
+              <span class="status-pill" id="compensationWizardState">Niet ingesteld</span>
+            </div>
+            <div class="setup-current hidden" id="compensationCurrent">
+              <div class="setup-current-main">
+                <span class="eyebrow">Huidige setup</span>
+                <strong id="compensationCurrentTitle">Vergoeding</strong>
+                <span class="muted" id="compensationCurrentSub">—</span>
+              </div>
+              <button class="secondary-btn" type="button" id="compensationEditBtn">Wijzig vergoeding</button>
+            </div>
+            <div class="wizard" id="compensationWizard">
+              <ol class="wizard-steps" aria-label="Vergoedingsstappen">
+                <li data-compensation-indicator="model"><span>1</span>Model</li>
+                <li data-compensation-indicator="review"><span>2</span>Controleren</li>
+              </ol>
+              <div class="wizard-panel active" data-compensation-panel="model">
+                <h3>Vergoedingsmodel</h3>
+                <p class="form-note">Kies een vast tarief of het E-Flux dynamische model: (uur- of kwartiermarktprijs + vaste toeslag) × (1 + toeslagpercentage).</p>
+                <div class="form-grid">
+                  <label><span>Vergoedingsmodel</span><select data-config="compensation.mode"><option value="fixed">Vast tarief per kWh</option><option value="dynamic">Dynamisch: marktprijs + toeslag</option></select></label>
+                  <label data-compensation-fixed><span>Vast tarief (€/kWh)</span><input type="number" step="0.001" data-config="compensation.rate_eur_kwh"></label>
+                  <label data-compensation-dynamic><span>Vaste toeslag (€/kWh)</span><input type="number" step="0.001" data-config="compensation.dynamic_surcharge_eur_kwh"></label>
+                  <label data-compensation-dynamic><span>Toeslagpercentage (%)</span><input type="number" step="0.1" data-config="compensation.dynamic_surcharge_pct"></label>
+                  <label data-compensation-dynamic><span>Marktprijsinterval</span><select data-config="compensation.dynamic_interval"><option value="hour">Per uur</option><option value="quarter">Per kwartier</option></select></label>
+                  <label data-compensation-dynamic><span>Back-uptarief (€/kWh)</span><input type="number" step="0.001" data-config="compensation.backup_rate_eur_kwh"></label>
+                </div>
+                <p class="form-note">De marktprijs is de EPEX-marktprijs exclusief toeslagen en leveranciersopslag. De vaste toeslag dekt leveringskosten en energiebelasting; daarna wordt het toeslagpercentage toegepast. Het back-uptarief wordt gebruikt als er geen bruikbare marktprijs is of als de marktprijs €0 is. Negatieve marktprijzen tellen als €0 energiedeel; toeslagen blijven gelden.</p>
+                <div class="compensation-preview" id="compensationPreview">
+                  <span class="eyebrow">Actuele vergoeding</span>
+                  <strong>—</strong>
+                  <span class="muted">Prijs wordt berekend…</span>
+                </div>
+                <div class="wizard-actions">
+                  <button class="secondary-btn" type="button" data-compensation-back="model">Terug</button>
+                  <button class="primary-btn" type="button" data-compensation-next="review">Controleren</button>
+                </div>
+              </div>
+              <div class="wizard-panel" data-compensation-panel="review">
+                <h3>Controleer de vergoeding</h3>
+                <div class="setup-summary" id="compensationSummary"></div>
+                <div class="wizard-actions">
+                  <button class="secondary-btn" type="button" data-compensation-back="model">Terug</button>
+                  <button class="primary-btn" type="button" id="compensationSaveBtn">Opslaan</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-head" style="margin-top: 28px;">
               <div>
                 <h3>ERE via Joulo</h3>
                 <p class="form-note">Lees je ERE-positie, openstaande verkopen en marktprijs uit.</p>
@@ -628,57 +680,6 @@
               </div>
             </div>
 
-            <div class="panel-head" style="margin-top: 28px;">
-              <div>
-                <h3>Laadvergoeding</h3>
-                <p class="form-note">Kies een vast tarief of het E-Flux dynamische model.</p>
-              </div>
-              <span class="status-pill" id="compensationWizardState">Niet ingesteld</span>
-            </div>
-            <div class="setup-current hidden" id="compensationCurrent">
-              <div class="setup-current-main">
-                <span class="eyebrow">Huidige setup</span>
-                <strong id="compensationCurrentTitle">Vergoeding</strong>
-                <span class="muted" id="compensationCurrentSub">—</span>
-              </div>
-              <button class="secondary-btn" type="button" id="compensationEditBtn">Wijzig vergoeding</button>
-            </div>
-            <div class="wizard" id="compensationWizard">
-              <ol class="wizard-steps" aria-label="Vergoedingsstappen">
-                <li data-compensation-indicator="model"><span>1</span>Model</li>
-                <li data-compensation-indicator="review"><span>2</span>Controleren</li>
-              </ol>
-              <div class="wizard-panel active" data-compensation-panel="model">
-                <h3>Vergoedingsmodel</h3>
-                <p class="form-note">Kies een vast tarief of het E-Flux dynamische model: (uur- of kwartiermarktprijs + vaste toeslag) × (1 + toeslagpercentage).</p>
-                <div class="form-grid">
-                  <label><span>Vergoedingsmodel</span><select data-config="ere.compensation_mode"><option value="fixed">Vast tarief per kWh</option><option value="dynamic">Dynamisch: marktprijs + toeslag</option></select></label>
-                  <label data-compensation-fixed><span>Vast tarief (€/kWh)</span><input type="number" step="0.001" data-config="ere.rate_eur_kwh"></label>
-                  <label data-compensation-dynamic><span>Vaste toeslag (€/kWh)</span><input type="number" step="0.001" data-config="ere.dynamic_surcharge_eur_kwh"></label>
-                  <label data-compensation-dynamic><span>Toeslagpercentage (%)</span><input type="number" step="0.1" data-config="ere.dynamic_surcharge_pct"></label>
-                  <label data-compensation-dynamic><span>Marktprijsinterval</span><select data-config="ere.dynamic_interval"><option value="hour">Per uur</option><option value="quarter">Per kwartier</option></select></label>
-                  <label data-compensation-dynamic><span>Back-uptarief (€/kWh)</span><input type="number" step="0.001" data-config="ere.backup_rate_eur_kwh"></label>
-                </div>
-                <p class="form-note">De marktprijs is de EPEX-marktprijs exclusief toeslagen en leveranciersopslag. De vaste toeslag dekt leveringskosten en energiebelasting; daarna wordt het toeslagpercentage toegepast. Het back-uptarief wordt gebruikt als er geen bruikbare marktprijs is of als de marktprijs €0 is. Negatieve marktprijzen tellen als €0 energiedeel; toeslagen blijven gelden.</p>
-                <div class="compensation-preview" id="compensationPreview">
-                  <span class="eyebrow">Actuele vergoeding</span>
-                  <strong>—</strong>
-                  <span class="muted">Prijs wordt berekend…</span>
-                </div>
-                <div class="wizard-actions">
-                  <button class="secondary-btn" type="button" data-compensation-back="model">Terug</button>
-                  <button class="primary-btn" type="button" data-compensation-next="review">Controleren</button>
-                </div>
-              </div>
-              <div class="wizard-panel" data-compensation-panel="review">
-                <h3>Controleer de vergoeding</h3>
-                <div class="setup-summary" id="compensationSummary"></div>
-                <div class="wizard-actions">
-                  <button class="secondary-btn" type="button" data-compensation-back="model">Terug</button>
-                  <button class="primary-btn" type="button" id="compensationSaveBtn">Opslaan</button>
-                </div>
-              </div>
-            </div>
           </section>
 
           <div class="settings-savebar">

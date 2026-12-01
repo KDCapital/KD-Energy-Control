@@ -18,7 +18,7 @@ veiligheidslus van 1 seconde bewaakt de hoofdzekering, onafhankelijk van de solv
 | **MPC / MILP** | CVXPY + HiGHS met 96 kwartieren, batterij-SoC, EV-minimumstroom (binair), warmtepomp, zekeringgrens, curtailment en vier strategieën. Heuristische fallback als de solver faalt. |
 | **Veiligheid** | 1s Dynamic Load Balancing op P1-fasestromen, write-throttling tegen EEPROM-slijtage, dead-man's switch en veilige OCPP/SG-Ready-terugval. |
 | **Grootboek** | SQLite (optioneel PostgreSQL), kwartierallocatie naar net/zon/batterij, kosten per apparaat, dag- en maandrapportages. |
-| **EV & ERE** | OCPP 1.6J-sessies met MID-meterstanden, integrale kostprijs, ERE-verrekening en CSV/PDF-declaratie. |
+| **EV, laadvergoeding & ERE** | OCPP 1.6J-sessies met MID-meterstanden, integrale kostprijs, laadvergoeding, losse Joulo-ERE-koppeling en CSV/PDF-declaratie. |
 | **Hardware** | HomeWizard P1 (lokale API v1 of v2), Deye hybride omvormers via Solarman-dongle of Modbus TCP/RS485, RAEDIAN NEO/NEX en Alfen Eve via Modbus, DSMR 5.0 P1 (serieel of TCP), OCPP 1.6J Central System, Modbus TCP, Home Assistant REST-bridge en SG-Ready. De simulator is alleen voor tests. |
 | **Plugins** | Alle apparaatkoppelingen zijn pluginmodules met manifest, discovery en eigen map; toevoegen/verwijderen is een map toevoegen/verwijderen. |
 | **Inbedding** | Eén container met webinterface, `docker compose`, en dezelfde image als Home Assistant App met Ingress. |
@@ -208,8 +208,8 @@ terugvalprofiel.
 | Overzicht | Live kaarten, kwartierprijzen, vermogensplan, komende kwartieren, systeemstatus. |
 | Planning | Strategiekeuze, 24h-plan, solverstatistieken en volledige kwartiertabel. |
 | Kosten | Netto kosten, netafname/teruglevering, eigen zon, per-apparaatallocatie, benchmark. |
-| Laden & declaratie | Sessies met MID-meterstanden, integrale kostprijs, ERE en CSV/PDF-export. |
-| Instellingen | Contract, net, batterij, EV, optimizer, voorspelling, adapters en ERE. |
+| Laden & declaratie | Sessies met MID-meterstanden, integrale kostprijs, laadvergoeding en CSV/PDF-export. |
+| Instellingen | Contract, net, batterij, EV, optimizer, voorspelling, adapters, laadvergoeding en ERE. |
 
 De interface gebruikt relatieve paden en werkt daardoor onder HA Ingress. Er zijn geen
 externe CDN's of build-stappen nodig.
@@ -235,8 +235,11 @@ POST /api/safety/safe             WS   /ws/status
 Het grootboek koppelt elke sessie aan tag/voertuig, bewaart de MID-meterstanden en
 MeterValues, en berekent de integrale kostprijs: variabele stroomkosten naar herkomst
 (net/zon/batterij), energiebelasting en btw, plus een naar rato aandeel vaste kosten.
-ERE-uitkeringen staan als apart veld en verlagen de kostprijs alleen bij integrale
+De laadvergoeding staat als apart veld en verlaagt de kostprijs alleen bij integrale
 kostenvergoeding, niet bij een zakelijke doorleveringsafspraak tegen marktprijs.
+
+De ERE-koppeling met Joulo staat hier los van: die leest alleen de ERE-positie,
+openstaande verkopen en marktprijs. Er worden geen ERE-boekingen automatisch uitgevoerd.
 
 Dit is administratieve ondersteuning, geen fiscaal advies. Controleer de actuele
 Belastingdienst-kaders (KG:204:2024:13, KG:204:2024:14, KG:204:2026:16) en de
@@ -257,7 +260,7 @@ De suite dekt onder meer:
 * de 2026/2027-belastingberekening en terugleveringsondergrens,
 * MILP-accu-arbitrage, EV-minimumstroom, piekbewaking en fallback,
 * DSMR-parsing/CRC, OCPP-frames, write-throttling,
-* grootboekintegratie, EV-kostprijs, ERE en PDF/CSV-export,
+* grootboekintegratie, EV-kostprijs, laadvergoeding, ERE-koppeling en PDF/CSV-export,
 * API-endpoints en statische bestanden.
 
 Lokale ontwikkelserver:
