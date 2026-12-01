@@ -67,7 +67,7 @@ waarschuwing in de status.
 | POST | `/api/diagnostics/{adapter_id}/registers` | Lees een registerblok (max. 125 registers) voor Deye-diagnostiek. |
 | GET | `/api/diagnostics/{adapter_id}/native-status` | Deye native batterijregisters en actieve modus lezen. |
 | POST | `/api/diagnostics/{adapter_id}/native-mode` | Deye native modus `normal`, `hold_discharge` of `charge` zetten. |
-| POST | `/api/diagnostics/{adapter_id}/full-test` | Start één volledige Deye-sweep en retourneert later een JSON-resultaat. |
+| POST | `/api/diagnostics/{adapter_id}/mode-test` | Start één losse modustest met JSON-resultaat. |
 | POST | `/api/diagnostics/{adapter_id}/native-restore` | Deye native snapshot herstellen. |
 
 ## Plugins en discovery

@@ -231,59 +231,6 @@ class DeyeBatteryController:
         ok = power > 100.0 if mode == "charge" else power < -100.0 if mode == "discharge" else True
         return {"ok": ok, "battery_power_w": power, "expected": mode}
 
-    async def full_test(self, phase_s: float = 6.0) -> None:
-        checks: dict[str, Any] = {}
-        started = datetime.now(UTC)
-        try:
-            self._test_progress = "snapshot"
-            values = self.values()
-            checks["profile"] = {"ok": not self.profile_read_only, "id": self.profile_id, "read_only": self.profile_read_only}
-            checks["connection"] = {
-                "ok": values.get("battery_soc") is not None,
-                "soc_pct": values.get("battery_soc"),
-                "battery_power_w": values.get("battery_power"),
-            }
-            snapshot = await self.snapshot()
-            checks["snapshot"] = {"ok": True, "registers": snapshot}
-            self._test_progress = "normal"
-            normal = await self.set_mode("normal")
-            checks["normal"] = {"ok": bool(normal.get("ok")) and await self._read(109) == min(snapshot[109], round(self.max_discharge_current_a))}
-            self._test_progress = "hold_discharge"
-            hold = await self.set_mode("hold_discharge")
-            hold_power = await self.wait_power("hold", phase_s)
-            checks["hold_discharge"] = {"ok": bool(hold.get("ok")) and await self._read(109) == 0 and hold_power["battery_power_w"] > -100, **hold_power}
-            await self.set_mode("normal")
-            self._test_progress = "charge"
-            voltage = float(self.values().get("battery_voltage") or 48.0)
-            charge = await self.set_mode("charge", target_soc=100.0, charge_power_w=self.grid_charge_current_a * voltage)
-            charge_power = await self.wait_power("charge", phase_s)
-            checks["charge"] = {"ok": bool(charge.get("ok")) and await self._read(130) == 1 and charge_power["battery_power_w"] > 100, **charge_power}
-            await self.set_mode("normal")
-            self._test_progress = "tou_discharge"
-            now = datetime.now(UTC)
-            tou = await self.set_tou_discharge(now, now + timedelta(seconds=60), self.max_discharge_current_a * voltage)
-            tou_power = await self.wait_power("discharge", phase_s)
-            checks["tou_discharge"] = {"ok": bool(tou.get("ok")) and await self._read(142) == 0 and await self._read(154) > 0 and tou_power["battery_power_w"] < -100, **tou_power}
-            self._test_progress = "restore"
-            restored = await self.restore()
-            final = {address: await self._read(address) for address in snapshot}
-            checks["restore"] = {"ok": bool(restored.get("ok")) and all(final[address] == snapshot[address] for address in snapshot), "registers": final}
-        except Exception as exc:
-            checks["error"] = {"ok": False, "message": str(exc)}
-        finally:
-            with contextlib.suppress(Exception):
-                await self.restore()
-            self._test_progress = "done"
-            self._test_result = {
-                "ok": all(bool(value.get("ok")) for value in checks.values()),
-                "adapter_id": self.adapter_id,
-                "profile": self.profile_id,
-                "started_at": started.isoformat(),
-                "finished_at": datetime.now(UTC).isoformat(),
-                "checks": checks,
-            }
-            self._test_task = None
-
     async def cancel_tests(self) -> None:
         if self._test_task is not None:
             self._test_task.cancel()
@@ -291,12 +238,100 @@ class DeyeBatteryController:
                 await self._test_task
             self._test_task = None
 
-    async def start_full_test(self, phase_s: float = 6.0) -> dict[str, Any]:
+    async def run_mode_test(
+        self,
+        mode: str,
+        *,
+        duration_s: float = 30.0,
+        power_w: float | None = None,
+        target_soc: float | None = None,
+        floor_soc: float | None = None,
+    ) -> None:
+        result: dict[str, Any] = {
+            "ok": False,
+            "mode": mode,
+            "started_at": datetime.now(UTC).isoformat(),
+            "finished_at": None,
+            "checks": {},
+        }
+        duration_s = max(5.0, min(300.0, float(duration_s)))
+        try:
+            self._test_progress = f"{mode}: setup"
+            if mode == "normal":
+                applied = await self.set_mode("normal")
+            elif mode == "hold_discharge":
+                applied = await self.set_mode("hold_discharge")
+            elif mode == "charge":
+                voltage = float(self.values().get("battery_voltage") or 48.0)
+                applied = await self.set_mode(
+                    "charge",
+                    target_soc=target_soc if target_soc is not None else 100.0,
+                    charge_power_w=power_w if power_w is not None else self.grid_charge_current_a * voltage,
+                )
+            elif mode == "tou_discharge":
+                now = datetime.now(UTC)
+                applied = await self.set_tou_discharge(
+                    now,
+                    now + timedelta(seconds=duration_s),
+                    power_w if power_w is not None else self.max_discharge_current_a * float(self.values().get("battery_voltage") or 48.0),
+                    floor_soc,
+                )
+            else:
+                raise DeyeTransportError(f"Onbekende testmodus {mode}")
+            result["checks"]["apply"] = applied
+            if not applied.get("ok"):
+                raise DeyeTransportError(str(applied.get("message", "toepassen mislukt")))
+            self._test_progress = f"{mode}: meten"
+            measured = await self.wait_power(
+                "charge" if mode == "charge" else "discharge" if mode == "tou_discharge" else "hold",
+                min(duration_s, 8.0),
+            )
+            result["checks"]["measurement"] = measured
+            if mode == "normal":
+                result["ok"] = bool(applied.get("ok"))
+            elif mode == "hold_discharge":
+                result["ok"] = bool(applied.get("ok")) and await self._read(109) == 0 and measured["battery_power_w"] > -100
+            elif mode == "charge":
+                result["ok"] = bool(applied.get("ok")) and await self._read(130) == 1 and measured["battery_power_w"] > 100
+            else:
+                result["ok"] = bool(applied.get("ok")) and await self._read(142) == 0 and await self._read(154) > 0 and measured["battery_power_w"] < -100
+            remaining = max(0.0, duration_s - min(duration_s, 8.0))
+            if remaining:
+                await asyncio.sleep(remaining)
+            result["message"] = f"{mode}-test {'geslaagd' if result['ok'] else 'geen verwacht vermogen of readback'}"
+        except asyncio.CancelledError:
+            result["message"] = f"{mode}-test geannuleerd"
+            raise
+        except Exception as exc:
+            result["message"] = f"{mode}-test mislukt: {exc}"
+        finally:
+            self._test_progress = "restore"
+            with contextlib.suppress(Exception):
+                await self.restore()
+            result["finished_at"] = datetime.now(UTC).isoformat()
+            self._test_progress = "done"
+            self._test_result = result
+            self._test_task = None
+
+    async def start_mode_test(
+        self,
+        mode: str,
+        *,
+        duration_s: float = 30.0,
+        power_w: float | None = None,
+        target_soc: float | None = None,
+        floor_soc: float | None = None,
+    ) -> dict[str, Any]:
         if not self.enabled:
             return {"ok": False, "message": "Native Deye-sturing is niet ingeschakeld"}
+        if mode not in ("normal", "hold_discharge", "charge", "tou_discharge"):
+            return {"ok": False, "message": "Onbekende testmodus"}
         if self._test_task is not None and not self._test_task.done():
             return {"ok": False, "message": "Er loopt al een Deye-test"}
         self._test_result = None
         self._test_progress = "starting"
-        self._test_task = asyncio.create_task(self.full_test(max(2.0, min(30.0, phase_s))))
-        return {"ok": True, "message": "Volledige Deye-sweep gestart"}
+        self._test_task = asyncio.create_task(
+            self.run_mode_test(mode, duration_s=duration_s, power_w=power_w, target_soc=target_soc, floor_soc=floor_soc),
+            name=f"deye-test-{mode}",
+        )
+        return {"ok": True, "mode": mode, "duration_s": duration_s, "message": f"{mode}-test gestart"}

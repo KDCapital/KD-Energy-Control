@@ -131,8 +131,12 @@ class NativeModeRequest(BaseModel):
     charge_power_w: float | None = Field(default=None, ge=0, le=50000)
 
 
-class FullTestRequest(BaseModel):
-    phase_s: float = Field(default=6.0, ge=2, le=30)
+class ModeTestRequest(BaseModel):
+    mode: str
+    duration_s: float = Field(default=30.0, ge=5, le=300)
+    power_w: float | None = Field(default=None, ge=0, le=50000)
+    target_soc: float | None = Field(default=None, ge=0, le=100)
+    floor_soc: float | None = Field(default=None, ge=0, le=100)
 
 
 class SetupPreviewRequest(BaseModel):
@@ -874,16 +878,22 @@ def create_app(
             raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen native modus")
         return await status()
 
-    @app.post("/api/diagnostics/{adapter_id}/full-test")
-    async def full_test(adapter_id: str, body: FullTestRequest) -> dict[str, Any]:
+    @app.post("/api/diagnostics/{adapter_id}/mode-test")
+    async def mode_test(adapter_id: str, body: ModeTestRequest) -> dict[str, Any]:
         adapter = runtime.adapters.adapters.get(adapter_id)
         if adapter is None:
             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
-        starter = getattr(adapter, "start_full_test", None)
+        starter = getattr(adapter, "start_mode_test", None)
         if starter is None:
-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen volledige test")
-        result = await starter(body.phase_s)
-        store.audit("diagnostics", "full_test", {"adapter_id": adapter_id, "result": result})
+            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen modustest")
+        result = await starter(
+            body.mode,
+            duration_s=body.duration_s,
+            power_w=body.power_w,
+            target_soc=body.target_soc,
+            floor_soc=body.floor_soc,
+        )
+        store.audit("diagnostics", "mode_test", {"adapter_id": adapter_id, "mode": body.mode, "result": result})
         if not result.get("ok"):
             raise HTTPException(status_code=400, detail=str(result.get("message", "Test starten mislukt")))
         return result

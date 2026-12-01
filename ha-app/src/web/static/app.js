@@ -1293,12 +1293,17 @@ function renderDiagnostics(data) {
         <button class="secondary-btn" type="button" id="diagNativeStatus">Status lezen</button>
         <button class="secondary-btn" type="button" id="diagNativeNormal">Normal</button>
         <button class="secondary-btn" type="button" id="diagNativeHold">Ontladen blokkeren</button>
-        <button class="primary-btn" type="button" id="diagFullTest">Volledige Deye-sweep</button>
+        <button class="secondary-btn" type="button" data-mode-test="normal">Test normaal</button>
+        <button class="secondary-btn" type="button" data-mode-test="hold_discharge">Test hold</button>
+        <button class="secondary-btn" type="button" data-mode-test="charge">Test laden</button>
+        <button class="secondary-btn" type="button" data-mode-test="tou_discharge">Test TOU-ontladen</button>
+        <button class="secondary-btn" type="button" id="diagNativeRestore">Herstel</button>
       </div>
       <div class="form-grid">
+        <label><span>Duur test (s)</span><input type="number" id="diagTestDuration" value="30" min="5" max="300"></label>
+        <label><span>Vermogen (W)</span><input type="number" id="diagNativePower" value="2000" min="0" max="50000"></label>
         <label><span>Doel-SoC (%)</span><input type="number" id="diagNativeSoc" value="80" min="0" max="100"></label>
-        <label><span>Laadvermogen (W)</span><input type="number" id="diagNativePower" value="2000" min="0" max="50000"></label>
-        <label><span>&nbsp;</span><button class="primary-btn" type="button" id="diagNativeCharge">Laden naar doel</button></label>
+        <label><span>TOU-vloer (%)</span><input type="number" id="diagTouFloor" value="10" min="0" max="100"></label>
       </div>
       <pre class="diag-json" id="diagNativeResult">Nog niet opgehaald.</pre>`;
     const register = state.diagnosticsRegister;
@@ -1314,8 +1319,10 @@ function renderDiagnostics(data) {
   $("#diagNativeStatus")?.addEventListener("click", nativeStatus);
   $("#diagNativeNormal")?.addEventListener("click", () => nativeMode("normal"));
   $("#diagNativeHold")?.addEventListener("click", () => nativeMode("hold_discharge"));
-  $("#diagNativeCharge")?.addEventListener("click", () => nativeMode("charge", Number($("#diagNativeSoc")?.value || 80), Number($("#diagNativePower")?.value || 2000)));
-  $("#diagFullTest")?.addEventListener("click", fullDeyeTest);
+  $$("#diagBody [data-mode-test]").forEach((button) => {
+    button.addEventListener("click", () => runModeTest(button.dataset.modeTest));
+  });
+  $("#diagNativeRestore")?.addEventListener("click", restoreNative);
   const auto = $("#diagAuto");
   if (auto) {
     auto.checked = state.diagnosticsAuto;
@@ -1355,15 +1362,19 @@ async function nativeMode(mode, targetSoc = null, chargePower = null) {
   }
 }
 
-async function fullDeyeTest() {
+async function runModeTest(mode) {
   if (!state.diagnosticsAdapter) return;
-  if (!confirm("Volledige Deye-sweep starten? De test schakelt kort tussen normaal, ontlaadblokkade, laden en TOU-ontlading. Zorg dat de batterij en installatie dit aankunnen.")) return;
+  const duration = Number($("#diagTestDuration")?.value || 30);
+  const power = Number($("#diagNativePower")?.value || 0) || null;
+  const target = Number($("#diagNativeSoc")?.value || 100);
+  const floor = Number($("#diagTouFloor")?.value || 10);
+  if (!confirm(`Deye ${mode}-test starten voor ${duration} seconden?`)) return;
   const box = $("#diagNativeResult");
-  if (box) box.textContent = "Volledige test starten…";
+  if (box) box.textContent = "Test starten…";
   try {
-    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/full-test`, {
+    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/mode-test`, {
       method: "POST",
-      body: { phase_s: 6 },
+      body: { mode, duration_s: duration, power_w: power, target_soc: target, floor_soc: floor },
     });
     if (box) box.textContent = JSON.stringify(data, null, 2) + "\n\nTest loopt; resultaat verschijnt automatisch.";
     const adapterId = state.diagnosticsAdapter;
@@ -1372,22 +1383,34 @@ async function fullDeyeTest() {
       attempts += 1;
       try {
         const status = await api(`diagnostics/${encodeURIComponent(adapterId)}`);
-        const full = status.native_control?.test_result;
+        const result = status.native_control?.test_result;
         const progress = status.native_control?.test_progress;
-        if (full) {
+        if (result) {
           clearInterval(timer);
-          if (box) box.textContent = JSON.stringify(full, null, 2);
-        } else if (attempts >= 60) {
+          if (box) box.textContent = JSON.stringify(result, null, 2);
+        } else if (attempts >= 70) {
           clearInterval(timer);
-          if (box) box.textContent = `Test duurt te lang; laatste fase: ${progress || "onbekend"}.`;
+          if (box) box.textContent = `Test duurt te lang; fase: ${progress || "onbekend"}`;
         } else if (box) {
-          box.textContent = `Volledige sweep loopt… fase: ${progress || "starten"}`;
+          box.textContent = `Test loopt… fase: ${progress || "starten"}`;
         }
       } catch (error) {
         clearInterval(timer);
         if (box) box.textContent = error.message;
       }
-    }, 3000);
+    }, 2000);
+  } catch (error) {
+    if (box) box.textContent = error.message;
+  }
+}
+
+async function restoreNative() {
+  if (!state.diagnosticsAdapter) return;
+  const box = $("#diagNativeResult");
+  if (box) box.textContent = "Herstellen…";
+  try {
+    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/native-restore`, { method: "POST" });
+    if (box) box.textContent = JSON.stringify(data, null, 2);
   } catch (error) {
     if (box) box.textContent = error.message;
   }

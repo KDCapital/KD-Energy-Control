@@ -231,9 +231,9 @@ class DeyeAdapter(Adapter):
     async def native_status(self) -> dict[str, Any]:
         return await self.controller.status()
 
-    async def start_full_test(self, phase_s: float = 6.0) -> dict[str, Any]:
+    async def start_mode_test(self, mode: str, **kwargs: Any) -> dict[str, Any]:
         await self._release_legacy_remote_once()
-        return await self.controller.start_full_test(phase_s)
+        return await self.controller.start_mode_test(mode, **kwargs)
 
     async def read_register_block(self, address: int, count: int) -> list[int]:
         if not 0 <= address <= 65535 or not 1 <= count <= 125:

@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.25.2] — 2026-12-01
+
+### Gewijzigd
+
+- De volledige sweep-knop is vervangen door losse testknoppen:
+  - **Test normaal**
+  - **Test hold**
+  - **Test laden**
+  - **Test TOU-ontladen**
+  - **Herstel**
+- Elke test heeft een instelbare duur en vermogen en geeft één JSON-resultaat.
+- De test herstelt automatisch na afloop.
+- Nieuwe API: `POST /api/diagnostics/{adapter_id}/mode-test`.
+
 ## [1.25.1] — 2026-12-01
 
 ### Opgelost
