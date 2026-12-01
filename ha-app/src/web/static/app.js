@@ -2138,7 +2138,7 @@ async function loadCompensationPreview() {
     mode,
     rate_eur_kwh: Number($("#compensationWizard [data-config=\"ere.rate_eur_kwh\"]")?.value || 0),
     dynamic_surcharge_eur_kwh: Number($("#compensationWizard [data-config=\"ere.dynamic_surcharge_eur_kwh\"]")?.value || 0),
-    dynamic_vat_pct: Number($("#compensationWizard [data-config=\"ere.dynamic_vat_pct\"]")?.value || 0),
+    dynamic_surcharge_pct: Number($("#compensationWizard [data-config=\"ere.dynamic_surcharge_pct\"]")?.value || 0),
     dynamic_interval: $("#compensationWizard [data-config=\"ere.dynamic_interval\"]")?.value || "hour",
     backup_rate_eur_kwh: Number($("#compensationWizard [data-config=\"ere.backup_rate_eur_kwh\"]")?.value || 0),
   };
@@ -2153,7 +2153,7 @@ async function loadCompensationPreview() {
       } else if (data.using_backup) {
         detail.textContent = `Back-uptarief · geen bruikbare marktprijs · ${data.interval === "quarter" ? "kwartier" : "uur"}`;
       } else {
-        const factor = 1 + Number(data.vat_pct || 0) / 100;
+        const factor = 1 + Number(data.surcharge_pct || 0) / 100;
         detail.textContent = `Marktprijs ${euro(data.market_price_eur_kwh, 3)} + toeslag ${euro(data.surcharge_eur_kwh, 3)} × ${factor.toFixed(2)} · ${data.interval === "quarter" ? "kwartier" : "uur"}`;
       }
     }
@@ -2178,10 +2178,10 @@ function renderCompensationSummary() {
     box.innerHTML = `<div><span>Model</span><strong>Vast tarief</strong></div><div><span>Tarief</span><strong>€ ${rate.toFixed(3)}/kWh</strong></div>`;
   } else {
     const surcharge = Number($("#compensationWizard [data-config=\"ere.dynamic_surcharge_eur_kwh\"]")?.value || 0);
-    const vat = Number($("#compensationWizard [data-config=\"ere.dynamic_vat_pct\"]")?.value || 0);
+    const surchargePct = Number($("#compensationWizard [data-config=\"ere.dynamic_surcharge_pct\"]")?.value || 0);
     const interval = $("#compensationWizard [data-config=\"ere.dynamic_interval\"]")?.value || "hour";
     const backup = Number($("#compensationWizard [data-config=\"ere.backup_rate_eur_kwh\"]")?.value || 0);
-    box.innerHTML = `<div><span>Model</span><strong>Dynamisch per ${interval === "quarter" ? "kwartier" : "uur"}</strong></div><div><span>Toeslag</span><strong>€ ${surcharge.toFixed(3)}/kWh</strong></div><div><span>Btw</span><strong>${vat.toFixed(0)}%</strong></div><div><span>Back-up</span><strong>€ ${backup.toFixed(3)}/kWh</strong></div>`;
+    box.innerHTML = `<div><span>Model</span><strong>Dynamisch per ${interval === "quarter" ? "kwartier" : "uur"}</strong></div><div><span>Vaste toeslag</span><strong>€ ${surcharge.toFixed(3)}/kWh</strong></div><div><span>Toeslagpercentage</span><strong>${surchargePct.toFixed(0)}%</strong></div><div><span>Back-up</span><strong>€ ${backup.toFixed(3)}/kWh</strong></div>`;
   }
 }
 
@@ -2222,7 +2222,7 @@ function renderCompensationState() {
   if (sub) {
     if (mode === "dynamic") {
       const interval = cfg?.dynamic_interval === "quarter" ? "kwartier" : "uur";
-      sub.textContent = `Per ${interval} · toeslag € ${Number(cfg?.dynamic_surcharge_eur_kwh || 0).toFixed(3)}/kWh · btw ${Number(cfg?.dynamic_vat_pct || 0).toFixed(0)}% · back-up € ${Number(cfg?.backup_rate_eur_kwh || 0).toFixed(3)}/kWh`;
+      sub.textContent = `Per ${interval} · vaste toeslag € ${Number(cfg?.dynamic_surcharge_eur_kwh || 0).toFixed(3)}/kWh · toeslagpercentage ${Number(cfg?.dynamic_surcharge_pct || 0).toFixed(0)}% · back-up € ${Number(cfg?.backup_rate_eur_kwh || 0).toFixed(3)}/kWh`;
     } else {
       sub.textContent = `€ ${Number(cfg?.rate_eur_kwh || 0).toFixed(3)}/kWh`;
     }

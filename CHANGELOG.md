@@ -3,6 +3,21 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.22.2] — 2026-12-01
+
+### Gewijzigd
+
+- Het ERE-vergoedingsveld **Btw op vergoeding (%)** heet nu
+  **Toeslagpercentage (%)**. De berekening blijft
+  `(marktprijs + vaste toeslag) × (1 + toeslagpercentage)`.
+- Het configuratieveld `ere.dynamic_vat_pct` is hernoemd naar
+  `ere.dynamic_surcharge_pct`. Een bestaande opgeslagen waarde wordt bij het
+  laden automatisch omgezet.
+- Het standaardpercentage is nu `0` in plaats van `21`, zodat een nieuwe
+  installatie zonder toeslagpercentage start.
+- De preview-API `POST /api/ere/compensation` geeft `surcharge_pct` terug in
+  plaats van `vat_pct`.
+
 ## [1.22.1] — 2026-12-01
 
 ### Toegevoegd

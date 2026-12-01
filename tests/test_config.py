@@ -98,6 +98,15 @@ def test_legacy_energy_sources_are_migrated_and_require_setup() -> None:
     assert "entsoe_token" not in dumped
 
 
+def test_legacy_ere_vat_pct_is_migrated_to_surcharge_pct() -> None:
+    data = DEFAULT_CONFIG.model_dump(mode="json")
+    data["ere"].pop("dynamic_surcharge_pct", None)
+    data["ere"]["dynamic_vat_pct"] = 21.0
+    config = config_from_dict(data)
+    assert config.ere.dynamic_surcharge_pct == pytest.approx(21.0)
+    assert "dynamic_vat_pct" not in config.ere.model_dump()
+
+
 def test_production_default_has_no_simulated_devices() -> None:
     assert APP_DEFAULT_CONFIG.assets == []
     assert not any(adapter.type == "simulator" for adapter in APP_DEFAULT_CONFIG.adapters)

@@ -87,7 +87,7 @@ class EvCostService:
             "mode": self.config.ere.compensation_mode,
             "fixed_rate_eur_kwh": self.config.ere.rate_eur_kwh,
             "surcharge_eur_kwh": self.config.ere.dynamic_surcharge_eur_kwh,
-            "vat_pct": self.config.ere.dynamic_vat_pct,
+            "surcharge_pct": self.config.ere.dynamic_surcharge_pct,
             "backup_rate_eur_kwh": self.config.ere.backup_rate_eur_kwh,
         }
         if ere_allowed:
@@ -100,7 +100,7 @@ class EvCostService:
                     mode="dynamic",
                     fixed_rate_eur_kwh=self.config.ere.rate_eur_kwh,
                     surcharge_eur_kwh=self.config.ere.dynamic_surcharge_eur_kwh,
-                    vat_pct=self.config.ere.dynamic_vat_pct,
+                    surcharge_pct=self.config.ere.dynamic_surcharge_pct,
                     backup_rate_eur_kwh=self.config.ere.backup_rate_eur_kwh,
                     interval=self.config.ere.dynamic_interval,
                 )

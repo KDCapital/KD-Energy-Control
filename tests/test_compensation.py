@@ -13,7 +13,7 @@ def test_fixed_compensation() -> None:
         market_price_eur_kwh=0.30,
         fixed_rate_eur_kwh=0.25,
         surcharge_eur_kwh=0.10,
-        vat_pct=21,
+        surcharge_pct=21,
         backup_rate_eur_kwh=0.20,
     ) == 0.25
 
@@ -24,7 +24,7 @@ def test_dynamic_compensation_matches_e_flux_formula() -> None:
         market_price_eur_kwh=0.113,
         fixed_rate_eur_kwh=0.0,
         surcharge_eur_kwh=0.1015,
-        vat_pct=21,
+        surcharge_pct=21,
         backup_rate_eur_kwh=0.20,
     )
     assert round(rate, 4) == 0.2595
@@ -36,7 +36,7 @@ def test_dynamic_compensation_negative_price_uses_zero_energy() -> None:
         market_price_eur_kwh=-0.10,
         fixed_rate_eur_kwh=0.0,
         surcharge_eur_kwh=0.10,
-        vat_pct=21,
+        surcharge_pct=21,
         backup_rate_eur_kwh=0.20,
     )
     assert round(rate, 4) == 0.121
@@ -49,7 +49,7 @@ def test_dynamic_compensation_uses_backup_when_price_missing_or_zero() -> None:
             market_price_eur_kwh=price,
             fixed_rate_eur_kwh=0.0,
             surcharge_eur_kwh=0.10,
-            vat_pct=21,
+            surcharge_pct=21,
             backup_rate_eur_kwh=0.20,
         )
         assert rate == 0.20
@@ -66,7 +66,7 @@ def test_average_compensation_is_time_weighted() -> None:
         mode="dynamic",
         fixed_rate_eur_kwh=0.0,
         surcharge_eur_kwh=0.10,
-        vat_pct=21,
+        surcharge_pct=21,
         backup_rate_eur_kwh=0.20,
     )
     assert rate is not None
@@ -83,7 +83,7 @@ def test_hour_vs_quarter_market_interval() -> None:
         "mode": "dynamic",
         "fixed_rate_eur_kwh": 0.0,
         "surcharge_eur_kwh": 0.10,
-        "vat_pct": 21,
+        "surcharge_pct": 21,
         "backup_rate_eur_kwh": 0.20,
     }
     hourly = average_rate(slots, interval="hour", **common)

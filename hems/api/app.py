@@ -101,7 +101,7 @@ class CompensationPreviewRequest(BaseModel):
     mode: str = "fixed"
     rate_eur_kwh: float = 0.0
     dynamic_surcharge_eur_kwh: float = 0.0
-    dynamic_vat_pct: float = 21.0
+    dynamic_surcharge_pct: float = 0.0
     dynamic_interval: str = "hour"
     backup_rate_eur_kwh: float = 0.0
 
@@ -507,7 +507,7 @@ def create_app(
                 mode="dynamic",
                 fixed_rate_eur_kwh=body.rate_eur_kwh,
                 surcharge_eur_kwh=body.dynamic_surcharge_eur_kwh,
-                vat_pct=body.dynamic_vat_pct,
+                surcharge_pct=body.dynamic_surcharge_pct,
                 backup_rate_eur_kwh=body.backup_rate_eur_kwh,
                 interval=interval,
             )
@@ -519,7 +519,7 @@ def create_app(
             "rate_eur_kwh": round(rate, 6),
             "market_price_eur_kwh": round(market, 6) if market is not None else None,
             "surcharge_eur_kwh": body.dynamic_surcharge_eur_kwh,
-            "vat_pct": body.dynamic_vat_pct,
+            "surcharge_pct": body.dynamic_surcharge_pct,
             "backup_rate_eur_kwh": body.backup_rate_eur_kwh,
             "using_backup": using_backup,
             "market_start": start.isoformat(),

@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.22.1">
-  <script src="static/app.js?v=1.22.1" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.22.2">
+  <script src="static/app.js?v=1.22.2" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -650,16 +650,16 @@
               </ol>
               <div class="wizard-panel active" data-compensation-panel="model">
                 <h3>Vergoedingsmodel</h3>
-                <p class="form-note">Kies een vast tarief of het E-Flux dynamische model: (uur- of kwartiermarktprijs + vaste toeslag) × (1 + btw).</p>
+                <p class="form-note">Kies een vast tarief of het E-Flux dynamische model: (uur- of kwartiermarktprijs + vaste toeslag) × (1 + toeslagpercentage).</p>
                 <div class="form-grid">
                   <label><span>Vergoedingsmodel</span><select data-config="ere.compensation_mode"><option value="fixed">Vast tarief per kWh</option><option value="dynamic">Dynamisch: marktprijs + toeslag</option></select></label>
                   <label data-compensation-fixed><span>Vast tarief (€/kWh)</span><input type="number" step="0.001" data-config="ere.rate_eur_kwh"></label>
                   <label data-compensation-dynamic><span>Vaste toeslag (€/kWh)</span><input type="number" step="0.001" data-config="ere.dynamic_surcharge_eur_kwh"></label>
-                  <label data-compensation-dynamic><span>Btw op vergoeding (%)</span><input type="number" step="0.1" data-config="ere.dynamic_vat_pct"></label>
+                  <label data-compensation-dynamic><span>Toeslagpercentage (%)</span><input type="number" step="0.1" data-config="ere.dynamic_surcharge_pct"></label>
                   <label data-compensation-dynamic><span>Marktprijsinterval</span><select data-config="ere.dynamic_interval"><option value="hour">Per uur</option><option value="quarter">Per kwartier</option></select></label>
                   <label data-compensation-dynamic><span>Back-uptarief (€/kWh)</span><input type="number" step="0.001" data-config="ere.backup_rate_eur_kwh"></label>
                 </div>
-                <p class="form-note">De marktprijs is de EPEX-marktprijs exclusief btw en leveranciersopslag. De vaste toeslag dekt leveringskosten en energiebelasting; daarna wordt btw toegepast. Het back-uptarief wordt gebruikt als er geen bruikbare marktprijs is of als de marktprijs €0 is. Negatieve marktprijzen tellen als €0 energiedeel; toeslag en btw blijven gelden.</p>
+                <p class="form-note">De marktprijs is de EPEX-marktprijs exclusief toeslagen en leveranciersopslag. De vaste toeslag dekt leveringskosten en energiebelasting; daarna wordt het toeslagpercentage toegepast. Het back-uptarief wordt gebruikt als er geen bruikbare marktprijs is of als de marktprijs €0 is. Negatieve marktprijzen tellen als €0 energiedeel; toeslagen blijven gelden.</p>
                 <div class="compensation-preview" id="compensationPreview">
                   <span class="eyebrow">Actuele vergoeding</span>
                   <strong>—</strong>

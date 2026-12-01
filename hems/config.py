@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.22.1"
+VERSION = "1.22.2"
 
 
 # ---------------------------------------------------------------------------
@@ -419,7 +419,7 @@ class EreConfig(BaseModel):
     compensation_mode: Literal["fixed", "dynamic"] = "fixed"
     rate_eur_kwh: float = 0.0
     dynamic_surcharge_eur_kwh: float = 0.0
-    dynamic_vat_pct: float = 21.0
+    dynamic_surcharge_pct: float = 0.0
     dynamic_interval: Literal["quarter", "hour"] = "hour"
     backup_rate_eur_kwh: float = 0.0
     provider: str = "joulo"
@@ -439,11 +439,11 @@ class EreConfig(BaseModel):
     year: int | None = None
     require_mid_meter: bool = True
 
-    @field_validator("dynamic_vat_pct")
+    @field_validator("dynamic_surcharge_pct")
     @classmethod
-    def _vat(cls, value: float) -> float:
+    def _surcharge_pct(cls, value: float) -> float:
         if not 0.0 <= value <= 100.0:
-            raise ValueError("btw-percentage moet tussen 0 en 100 liggen")
+            raise ValueError("toeslagpercentage moet tussen 0 en 100 liggen")
         return value
 
     @field_validator("refresh_interval_s")
@@ -657,7 +657,23 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
     return merged
 
 
+def _migrate_ere_vat_pct(data: dict[str, Any]) -> dict[str, Any]:
+    """Hernoem het oude ERE-veld ``dynamic_vat_pct`` naar ``dynamic_surcharge_pct``.
+
+    De laadvergoeding rekent niet langer met btw, maar met een toeslagpercentage.
+    Een bestaande opgeslagen waarde blijft behouden.
+    """
+    ere = data.get("ere")
+    if not isinstance(ere, dict) or "dynamic_vat_pct" not in ere:
+        return data
+    ere = dict(ere)
+    ere.setdefault("dynamic_surcharge_pct", ere["dynamic_vat_pct"])
+    ere.pop("dynamic_vat_pct", None)
+    return {**data, "ere": ere}
+
+
 def config_from_dict(data: dict[str, Any]) -> HemsConfig:
+    data = _migrate_ere_vat_pct(data)
     base = APP_DEFAULT_CONFIG.model_dump(mode="json")
     merged = _deep_merge(base, data)
 
