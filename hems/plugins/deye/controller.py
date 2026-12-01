@@ -128,6 +128,8 @@ class DeyeBatteryController:
         await self._write(130, 0)  # Grid charging off
         await self._write(146, 0)  # TOU off
         await self._zero_tou_power()
+        if self._snapshot and 172 in self._snapshot:
+            await self._write(172, self._snapshot[172])
         await self._write(109, round(self.max_discharge_current_a))
 
     async def set_mode(
@@ -161,6 +163,7 @@ class DeyeBatteryController:
                     await self._write(128, round(current))
                     await self._write(127, round(max(0.0, min(100.0, float(soc)))))
                     await self._write(146, 0)
+                    await self._write(172, 1)  # grid charge enable for TOU slot 1
                     await self._write(130, 1)
                     self._target_soc = float(soc)
                     self._charge_current_a = current
@@ -308,19 +311,27 @@ class DeyeBatteryController:
             if not applied.get("ok"):
                 raise DeyeTransportError(str(applied.get("message", "toepassen mislukt")))
             self._test_progress = f"{mode}: meten"
+            requested_power = None
+            if mode == "charge":
+                requested_power = power_w if power_w is not None else self.grid_charge_current_a * float(self.values().get("battery_voltage") or 48.0)
+            elif mode == "tou_discharge":
+                requested_power = power_w if power_w is not None else self.max_discharge_current_a * float(self.values().get("battery_voltage") or 48.0)
             measured = await self.wait_power(
                 "charge" if mode == "charge" else "discharge" if mode == "tou_discharge" else "hold",
                 duration_s,
             )
             result["checks"]["measurement"] = measured
+            result["checks"]["requested_power_w"] = requested_power
             if mode == "normal":
                 result["ok"] = bool(applied.get("ok"))
             elif mode == "hold_discharge":
                 result["ok"] = bool(applied.get("ok")) and await self._read(109) == 0 and measured["battery_power_w"] > -100
             elif mode == "charge":
-                result["ok"] = bool(applied.get("ok")) and await self._read(130) == 1 and measured["battery_power_w"] > 100
+                threshold = max(100.0, (requested_power or 0.0) * 0.5)
+                result["ok"] = bool(applied.get("ok")) and await self._read(130) == 1 and await self._read(172) & 1 == 1 and measured["battery_power_w"] > threshold
             else:
-                result["ok"] = bool(applied.get("ok")) and await self._read(142) == 0 and await self._read(154) > 0 and measured["battery_power_w"] < -100
+                threshold = max(100.0, (requested_power or 0.0) * 0.5)
+                result["ok"] = bool(applied.get("ok")) and await self._read(142) == 0 and await self._read(154) > 0 and measured["battery_power_w"] < -threshold
             result["message"] = f"{mode}-test {'geslaagd' if result['ok'] else 'geen verwacht vermogen of readback'}"
         except asyncio.CancelledError:
             result["message"] = f"{mode}-test geannuleerd"

@@ -3,6 +3,18 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.25.5] — 2026-12-01
+
+### Opgelost
+
+- `charge_to_soc` zet nu `172 = 1` (grid charge enable voor TOU-slot 1).
+  Je oude waarde `172 = 2` schakelde alleen generator-laden in, waardoor
+  netladen niet startte.
+- De charge- en TOU-tests controleren nu ook of het gemeten vermogen
+  minimaal 50% van het gevraagde vermogen haalt. Een TOU-test van 2 kW
+  slaagt dus niet meer bij −721 W.
+- Na een test wordt `172` teruggezet naar de snapshotwaarde.
+
 ## [1.25.4] — 2026-12-01
 
 ### Opgelost
