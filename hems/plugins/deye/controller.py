@@ -159,7 +159,8 @@ class DeyeBatteryController:
                     requested = (float(charge_power_w or 0.0) / max(voltage, 1.0)) if charge_power_w else self.grid_charge_current_a
                     current = max(0.0, min(self.grid_charge_current_a, requested))
                     soc = target_soc if target_soc is not None else (self.values().get("battery_soc") or 100.0)
-                    await self._zero_tou_power()
+                    # TOU wordt tijdens charge uitgeschakeld; de bestaande
+                    # TOU-power blijft ongemoeid en wordt via de snapshot hersteld.
                     await self._write(128, round(current))
                     await self._write(127, round(max(0.0, min(100.0, float(soc)))))
                     await self._write(146, 0)
@@ -243,21 +244,21 @@ class DeyeBatteryController:
             "test_result": self._test_result,
         }
 
-    async def wait_power(self, mode: str, seconds: float) -> dict[str, Any]:
+    async def wait_power(self, mode: str, seconds: float, target_w: float | None = None) -> dict[str, Any]:
         deadline = asyncio.get_running_loop().time() + max(2.0, seconds)
-        power = float(self.values().get("battery_power") or 0.0)
+        threshold = max(100.0, (target_w or 0.0) * 0.5)
         while True:
             power = float(self.values().get("battery_power") or 0.0)
             if mode == "charge":
-                ok = power > 100.0
+                ok = power > threshold
             elif mode == "discharge":
-                ok = power < -100.0
+                ok = power < -threshold
             elif mode == "hold":
                 ok = power > -100.0
             else:
                 ok = True
             if ok or asyncio.get_running_loop().time() >= deadline:
-                return {"ok": ok, "battery_power_w": power, "expected": mode}
+                return {"ok": ok, "battery_power_w": power, "expected": mode, "threshold_w": threshold}
             await asyncio.sleep(1.0)
 
     async def cancel_tests(self) -> None:
@@ -310,15 +311,16 @@ class DeyeBatteryController:
             result["checks"]["apply"] = applied
             if not applied.get("ok"):
                 raise DeyeTransportError(str(applied.get("message", "toepassen mislukt")))
-            self._test_progress = f"{mode}: meten"
             requested_power = None
             if mode == "charge":
                 requested_power = power_w if power_w is not None else self.grid_charge_current_a * float(self.values().get("battery_voltage") or 48.0)
             elif mode == "tou_discharge":
                 requested_power = power_w if power_w is not None else self.max_discharge_current_a * float(self.values().get("battery_voltage") or 48.0)
+            self._test_progress = f"{mode}: meten"
             measured = await self.wait_power(
                 "charge" if mode == "charge" else "discharge" if mode == "tou_discharge" else "hold",
                 duration_s,
+                requested_power,
             )
             result["checks"]["measurement"] = measured
             result["checks"]["requested_power_w"] = requested_power

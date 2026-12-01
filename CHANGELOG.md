@@ -3,6 +3,18 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.25.6] — 2026-12-01
+
+### Gewijzigd
+
+- De charge-test laat de bestaande TOU-power (`154–159`) nu ongemoeid. Alleen
+  `146 = 0` schakelt TOU tijdens laden uit.
+- De test wacht nu op het gevraagde vermogen in plaats van op het eerste
+  positieve/negatieve meetpunt. Daardoor wordt hij niet meer voortijdig
+  hersteld voordat de Deye kan doorrampen.
+- Na de test gaat de Deye nog steeds naar self-consumption; daarbij worden
+  TOU-power en TOU-enable bewust op 0 gezet om oude 11 kW-vensters te neutraliseren.
+
 ## [1.25.5] — 2026-12-01
 
 ### Opgelost
