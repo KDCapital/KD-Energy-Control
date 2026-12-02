@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -97,6 +98,7 @@ class DeyeAdapter(Adapter):
         self._last_warnings: list[str] = []
         self._stale_remote_checked = False
         self._byte_swap = False
+        self._test_lock = asyncio.Lock()
 
     def _build_transport(self) -> DeyeTransport:
         if self.transport_name in {"solarman_v5", "solarman"}:
@@ -529,6 +531,143 @@ class DeyeAdapter(Adapter):
             else:
                 caps.discard(Capability.SET_POWER)
         return caps
+
+    async def set_allow_remote(self) -> dict[str, Any]:
+        """Zet Allow_Remote (228, bits 14-15) op 11 en lees terug."""
+        if self._identity is None:
+            raise ValueError("Deye-identiteit is nog niet gelezen")
+        async with self._io_lock:
+            try:
+                current = await self._transport.read_holding(228, 1)
+            except Exception as exc:
+                return {
+                    "ok": False,
+                    "message": f"Allow_Remote (228) is niet leesbaar: {exc}",
+                }
+            old = int(current[0])
+            enabled = ((old >> 14) & 0x3) == 0x3
+            new = old if enabled else (old & 0x3FFF) | 0xC000
+            try:
+                if not enabled:
+                    await self._transport.write_register(228, new)
+                readback = int((await self._transport.read_holding(228, 1))[0])
+            except Exception as exc:
+                return {
+                    "ok": False,
+                    "old": old,
+                    "new": new,
+                    "message": f"Allow_Remote schrijven/readback mislukt: {exc}",
+                }
+        if ((readback >> 14) & 0x3) != 0x3:
+            return {
+                "ok": False,
+                "old": old,
+                "new": new,
+                "readback": readback,
+                "message": "Allow_Remote readback is niet 11",
+            }
+        self._identity = replace(self._identity, allow_remote=True)
+        self._last_identity_at = None
+        return {
+            "ok": True,
+            "register": 228,
+            "old": old,
+            "new": new,
+            "readback": readback,
+            "message": "Allow_Remote staat aan" if not enabled else "Allow_Remote stond al aan",
+        }
+
+    async def run_control_test(
+        self,
+        power_w: float = 300.0,
+        duration_s: float = 8.0,
+        settle_s: float = 2.0,
+        force_allow_remote: bool = True,
+    ) -> dict[str, Any]:
+        """Korte hold/laad/ontlaadtest met automatische release.
+
+        De test gebruikt een tijdelijke controller en is alleen bedoeld voor
+        inbedrijfstelling. Productiebesturing moet uit staan.
+        """
+        if self.control_enabled:
+            raise ValueError("Zet batterijbesturing uit voordat je de Deye-test start")
+        if self._identity is None or self._profile is None:
+            raise ValueError("Deye-identiteit of profiel is nog niet geladen")
+        if self._profile.control is None:
+            raise ValueError("Dit Deye-profiel ondersteunt geen Remote Mode")
+        if self._last_ok is None:
+            raise ValueError("Deye heeft nog geen telemetrie gelezen")
+        async with self._test_lock:
+            identity = replace(self._identity, allow_remote=True) if force_allow_remote else self._identity
+            if identity.control_ready is not True:
+                raise ValueError(
+                    "Remote Mode niet gereed: netrelais open/onbekend of Allow_Remote ontbreekt"
+                )
+            soc = self._values.get("battery_soc")
+            if soc is None or not 15.0 <= float(soc) <= 85.0:
+                raise ValueError(f"Batterij-SOC {soc} buiten 15-85%; test geweigerd")
+            power = max(50.0, min(float(power_w), 1000.0))
+            duration = max(2.0, min(float(duration_s), 60.0))
+            controller = DeyeRemoteController(
+                transport=self._transport,
+                lock=self._io_lock,
+                identity=identity,
+                profile=self._profile,
+                options=self.options,
+                values=lambda: self._values,
+                control_enabled=True,
+            )
+            await controller.start()
+            result: dict[str, Any] = {
+                "ok": False,
+                "power_w": power,
+                "duration_s": duration,
+                "soc_pct": float(soc),
+                "charge": None,
+                "discharge": None,
+                "message": "",
+            }
+            try:
+                await controller.set_power(0, reason="Deye-test hold")
+                await asyncio.sleep(settle_s)
+                charge = await controller.set_power(power, reason="Deye-test laden")
+                await asyncio.sleep(duration)
+                charge_measured = float(self._values.get("battery_power") or 0.0)
+                await controller.set_power(0, reason="Deye-test hold")
+                await asyncio.sleep(settle_s)
+                discharge = await controller.set_power(-power, reason="Deye-test ontladen")
+                await asyncio.sleep(duration)
+                discharge_measured = float(self._values.get("battery_power") or 0.0)
+                await controller.set_power(0, reason="Deye-test hold")
+                charge_ok = bool(charge.ok and charge_measured > 50.0)
+                discharge_ok = bool(discharge.ok and discharge_measured < -50.0)
+                result.update(
+                    {
+                        "ok": charge_ok and discharge_ok,
+                        "charge": {
+                            "ok": charge_ok,
+                            "applied_w": charge.applied_w,
+                            "measured_w": charge_measured,
+                        },
+                        "discharge": {
+                            "ok": discharge_ok,
+                            "applied_w": discharge.applied_w,
+                            "measured_w": discharge_measured,
+                        },
+                        "grid_power_w": self._values.get("grid_power"),
+                        "message": (
+                            "Remote Mode werkt: laden en ontladen gevolgd"
+                            if charge_ok and discharge_ok
+                            else "Remote Mode volgde het setpoint niet volledig"
+                        ),
+                    }
+                )
+                return result
+            finally:
+                with contextlib.suppress(Exception):
+                    await controller.release()
+                with contextlib.suppress(Exception):
+                    await controller.stop(release=False)
 
     async def read_register_block(self, address: int, count: int) -> list[int]:
         if not 0 <= address <= 65535 or not 1 <= count <= 125:

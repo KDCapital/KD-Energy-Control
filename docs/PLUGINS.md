@@ -173,6 +173,14 @@ en de control-status. Met **Ruwe data** en
 `POST /api/diagnostics/{adapter_id}/registers` kunnen registerblokken worden
 uitgelezen. Er is geen schrijf-API voor ruwe registers.
 
+In **Ruwe data** staan voor Deye twee knoppen:
+
+- **Allow_Remote aanzetten** — leest 228, zet bits 14-15 op `11`, behoudt de
+  lagere bits en leest terug;
+- **Test laden/ontladen** — korte hold/laad/ontlaadtest met automatische
+  release. De test vereist dat batterijbesturing uit staat en toont het
+  resultaat als JSON.
+
 ## HomeWizard P1-plugin
 
 De plugin ondersteunt beide lokale HomeWizard-API's:

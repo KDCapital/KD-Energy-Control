@@ -9,6 +9,7 @@ Bearer-token of login-cookie verplicht.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hmac
 import logging
 import os
@@ -16,7 +17,7 @@ import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
@@ -144,6 +145,13 @@ class SetupCompleteRequest(SetupPreviewRequest):
 class RegisterReadRequest(BaseModel):
     address: int = Field(ge=0, le=65535)
     count: int = Field(default=64, ge=1, le=125)
+
+
+class DeyeTestRequest(BaseModel):
+    action: Literal["allow_remote", "cycle"]
+    power_w: float = Field(default=300.0, ge=50.0, le=1000.0)
+    duration_s: float = Field(default=8.0, ge=2.0, le=60.0)
+    confirm: bool = False
 
 
 class SetupUpdateRequest(SetupCompleteRequest):
@@ -834,6 +842,42 @@ def create_app(
             "registers": values,
             "hex": [f"0x{value:04X}" for value in values],
         }
+
+    @app.post("/api/diagnostics/{adapter_id}/deye-test")
+    async def deye_test(adapter_id: str, body: DeyeTestRequest) -> dict[str, Any]:
+        adapter = runtime.adapters.adapters.get(adapter_id)
+        if adapter is None:
+            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+        if getattr(adapter, "type", "") != "deye":
+            raise HTTPException(status_code=400, detail="Deze test is alleen voor Deye-adapters")
+        if not body.confirm:
+            raise HTTPException(status_code=400, detail="Bevestiging ontbreekt")
+        try:
+            if body.action == "allow_remote":
+                handler = getattr(adapter, "set_allow_remote", None)
+                if not callable(handler):
+                    raise HTTPException(status_code=400, detail="Deze adapter ondersteunt Allow_Remote niet")
+                result = await handler()
+            else:
+                handler = getattr(adapter, "run_control_test", None)
+                if not callable(handler):
+                    raise HTTPException(status_code=400, detail="Deze adapter ondersteunt de test niet")
+                result = await handler(body.power_w, body.duration_s)
+        except HTTPException:
+            raise
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Deye-test mislukt: {exc}") from exc
+        if not isinstance(result, dict):
+            result = {"ok": bool(result), "result": result}
+        with contextlib.suppress(Exception):
+            store.audit(
+                "diagnostics",
+                "deye_test",
+                {"adapter_id": adapter_id, "action": body.action, "ok": bool(result.get("ok"))},
+            )
+        return result
 
     # ------------------------------------------------------------------
     # Generieke device-setupwizard

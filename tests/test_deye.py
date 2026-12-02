@@ -8,6 +8,7 @@ watchdog, zero-export-limiter en de read-only grens.
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 
 import pytest
 
@@ -21,6 +22,7 @@ from hems.core.domain import (
     ControlCommand,
     ControlSource,
 )
+from hems.core.timeutil import UTC
 from hems.plugins.deye.adapter import DeyeAdapter
 from hems.plugins.deye.control import DeyeRemoteController
 from hems.plugins.deye.identity import (
@@ -541,3 +543,74 @@ def test_temperature_registers_use_1000_offset() -> None:
     assert decode_point(inverter, {540: 1250}) == 25.0
     assert decode_point(battery, {586: 1190}) == 19.0
     assert decode_point(battery, {586: 950}) == -5.0
+
+
+def _test_adapter(registers: dict[int, int], *, control: bool = False) -> tuple[DeyeAdapter, FakeTransport]:
+    transport = FakeTransport(registers)
+    adapter = DeyeAdapter(
+        AdapterConfig(
+            id="deye",
+            type="deye",
+            enabled=True,
+            options={
+                "host": "192.0.2.10",
+                "transport": "modbus_tcp",
+                "port": 502,
+                "control_enabled": control,
+                "battery_capacity_kwh": 10,
+                "battery_max_charge_w": 5000,
+                "battery_max_discharge_w": 5000,
+                "battery_min_soc_pct": 10,
+                "battery_max_soc_pct": 100,
+                "battery_reserve_soc_pct": 10,
+            },
+        ),
+        PLUGIN.default_assets(type("Device", (), {"product": "SUN-12K-SG05LP3"})()),
+    )
+    adapter._transport = transport
+    adapter._transport_started = True
+    profile = profile_for_id(FAMILY_3PH_LV)
+    assert profile is not None
+    adapter._profile = profile
+    adapter._identity = DeyeIdentity(
+        device_type=0x0500,
+        protocol_version=0x0504,
+        serial="AH12345678",
+        rated_power_w=12000,
+        mppt_count=2,
+        phases=3,
+        battery_inputs=1,
+        generation=5,
+        family=FAMILY_3PH_LV,
+        allow_remote=False,
+        grid_relay_closed=True,
+    )
+    adapter._values = {
+        "battery_soc": 50.0,
+        "battery_power": 0.0,
+        "grid_power": 0.0,
+        "grid_relay": 4.0,
+    }
+    adapter._last_ok = datetime.now(UTC)
+    return adapter, transport
+
+
+@pytest.mark.asyncio
+async def test_set_allow_remote_writes_and_reads_back() -> None:
+    registers = base_registers()
+    registers[228] = 0x0EEB  # 3819, bits 14-15 = 00
+    adapter, transport = _test_adapter(registers)
+    result = await adapter.set_allow_remote()
+    assert result["ok"] is True
+    assert transport.registers[228] == 0xCEEB
+    assert ((transport.registers[228] >> 14) & 0x3) == 0x3
+
+
+@pytest.mark.asyncio
+async def test_control_test_arms_and_releases_even_without_effect() -> None:
+    adapter, transport = _test_adapter(base_registers())
+    result = await adapter.run_control_test(300, duration_s=2, settle_s=0.01)
+    assert result["ok"] is False
+    assert result["charge"] is not None
+    assert transport.written(1100)[0] == 1
+    assert transport.written(1100)[-1] == 0

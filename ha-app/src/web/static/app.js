@@ -1266,6 +1266,9 @@ let diagnosticsData = null;
 
 function renderDiagnostics(data) {
   diagnosticsData = data;
+  const isDeye = data.type === "deye" || data.plugin === "deye";
+  $("#diagDeyeActions")?.classList.toggle("hidden", !isDeye);
+  if (!isDeye) $("#diagDeyeResult")?.classList.add("hidden");
   $("#diagTitle").textContent = `${data.adapter_id || "Adapter"} · ${data.type || ""}`;
   $("#diagSummary").innerHTML = `
     <div><span>Health</span><strong>${esc(data.health || "—")}</strong></div>
@@ -1319,8 +1322,58 @@ async function openDiagnostics(adapterId) {
   $("#diagnosticsModal").classList.remove("hidden");
   $("#diagTitle").textContent = adapterId;
   $("#diagBody").innerHTML = `<p class="muted">Laden…</p>`;
+  $("#diagDeyeStatus").textContent = "";
+  $("#diagDeyeResult").classList.add("hidden");
+  $("#diagDeyeResult").textContent = "";
+  bindDeyeActions();
   await refreshDiagnostics();
   startDiagnosticsTimer();
+}
+
+function bindDeyeActions() {
+  const allow = $("#diagDeyeAllow");
+  const test = $("#diagDeyeTest");
+  if (allow) allow.onclick = () => runDeyeAction("allow_remote");
+  if (test) test.onclick = () => runDeyeAction("cycle");
+}
+
+async function runDeyeAction(action) {
+  const adapterId = state.diagnosticsAdapter;
+  if (!adapterId) return;
+  const isAllow = action === "allow_remote";
+  const question = isAllow
+    ? "Allow_Remote (register 228) op 11 zetten? Dit is een persistente instelling."
+    : "Deye laad-/ontlaadtest starten? Duurt ongeveer 20 seconden en schrijft Remote Mode. Zet batterijbesturing eerst uit.";
+  if (!confirm(question)) return;
+  const allowButton = $("#diagDeyeAllow");
+  const testButton = $("#diagDeyeTest");
+  const status = $("#diagDeyeStatus");
+  const resultBox = $("#diagDeyeResult");
+  if (allowButton) allowButton.disabled = true;
+  if (testButton) testButton.disabled = true;
+  if (status) status.textContent = isAllow ? "Allow_Remote instellen…" : "Test bezig… (±20 s)";
+  if (resultBox) resultBox.classList.add("hidden");
+  try {
+    const result = await api(`diagnostics/${encodeURIComponent(adapterId)}/deye-test`, {
+      method: "POST",
+      body: { action, power_w: 300, duration_s: 8, confirm: true },
+    });
+    if (resultBox) {
+      resultBox.classList.remove("hidden");
+      resultBox.textContent = JSON.stringify(result, null, 2);
+    }
+    if (status) status.textContent = result.ok ? "Gelukt." : (result.message || "Niet gelukt.");
+    await refreshDiagnostics();
+  } catch (error) {
+    if (status) status.textContent = error.message;
+    if (resultBox) {
+      resultBox.classList.remove("hidden");
+      resultBox.textContent = error.message;
+    }
+  } finally {
+    if (allowButton) allowButton.disabled = false;
+    if (testButton) testButton.disabled = false;
+  }
 }
 
 function closeDiagnostics() {

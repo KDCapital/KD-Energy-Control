@@ -113,3 +113,13 @@ def test_register_read_endpoint_rejects_unsupported_adapter(tmp_path) -> None:
             json={"address": 0, "count": 4},
         )
         assert response.status_code == 400
+
+
+def test_deye_test_endpoint_rejects_non_deye_adapter(tmp_path) -> None:
+    client, _, _ = make_client(tmp_path)
+    with client:
+        response = client.post(
+            "/api/diagnostics/sim/deye-test",
+            json={"action": "cycle", "confirm": True},
+        )
+        assert response.status_code == 400

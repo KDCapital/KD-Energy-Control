@@ -3,6 +3,21 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.29.4] — 2026-12-02
+
+### Toegevoegd
+
+- Deye-diagnostiek heeft nu twee knoppen:
+  - **Allow_Remote aanzetten** leest register 228, zet bits 14-15 op `11`,
+    behoudt de lagere bits en leest terug.
+  - **Test laden/ontladen** doet een korte hold/laad/ontlaadtest (300 W,
+    8 s per stap) met automatische release en toont het resultaat als JSON.
+- API: `POST /api/diagnostics/{adapter_id}/deye-test` met
+  `action: allow_remote|cycle`.
+- De test gebruikt een tijdelijke controller en vereist dat
+  `control_enabled` uit staat. De test mag 1100 proberen ook als 228 (nog) op
+  `10` staat; de productiebesturing blijft intussen geblokkeerd.
+
 ## [1.29.3] — 2026-12-02
 
 ### Opgelost

@@ -704,6 +704,12 @@
       <button class="icon-btn" type="button" id="diagClose" aria-label="Sluiten">×</button>
     </div>
     <div id="diagSummary" class="diag-summary"></div>
+    <div id="diagDeyeActions" class="diag-actions hidden">
+      <button class="secondary-btn" type="button" id="diagDeyeAllow">Allow_Remote aanzetten</button>
+      <button class="primary-btn" type="button" id="diagDeyeTest">Test laden/ontladen</button>
+      <span id="diagDeyeStatus" class="muted"></span>
+    </div>
+    <pre class="diag-json hidden" id="diagDeyeResult"></pre>
     <div class="diag-actions">
       <button class="secondary-btn" type="button" id="diagRefresh">Vernieuwen</button>
       <button class="secondary-btn" type="button" id="diagCopy">Kopieer JSON</button>
