@@ -219,6 +219,7 @@ class DeyeRemoteController:
         valid_until: datetime | None = None,
         source: ControlSource = ControlSource.OPTIMIZER,
         reason: str = "",
+        respect_charge_limiter: bool = True,
     ) -> ControlOutcome:
         if not self.ready:
             return ControlOutcome(False, False, self._readiness_error())
@@ -238,8 +239,11 @@ class DeyeRemoteController:
             target = self._clamp_target(requested)
             if target > 0:
                 # Begin conservatief; de laadlimiter regelt daarna bij op
-                # basis van het gemeten netvermogen.
-                self._charge_limit_w = min(target, 300.0)
+                # basis van het gemeten netvermogen. De test mag de volledige
+                # gevraagde laadstap zetten.
+                self._charge_limit_w = (
+                    min(target, 300.0) if respect_charge_limiter else target
+                )
                 target = self._charge_limit_w
             else:
                 self._charge_limit_w = 0.0
@@ -442,12 +446,14 @@ class DeyeRemoteController:
         if pct == 0:
             await self._set_hold(reason)
             return
+        soc_target = int(_clamp(self.max_soc_pct * self.control.soc_scale, 0, 1000))
         async with self.lock:
             await self._write(1104, self.control.side_battery, reason=reason)
-            # Pure power mode (2). Mode 5 (power+SOC) bleek op deze firmware
-            # laadopdrachten niet betrouwbaar toe te passen; de SOC-bewaking
-            # doen we in software.
+            # Pure power mode (2). De 1110-write blijft nodig: sommige
+            # firmware bewaart de laatst gezette SOC-grens en weigert anders
+            # te laden wanneer die grens onder de huidige SOC ligt.
             await self._write(1105, self.control.strategy_power, reason=reason)
+            await self._write(1110, soc_target, reason=reason)
             await self._write(1109, pct, reason=reason)
         self._last_pct = pct
         self._last_direction = "charge"
@@ -461,9 +467,11 @@ class DeyeRemoteController:
         if pct == 0:
             await self._set_hold(reason)
             return
+        soc_target = int(_clamp(self.reserve_soc_pct * self.control.soc_scale, 0, 1000))
         async with self.lock:
             await self._write(1104, self.control.side_battery, reason=reason)
             await self._write(1105, self.control.strategy_power, reason=reason)
+            await self._write(1110, soc_target, reason=reason)
             await self._write(1109, pct, reason=reason)
         self._last_pct = pct
         self._last_direction = "discharge"

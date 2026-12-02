@@ -1349,8 +1349,8 @@ async function runDeyeAction(action) {
   const labels = {
     allow_remote: "Allow_Remote aanzetten op register 228? Dit is een persistente instelling.",
     hold: "Hold-test starten? De batterij wordt ongeveer 8 seconden op 0 W gehouden.",
-    charge: "Laadtest starten? Ongeveer 8 seconden op 300 W laden. Zet batterijbesturing eerst uit.",
-    discharge: "Ontlaadtest starten? Ongeveer 8 seconden op 300 W ontladen. Zet batterijbesturing eerst uit.",
+    charge: "Laadtest starten? Ongeveer 15 seconden op 600 W laden. Zet batterijbesturing eerst uit.",
+    discharge: "Ontlaadtest starten? Ongeveer 15 seconden op 300 W ontladen. Zet batterijbesturing eerst uit.",
   };
   const busy = {
     allow_remote: "Allow_Remote instellen…",
@@ -1370,7 +1370,12 @@ async function runDeyeAction(action) {
   try {
     const result = await api(`diagnostics/${encodeURIComponent(adapterId)}/deye-test`, {
       method: "POST",
-      body: { action, power_w: 300, duration_s: 8, confirm: true },
+      body: {
+        action,
+        power_w: action === "charge" ? 600 : 300,
+        duration_s: action === "hold" ? 8 : 15,
+        confirm: true,
+      },
     });
     if (resultBox) {
       resultBox.classList.remove("hidden");

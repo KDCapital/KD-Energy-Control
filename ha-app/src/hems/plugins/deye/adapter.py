@@ -633,7 +633,9 @@ class DeyeAdapter(Adapter):
             try:
                 await controller.set_power(0, reason="Deye-test hold")
                 await asyncio.sleep(settle_s)
-                charge = await controller.set_power(power, reason="Deye-test laden")
+                charge = await controller.set_power(
+                    power, reason="Deye-test laden", respect_charge_limiter=False
+                )
                 await asyncio.sleep(duration)
                 charge_values = await self._read_values_once()
                 if charge_values:
@@ -655,12 +657,26 @@ class DeyeAdapter(Adapter):
                     for key in ("pv1_power", "pv2_power", "pv3_power", "pv4_power")
                 )
                 grid_charge = self._values.get("grid_charge_enable")
+                grid_charge_current = self._values.get("grid_charge_current")
                 if charge_ok and discharge_ok:
                     message = "Remote Mode werkt: laden en ontladen gevolgd"
-                elif not charge_ok and pv_power < power and (grid_charge or 0) == 0:
+                elif (
+                    not charge_ok
+                    and pv_power < power
+                    and (grid_charge or 0) == 0
+                ):
                     message = (
                         "Remote Mode werkt voor ontladen; laadtest niet uitvoerbaar: "
                         "geen PV-overschot en netladen staat uit (130=0)."
+                    )
+                elif (
+                    not charge_ok
+                    and pv_power < power
+                    and (grid_charge_current or 0) == 0
+                ):
+                    message = (
+                        "Laadtest niet uitvoerbaar: geen PV-overschot en "
+                        "netlaadstroom (128) is 0."
                     )
                 else:
                     message = "Remote Mode volgde het setpoint niet volledig"
@@ -680,6 +696,9 @@ class DeyeAdapter(Adapter):
                         "grid_power_w": self._values.get("grid_power"),
                         "pv_power_w": pv_power,
                         "grid_charge_enable": grid_charge,
+                        "grid_charge_current": grid_charge_current,
+                        "max_charge_current": self._values.get("max_charge_current"),
+                        "charge_current_limit": self._values.get("charge_current_limit"),
                         "message": message,
                     }
                 )
@@ -761,7 +780,11 @@ class DeyeAdapter(Adapter):
             try:
                 await controller.set_power(0, reason=f"Deye-test {action} hold")
                 await asyncio.sleep(settle_s)
-                outcome = await controller.set_power(target, reason=f"Deye-test {action}")
+                outcome = await controller.set_power(
+                    target,
+                    reason=f"Deye-test {action}",
+                    respect_charge_limiter=False,
+                )
                 await asyncio.sleep(duration)
                 measured_values = await self._read_values_once()
                 if measured_values:
@@ -773,6 +796,7 @@ class DeyeAdapter(Adapter):
                     for key in ("pv1_power", "pv2_power", "pv3_power", "pv4_power")
                 )
                 grid_charge = self._values.get("grid_charge_enable")
+                grid_charge_current = self._values.get("grid_charge_current")
                 if action == "charge":
                     ok = bool(outcome.ok and measured > 50.0)
                     message = "Laadtest geslaagd" if ok else "Batterij laadde niet met het setpoint"
@@ -780,6 +804,11 @@ class DeyeAdapter(Adapter):
                         message = (
                             "Laadtest niet uitvoerbaar: geen PV-overschot en "
                             "netladen staat uit (130=0)."
+                        )
+                    elif not ok and pv_power < power and (grid_charge_current or 0) == 0:
+                        message = (
+                            "Laadtest niet uitvoerbaar: geen PV-overschot en "
+                            "netlaadstroom (128) is 0."
                         )
                 elif action == "discharge":
                     ok = bool(outcome.ok and measured < -50.0)
@@ -798,6 +827,9 @@ class DeyeAdapter(Adapter):
                     "grid_power_w": self._values.get("grid_power"),
                     "pv_power_w": pv_power,
                     "grid_charge_enable": grid_charge,
+                    "grid_charge_current": grid_charge_current,
+                    "max_charge_current": self._values.get("max_charge_current"),
+                    "charge_current_limit": self._values.get("charge_current_limit"),
                     "message": message,
                 }
             finally:

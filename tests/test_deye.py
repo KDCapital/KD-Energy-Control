@@ -265,7 +265,7 @@ async def test_controller_arm_and_charge_mapping() -> None:
     assert transport.written(1101) == [120, 120]
     assert set(transport.written(1104)) == {1}
     assert 1105 in [start for start, _ in transport.writes]
-    assert 1110 not in [start for start, _ in transport.writes]
+    assert transport.written(1110)[-1] == 1000
     # Eerste laadstap is conservatief 300 W: -25 (0,1% van 12 kW).
     assert transport.written_signed(1109)[-1] == -25
     await controller.stop(release=True)

@@ -3,6 +3,19 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.29.7] — 2026-12-02
+
+### Opgelost
+
+- Deye-laadtest: vóór 1109 wordt nu de SOC-grens (1110) op de maximale SOC
+  gezet. Sommige firmware bewaart de laatst gezette grens; stond die nog op de
+  reserve-SOC van een eerdere ontlaadtest, dan weigerde de omvormer te laden.
+- De losse laadtest vraagt 600 W en 15 s en omzeilt de zero-export-laadlimiter,
+  zodat de test niet vastloopt op de conservatieve 300 W-startstap.
+- Het testresultaat toont nu ook `grid_charge_current` (128),
+  `max_charge_current` (108) en `charge_current_limit` (212). Is 128 nul, dan
+  meldt de test dat netladen daardoor niet kan.
+
 ## [1.29.6] — 2026-12-02
 
 ### Toegevoegd
