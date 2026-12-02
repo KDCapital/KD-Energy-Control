@@ -1,1 +1,0 @@
-"""Deye device-plugin."""

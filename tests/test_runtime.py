@@ -111,73 +111,24 @@ async def test_optimizer_is_blocked_until_setup_completed(tmp_path) -> None:
     assert runtime.status().setup_required is True
 
 
-def test_effective_grid_limit_uses_inverter_limit() -> None:
-    from types import SimpleNamespace
-
-    from hems.config import AdapterConfig
-    from hems.core.limits import (
-        effective_grid_limit_a,
-        inverter_grid_limit_a,
-        inverter_grid_limit_w,
-    )
-    from hems.core.optimizer.milp import _limits
-
-    config = DEFAULT_CONFIG.model_copy(deep=True)
-    config.grid.fuse_a = 25
-    config.grid.safety_margin_a = 1
-    config.adapters = [
-        AdapterConfig(
-            id="deye", type="deye", enabled=True,
-            options={
-                "inverter_grid_fuse_a": 16,
-                "inverter_grid_limit_a": 15,
-                "inverter_load_fuse_a": 20,
-                "inverter_load_limit_a": 18,
-                "inverter_load_phases": 3,
-            },
-        )
-    ]
-    assert inverter_grid_limit_a(config) == 15
-    assert effective_grid_limit_a(config) == 15
-    assert inverter_grid_limit_w(config) == 15 * 3 * 230
-    limits = _limits(
-        SimpleNamespace(
-            grid_phases=3,
-            grid_voltage_v=230,
-            grid_fuse_a=25,
-            grid_safety_margin_a=1,
-            inverter_grid_limit_w=15 * 3 * 230,
-            max_grid_import_w=None,
-            max_grid_export_w=None,
-        )
-    )
-    assert limits.max_import_w == 15 * 3 * 230
-    assert limits.max_export_w == 15 * 3 * 230
-
-
-def test_safety_uses_effective_inverter_limit_per_phase() -> None:
-    from hems.config import AdapterConfig
+def test_effective_grid_limit_uses_provider_fuse() -> None:
+    from hems.core.limits import effective_grid_limit_a
     from hems.runtime.safety import SafetyController
 
     config = DEFAULT_CONFIG.model_copy(deep=True)
     config.grid.fuse_a = 25
     config.grid.safety_margin_a = 1
-    config.adapters = [
-        AdapterConfig(
-            id="deye", type="deye", enabled=True,
-            options={"inverter_grid_fuse_a": 16, "inverter_grid_limit_a": 15},
-        )
-    ]
+    assert effective_grid_limit_a(config) == 24
+
     controller = SafetyController(config)
     meter = MeterReading(
         ts=datetime.now(UTC),
         power_import_w=5000.0,
-        current_l1_a=16.0,
+        current_l1_a=23.0,
         current_l2_a=10.0,
         current_l3_a=10.0,
         phases=3,
     )
     status, _ = controller.evaluate(meter, None, None, now=meter.ts)
-    assert status.effective_limit_a == 15
     assert status.fuse_limit_a == 24
-    assert status.dlb_active is True
+    assert status.effective_limit_a == 24

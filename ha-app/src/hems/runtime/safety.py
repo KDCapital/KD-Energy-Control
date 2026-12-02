@@ -26,7 +26,7 @@ from ..core.domain import (
     PlanSlot,
     SafetyStatus,
 )
-from ..core.limits import effective_grid_limit_a, inverter_grid_limit_a
+from ..core.limits import effective_grid_limit_a
 from ..core.timeutil import UTC, ensure_utc
 
 logger = logging.getLogger(__name__)
@@ -43,10 +43,6 @@ class SafetyController:
     @property
     def fuse_limit_a(self) -> float:
         return max(1.0, self.config.grid.fuse_a - self.config.safety.fuse_margin_a)
-
-    @property
-    def inverter_limit_a(self) -> float | None:
-        return inverter_grid_limit_a(self.config)
 
     @property
     def effective_limit_a(self) -> float:
@@ -71,7 +67,6 @@ class SafetyController:
                 SafetyStatus(
                     last_check=now,
                     fuse_limit_a=self.fuse_limit_a,
-                    inverter_limit_a=self.inverter_limit_a,
                     effective_limit_a=limit,
                     watchdog_ok=True,
                     last_action=self._last_action,
@@ -211,7 +206,6 @@ class SafetyController:
         status = SafetyStatus(
             last_check=now,
             fuse_limit_a=self.fuse_limit_a,
-            inverter_limit_a=self.inverter_limit_a,
             effective_limit_a=limit,
             phase_currents_a=[round(value, 2) for value in currents],
             max_current_a=round(max_current, 2),

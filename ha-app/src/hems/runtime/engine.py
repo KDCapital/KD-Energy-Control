@@ -44,7 +44,6 @@ from ..core.domain import (
 from ..core.forecasting.baseload import default_profile_w
 from ..core.forecasting.service import ForecastBundle, ForecastService
 from ..core.ledger import LedgerRecorder, LedgerStore
-from ..core.limits import inverter_grid_limit_w
 from ..core.pricing.engine import PriceService, TariffEngine
 from ..core.pricing.providers import MarketPrice
 from ..core.timeutil import DEFAULT_TZ, UTC, ensure_utc, floor_to, slot_grid
@@ -498,7 +497,6 @@ class HemsRuntime:
             grid_phases=cfg.grid.phases,
             grid_voltage_v=cfg.grid.voltage_v,
             grid_safety_margin_a=cfg.grid.safety_margin_a,
-            inverter_grid_limit_w=inverter_grid_limit_w(cfg),
             max_grid_import_w=cfg.grid.max_import_w,
             max_grid_export_w=cfg.grid.max_export_w,
             allow_export=True,

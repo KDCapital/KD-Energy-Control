@@ -33,7 +33,6 @@ const state = {
   ereEditing: false,
   compensationStep: "model",
   compensationEditing: false,
-  diagnosticsRegister: { address: 1100, count: 64, result: "Nog niet uitgelezen." },
   setup: {
     categories: [], plugins: [], models: [], step: "category",
     category: "", plugin: null, model: "", transport: "", values: {}, preview: null,
@@ -1286,17 +1285,8 @@ function renderDiagnostics(data) {
   if (data.decoded && typeof data.decoded === "object") {
     html += `<h4>Gedecodeerd</h4><pre class="diag-json">${esc(JSON.stringify(data.decoded, null, 2))}</pre>`;
   }
-  if (data.plugin === "deye") {
-    const register = state.diagnosticsRegister;
-    html += `<h4>Registerblok uitlezen</h4><div class="diag-register-read">
-      <label><span>Startadres</span><input type="number" id="diagRegAddress" value="${esc(register.address)}"></label>
-      <label><span>Aantal</span><input type="number" id="diagRegCount" value="${esc(register.count)}" min="1" max="125"></label>
-      <button class="secondary-btn" type="button" id="diagRegRead">Lees registers</button>
-    </div><pre class="diag-json" id="diagRegResult">${esc(register.result)}</pre>`;
-  }
   html += `<details><summary>Volledige diagnostiek</summary><pre class="diag-json">${esc(JSON.stringify(data, null, 2))}</pre></details>`;
   body.innerHTML = html;
-  $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
   const auto = $("#diagAuto");
   if (auto) {
     auto.checked = state.diagnosticsAuto;
@@ -1304,26 +1294,6 @@ function renderDiagnostics(data) {
       state.diagnosticsAuto = auto.checked;
       startDiagnosticsTimer();
     });
-  }
-}
-
-async function readDeyeRegisters() {
-  if (!state.diagnosticsAdapter) return;
-  const address = Number($("#diagRegAddress")?.value || 1100);
-  const count = Number($("#diagRegCount")?.value || 64);
-  state.diagnosticsRegister.address = address;
-  state.diagnosticsRegister.count = count;
-  const result = $("#diagRegResult");
-  result.textContent = "Lezen…";
-  try {
-    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/registers`, {
-      method: "POST", body: { address, count },
-    });
-    state.diagnosticsRegister.result = JSON.stringify(data, null, 2);
-    result.textContent = state.diagnosticsRegister.result;
-  } catch (error) {
-    state.diagnosticsRegister.result = error.message;
-    result.textContent = error.message;
   }
 }
 
@@ -1346,7 +1316,6 @@ async function refreshDiagnostics() {
 
 async function openDiagnostics(adapterId) {
   state.diagnosticsAdapter = adapterId;
-  state.diagnosticsRegister = { address: 1100, count: 64, result: "Nog niet uitgelezen." };
   $("#diagnosticsModal").classList.remove("hidden");
   $("#diagTitle").textContent = adapterId;
   $("#diagBody").innerHTML = `<p class="muted">Laden…</p>`;
@@ -1565,26 +1534,18 @@ function renderDeviceConnection() {
   const plugin = setup.plugin;
   const transports = plugin.transports || [];
   if (!setup.transport && transports.length) setup.transport = transports[0].id;
-  const isDeye = plugin.id === "deye";
   const isHomeWizard = plugin.id === "homewizard_p1";
   const isRaedian = plugin.id === "raedian";
   const isAlfen = plugin.id === "alfen";
   const isSerial = isRaedian && setup.transport === "rs485";
   const transportOptions = transports.map((item) => `<option value="${esc(item.id)}" ${item.id === setup.transport ? "selected" : ""}>${esc(item.label || item.id)}</option>`).join("");
-  const port = setup.values.port || (transports.find((item) => item.id === setup.transport)?.default_port ?? (isDeye ? 8899 : 443));
+  const port = setup.values.port || (transports.find((item) => item.id === setup.transport)?.default_port ?? 502);
   container.innerHTML = `
     ${!isSerial ? `<label><span>IP-adres / host</span><input type="text" id="deviceHost" value="${esc(setup.values.host || "")}" placeholder="192.168.1.50"></label>` : ""}
     ${transports.length ? `<label><span>Verbinding</span><select id="deviceTransport">${transportOptions}</select></label>` : ""}
     ${!isSerial ? `<label><span>Poort</span><input type="number" id="devicePort" value="${esc(port)}"></label>` : ""}
     ${isSerial ? `<label><span>Seriële poort</span><input type="text" id="deviceSerialPort" value="${esc(setup.values.device || "/dev/ttyUSB0")}" placeholder="/dev/ttyUSB0"></label><label><span>Baudrate</span><input type="number" id="deviceBaudrate" value="${esc(setup.values.baudrate || 9600)}"></label>` : ""}
-    ${(isDeye || isRaedian || isAlfen) ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>` : ""}
-    ${isDeye ? `<label><span>Solarman logger-serial</span><input type="number" id="deviceSerial" value="${esc(setup.values.logger_serial || "")}" placeholder="alleen bij Solarman"></label>
-    <label><span>Inverter netingang zekering/fase (A)</span><input type="number" step="0.1" id="deviceInverterGridFuse" value="${esc(setup.values.inverter_grid_fuse_a ?? 16)}"></label>
-    <label><span>Inverter netingang limiet/fase (A)</span><input type="number" step="0.1" id="deviceInverterGridLimit" value="${esc(setup.values.inverter_grid_limit_a ?? 16)}"></label>
-    <label><span>Inverter loaduitgang zekering/fase (A)</span><input type="number" step="0.1" id="deviceInverterLoadFuse" value="${esc(setup.values.inverter_load_fuse_a ?? 16)}"></label>
-    <label><span>Inverter loaduitgang limiet/fase (A)</span><input type="number" step="0.1" id="deviceInverterLoadLimit" value="${esc(setup.values.inverter_load_limit_a ?? 16)}"></label>
-    <label><span>Loaduitgang fasen</span><select id="deviceInverterLoadPhases"><option value="1" ${setup.values.inverter_load_phases === 1 ? "selected" : ""}>1-fase</option><option value="3" ${setup.values.inverter_load_phases !== 1 ? "selected" : ""}>3-fase</option></select></label>
-    ` : ""}
+    ${(isRaedian || isAlfen) ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>` : ""}
     ${isHomeWizard ? `<label><span>API-versie</span><select id="deviceApiVersion"><option value="1" ${setup.values.api_version === "1" ? "selected" : ""}>v1 · lokaal, geen token</option><option value="2" ${setup.values.api_version !== "1" ? "selected" : ""}>v2 · HTTPS + token</option></select></label>
     <label><span>API-token (v2)</span><input type="password" id="deviceToken" value="${esc(setup.values.token || "")}"></label>` : ""}
   `;
@@ -1609,19 +1570,12 @@ function collectDeviceConnection() {
     port: Number($("#devicePort")?.value || 0),
     transport: $("#deviceTransport")?.value || setup.transport || "",
     unit_id: Number($("#deviceUnit")?.value || 1),
-    logger_serial: Number($("#deviceSerial")?.value || 0),
     device: $("#deviceSerialPort")?.value?.trim() || setup.values.device || "",
     baudrate: Number($("#deviceBaudrate")?.value || setup.values.baudrate || 9600),
     parity: setup.values.parity || "N",
     stopbits: setup.values.stopbits || 1,
     api_version: $("#deviceApiVersion")?.value || setup.values.api_version || "2",
     token: $("#deviceToken")?.value?.trim() || "",
-    ct_as_grid_meter: setup.values.ct_as_grid_meter === true,
-    inverter_grid_fuse_a: Number($("#deviceInverterGridFuse")?.value || setup.values.inverter_grid_fuse_a || 16),
-    inverter_grid_limit_a: Number($("#deviceInverterGridLimit")?.value || setup.values.inverter_grid_limit_a || 16),
-    inverter_load_fuse_a: Number($("#deviceInverterLoadFuse")?.value || setup.values.inverter_load_fuse_a || 16),
-    inverter_load_limit_a: Number($("#deviceInverterLoadLimit")?.value || setup.values.inverter_load_limit_a || 16),
-    inverter_load_phases: Number($("#deviceInverterLoadPhases")?.value || setup.values.inverter_load_phases || 3),
     enabled: setup.values.enabled !== false,
   };
   return setup.values;
@@ -1646,13 +1600,6 @@ function renderDeviceReview() {
     container.insertAdjacentHTML("beforeend", `<label class="check-line"><input type="checkbox" id="deviceEnabled" ${setup.values.enabled !== false ? "checked" : ""}><span>Adapter actief</span></label>`);
     $("#deviceEnabled")?.addEventListener("change", () => { state.setup.values.enabled = $("#deviceEnabled").checked; });
   }
-  if (plugin?.id === "deye") {
-    container.insertAdjacentHTML("beforeend", `<label class="check-line device-ct-option"><input type="checkbox" id="deviceCt" ${setup.values.ct_as_grid_meter ? "checked" : ""}><span>Externe CT-klemmen zitten direct na de hoofdzekeringen en mogen de P1 als netmeter vervangen.</span></label>
-      <p class="form-note">Alleen aanvinken als de drie CT-klemmen volgens de Deye-handleiding op L1/L2/L3 na de hoofdzekeringen zijn geplaatst. De P1 blijft als fallback beschikbaar als de CT tijdelijk wegvalt.</p>`);
-    $("#deviceCt")?.addEventListener("change", () => {
-      state.setup.values.ct_as_grid_meter = $("#deviceCt").checked;
-    });
-  }
 }
 
 async function loadDeviceBrands() {
@@ -1673,7 +1620,7 @@ async function selectDevicePlugin(plugin) {
   state.setup.models = plugin.models || [];
   state.setup.model = state.setup.models[0]?.id || "";
   state.setup.transport = plugin.transports?.[0]?.id || "";
-  state.setup.values = { port: plugin.transports?.[0]?.default_port || (plugin.id === "deye" ? 8899 : 443), api_version: "1" };
+  state.setup.values = { port: plugin.transports?.[0]?.default_port || 502, api_version: "1" };
   state.setup.step = "model";
   renderDeviceWizard();
 }
@@ -1687,7 +1634,7 @@ async function openDeviceEdit(adapterId) {
     if (!plugin) { toast("Geen plugin voor deze adapter.", "err"); return; }
     const options = adapter.options || {};
     const models = plugin.models || [];
-    const model = options.profile || models[0]?.id || "";
+    const model = models[0]?.id || "";
     const transports = plugin.transports || [];
     const transport = adapter.type === "homewizard_p1"
       ? (options.api_version === "1" ? "v1" : "v2")
@@ -1701,21 +1648,14 @@ async function openDeviceEdit(adapterId) {
     state.setup.transport = transport;
     state.setup.values = {
       host: options.host || "",
-      port: options.port || (adapter.type === "homewizard_p1" ? (options.api_version === "1" ? 80 : 443) : (options.transport === "modbus_tcp" ? 502 : 8899)),
+      port: options.port || (adapter.type === "homewizard_p1" ? (options.api_version === "1" ? 80 : 443) : 502),
       unit_id: options.unit_id || 1,
-      logger_serial: options.logger_serial || 0,
       device: options.device || "",
       baudrate: options.baudrate || 9600,
       parity: options.parity || "N",
       stopbits: options.stopbits || 1,
       token: options.token || "",
       api_version: options.api_version || "2",
-      ct_as_grid_meter: options.ct_as_grid_meter === true,
-      inverter_grid_fuse_a: options.inverter_grid_fuse_a || options.grid_fuse_a || 16,
-      inverter_grid_limit_a: options.inverter_grid_limit_a || options.grid_limit_a || 16,
-      inverter_load_fuse_a: options.inverter_load_fuse_a || options.load_fuse_a || 16,
-      inverter_load_limit_a: options.inverter_load_limit_a || options.load_limit_a || 16,
-      inverter_load_phases: options.inverter_load_phases || options.load_phases || 3,
       enabled: adapter.enabled !== false,
     };
     state.setup.assetNames = Object.fromEntries(assets.map((asset) => [asset.id, asset.name]));
@@ -1740,7 +1680,6 @@ async function previewDevice() {
         host: values.host,
         port: values.port,
         unit_id: values.unit_id,
-        logger_serial: values.logger_serial,
         device: values.device,
         baudrate: values.baudrate,
         parity: values.parity,
@@ -1756,12 +1695,7 @@ async function previewDevice() {
     const valuesHtml = Object.entries(result.values || {}).map(([key, value]) =>
       `<div><strong>${esc(num(value, 2))}</strong><span>${esc(key)}</span></div>`
     ).join("");
-    const ctText = setup.plugin.id === "deye"
-      ? (result.ct_available
-        ? `<p class="muted">CT-registers gevonden; je kunt de CT-netmeter optie aanvinken.</p>`
-        : `<p class="muted">Geen volledige CT-registers gevonden; de P1 blijft de netmeter.</p>`)
-      : "";
-    box.innerHTML = `<strong>Verbinding OK · ${esc(result.model || setup.model)}</strong><div class="preview-values">${valuesHtml}</div>${ctText}`;
+    box.innerHTML = `<strong>Verbinding OK · ${esc(result.model || setup.model)}</strong><div class="preview-values">${valuesHtml}</div>`;
   } catch (error) { box.innerHTML = `<p class="muted">${esc(error.message)}</p>`; }
 }
 
@@ -1782,24 +1716,16 @@ async function saveDevice() {
       body: {
         plugin_id: setup.plugin.id,
         model: setup.model,
-        profile: setup.model,
         transport: values.transport,
         host: values.host,
         port: values.port,
         unit_id: values.unit_id,
-        logger_serial: values.logger_serial,
         device: values.device,
         baudrate: values.baudrate,
         parity: values.parity,
         stopbits: values.stopbits,
         token: values.token,
         api_version: values.api_version,
-        ct_as_grid_meter: Boolean(values.ct_as_grid_meter),
-        inverter_grid_fuse_a: values.inverter_grid_fuse_a,
-        inverter_grid_limit_a: values.inverter_grid_limit_a,
-        inverter_load_fuse_a: values.inverter_load_fuse_a,
-        inverter_load_limit_a: values.inverter_load_limit_a,
-        inverter_load_phases: values.inverter_load_phases,
         enabled: values.enabled !== false,
         asset_names: state.setup.assetNames || {},
       },

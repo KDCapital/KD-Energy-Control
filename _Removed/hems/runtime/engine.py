@@ -1,0 +1,792 @@
+"""De continue HEMS-besturing: veiligheidslus, MPC-lus, grootboek en watchdog.
+
+Twee snelheden:
+
+* elke seconde: P1-fasestromen bewaken en de EV-laadstroom begrenzen;
+* elke 5-15 minuten: prijzen en voorspellingen verversen, MILP/MPC oplossen en
+  uitsluitend de eerste tijdstap naar de apparaten schrijven.
+
+De veiligheidslus deelt nooit een solver met de MPC-lus en blijft daarom werken
+als de optimizer vastloopt of een externe API traag is.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import time
+from datetime import datetime, timedelta
+from typing import Any, Literal
+from zoneinfo import ZoneInfo
+
+from ..adapters.base import AdapterEvent
+from ..config import VERSION, HemsConfig, Settings
+from ..core.domain import (
+    AssetKind,
+    AssetState,
+    BatteryState,
+    CommandAction,
+    ControlCommand,
+    ControlSource,
+    EvState,
+    HouseState,
+    OptimizationInput,
+    OptimizationParams,
+    OptimizerStatus,
+    Plan,
+    PriceSeries,
+    PriceSlot,
+    RuntimeStatus,
+    ThermalState,
+    TimeSlot,
+)
+from ..core.forecasting.baseload import default_profile_w
+from ..core.forecasting.service import ForecastBundle, ForecastService
+from ..core.ledger import LedgerRecorder, LedgerStore
+from ..core.limits import inverter_grid_limit_w
+from ..core.pricing.engine import PriceService, TariffEngine
+from ..core.pricing.providers import MarketPrice
+from ..core.timeutil import DEFAULT_TZ, UTC, ensure_utc, floor_to, slot_grid
+from ..plugins.discovery import DiscoveryManager
+from .deadman import DeadmanSwitch
+from .manager import AdapterManager, AggregatedSnapshot, grid_state, meter_from_grid_state
+from .safety import CommandGate, SafetyController
+
+logger = logging.getLogger(__name__)
+
+
+class HemsRuntime:
+    def __init__(self, settings: Settings, config: HemsConfig, store: LedgerStore) -> None:
+        self.settings = settings
+        self.config = config
+        self.store = store
+        self.tz = ZoneInfo(config.site.timezone or DEFAULT_TZ.key)
+        self.adapters = AdapterManager(config)
+        self.discovery = DiscoveryManager()
+        self.discovered_at: datetime | None = None
+        self.price_service = PriceService(config, self.tz)
+        self.forecast_service = ForecastService(config, store)
+        self.safety = SafetyController(config)
+        self.gate = CommandGate(
+            min_interval_s=config.safety.write_throttle_s,
+            hysteresis=0.1,
+            max_per_hour=120,
+        )
+        # De dead-man bewaakt de MPC-cyclus, niet de veiligheidslus: die laatste
+        # heeft een eigen tijdsbewaking. De timeout is altijd ruimer dan een
+        # volledige MPC-cyclus plus solver tijd.
+        control_timeout = max(
+            config.safety.deadman_timeout_s,
+            config.optimizer.interval_s + 120,
+        )
+        self.deadman = DeadmanSwitch(control_timeout, config.safety.watchdog_enabled)
+        self._last_safety_at: float | None = None
+        self.ledger = LedgerRecorder(store, config)
+        self.started_at = datetime.now(UTC)
+        self._stop = asyncio.Event()
+        self._tasks: list[asyncio.Task[Any]] = []
+        self._read_lock = asyncio.Lock()
+        self._snapshot = AggregatedSnapshot()
+        self.house = HouseState(now=self.started_at)
+        self.prices = PriceSeries(slots=[])
+        self.forecast: ForecastBundle | None = None
+        self.plan: Plan | None = None
+        self.optimizer_status = OptimizerStatus(strategy=config.optimizer.strategy)
+        self.safety_status = self.safety.evaluate(None, None, None)[0]
+        self.watchdog_status = self.deadman.check()[1]
+        self.warnings: list[str] = []
+        self._adapter_warnings: list[str] = []
+        self.restart_required = False
+        self._last_house_read = 0.0
+        self._last_sample = 0.0
+        self._last_forecast_at: datetime | None = None
+        self._next_mpc_at: datetime | None = None
+        self._safe_applied = False
+        self._running = False
+
+    # -- levenscyclus ---------------------------------------------------------
+
+    async def start(self) -> None:
+        if self._running:
+            return
+        self._running = True
+        self.started_at = datetime.now(UTC)
+        self.settings.ensure_directories()
+        errors = await self.adapters.start_all()
+        self.warnings.extend(errors)
+        self.deadman.touch()
+        self._last_safety_at = time.monotonic()
+        try:
+            await self.refresh_prices()
+        except Exception as exc:
+            self.warnings.append(f"Prijzen laden bij start mislukt: {exc}")
+        await self.refresh_house(force=True)
+        self._tasks = [
+            asyncio.create_task(self._safety_loop(), name="hems-safety"),
+            asyncio.create_task(self._mpc_loop(), name="hems-mpc"),
+            asyncio.create_task(self._ledger_loop(), name="hems-ledger"),
+            asyncio.create_task(self._watchdog_loop(), name="hems-watchdog"),
+            asyncio.create_task(self._discovery_loop(), name="hems-discovery"),
+        ]
+        for task in self._tasks:
+            task.add_done_callback(self._task_done)
+        logger.info("HEMS runtime gestart (demo=%s, adapters=%s)", self.demo, list(self.adapters.adapters))
+
+    async def stop(self) -> None:
+        self._stop.set()
+        for task in self._tasks:
+            task.cancel()
+        if self._tasks:
+            await asyncio.gather(*self._tasks, return_exceptions=True)
+        self._tasks.clear()
+        try:
+            await self.adapters.safe_defaults()
+        except Exception:
+            logger.warning("Veilige stand bij afsluiten mislukt", exc_info=True)
+        await self.adapters.stop_all()
+        self._running = False
+        logger.info("HEMS runtime gestopt")
+
+    def _task_done(self, task: asyncio.Task[Any]) -> None:
+        if task.cancelled():
+            return
+        exc = task.exception()
+        if exc is not None:
+            logger.error("Achtergrondtaak %s gestopt met fout: %s", task.get_name(), exc, exc_info=exc)
+            self.warnings.append(f"Taak {task.get_name()} gestopt: {exc}")
+
+    @property
+    def demo(self) -> bool:
+        return any(adapter.type == "simulator" for adapter in self.adapters.adapters.values())
+
+    @property
+    def mode(self) -> Literal["live", "dry_run", "simulation"]:
+        if self.demo:
+            return "simulation"
+        if not self.config.assets or self.config.optimizer.dry_run:
+            return "dry_run"
+        return "live"
+
+    # -- lezen ----------------------------------------------------------------
+
+    async def refresh_house(self, force: bool = False) -> HouseState:
+        if not force and time.monotonic() - self._last_house_read < 0.8:
+            return self.house
+        async with self._read_lock:
+            self._snapshot = await self.adapters.read_all()
+            self.house = self._build_house(self._snapshot)
+            self._last_house_read = time.monotonic()
+            # Adapterwaarschuwingen zijn vluchtig: ze gelden alleen voor de
+            # laatst gelezen snapshot. Een oude "nog geen meting" mag dus niet
+            # blijven hangen nadat de meter wel data levert.
+            self._adapter_warnings = []
+            for warning in self._snapshot.warnings[-5:]:
+                if warning not in self._adapter_warnings:
+                    self._adapter_warnings.append(warning)
+        return self.house
+
+    def _build_house(self, snapshot: AggregatedSnapshot) -> HouseState:
+        now = datetime.now(UTC)
+        states = snapshot.states
+        meter = snapshot.meter
+        if meter is None:
+            grid = grid_state(states)
+            if grid is not None:
+                meter = meter_from_grid_state(grid, self.config.grid.phases)
+        pv_w = sum(abs(state.power_w) for state in states if state.kind is AssetKind.PV_INVERTER)
+        battery_state = self._battery_state(states)
+        ev_state = self._ev_state(states, now)
+        thermal = self._thermal_state(states)
+        ev_power = ev_state.power_w if ev_state else 0.0
+        hp_power = thermal.power_w if thermal else 0.0
+        battery_charge = max(0.0, battery_state.power_w) if battery_state else 0.0
+        battery_discharge = max(0.0, -battery_state.power_w) if battery_state else 0.0
+        net = meter.net_power_w if meter else 0.0
+        baseload = max(0.0, net + pv_w + battery_discharge - battery_charge - ev_power - hp_power)
+        return HouseState(
+            now=now,
+            meter=meter,
+            assets=states,
+            battery=battery_state,
+            ev=ev_state,
+            thermal=thermal,
+            pv_power_w=round(pv_w, 1),
+            baseload_w=round(baseload, 1),
+        )
+
+    def _battery_state(self, states: list[AssetState]) -> BatteryState | None:
+        if not self.config.battery.enabled:
+            return None
+        state = next((item for item in states if item.asset_id == self.config.battery.asset_id), None)
+        if state is None:
+            state = next((item for item in states if item.kind is AssetKind.BATTERY), None)
+        if state is None:
+            return None
+        return BatteryState(
+            asset_id=state.asset_id,
+            soc_pct=state.soc_pct if state.soc_pct is not None else 50.0,
+            capacity_kwh=self.config.battery.capacity_kwh,
+            power_w=state.power_w,
+            temperature_c=state.temperature_c,
+            online=state.online,
+            reserve_soc_pct=self.config.battery.reserve_soc_pct,
+            max_charge_w=self.config.battery.max_charge_w,
+            max_discharge_w=self.config.battery.max_discharge_w,
+            efficiency=self.config.battery.efficiency,
+            cycles_total=float(state.extra.get("cycles_total", 0.0)),
+        )
+
+    def _ev_state(self, states: list[AssetState], now: datetime) -> EvState | None:
+        if not self.config.ev.enabled:
+            return None
+        state = next((item for item in states if item.asset_id == self.config.ev.asset_id), None)
+        if state is None:
+            return None
+        extra = state.extra
+        connected = bool(extra.get("connected", state.online))
+        departure = self._next_departure(now)
+        if extra.get("departure"):
+            with contextlib.suppress(ValueError):
+                departure = ensure_utc(datetime.fromisoformat(str(extra["departure"]).replace("Z", "+00:00")))
+        soc = state.soc_pct if state.soc_pct is not None else extra.get("soc_pct")
+        ev = EvState(
+            asset_id=state.asset_id,
+            connected=connected,
+            charging=bool(extra.get("charging", state.power_w > 0)),
+            soc_pct=float(soc) if soc is not None else None,
+            target_soc_pct=float(extra.get("target_soc_pct", self.config.ev.target_soc_pct)),
+            battery_capacity_kwh=self.config.ev.battery_capacity_kwh,
+            departure=departure,
+            deadline_hard=self.config.ev.deadline_hard,
+            power_w=state.power_w,
+            current_a=float(state.current_a or 0.0),
+            phases=int(extra.get("phases", self.config.ev.phases)),
+            vehicle=str(extra.get("vehicle", self.config.ev.vehicle)),
+            tag=str(extra.get("tag", self.config.ev.tag)),
+            session_id=str(extra["session_id"]) if extra.get("session_id") else None,
+        )
+        return ev
+
+    def _thermal_state(self, states: list[AssetState]) -> ThermalState | None:
+        if not self.config.heat_pump.enabled:
+            return None
+        state = next((item for item in states if item.asset_id == self.config.heat_pump.asset_id), None)
+        if state is None:
+            state = next((item for item in states if item.kind is AssetKind.HEAT_PUMP), None)
+        if state is None:
+            return None
+        extra = state.extra
+        return ThermalState(
+            asset_id=state.asset_id,
+            buffer_temp_c=_optional_float(extra.get("buffer_temp_c")),
+            dhw_temp_c=_optional_float(extra.get("dhw_temp_c")),
+            indoor_temp_c=_optional_float(extra.get("indoor_temp_c")),
+            outdoor_temp_c=_optional_float(extra.get("outdoor_temp_c")),
+            setpoint_c=float(extra.get("setpoint_c", 20.0)),
+            buffer_setpoint_c=float(extra.get("buffer_setpoint_c", 45.0)),
+            dhw_setpoint_c=float(extra.get("dhw_setpoint_c", 55.0)),
+            on=bool(extra.get("on", state.power_w > 0)),
+            power_w=state.power_w,
+            sg_ready_state=int(extra.get("sg_ready_state", 2)),
+        )
+
+    def _next_departure(self, now: datetime) -> datetime:
+        local = now.astimezone(self.tz)
+        hour, minute = (int(part) for part in self.config.ev.departure_time.split(":"))
+        candidate = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+        if candidate <= local + timedelta(minutes=10):
+            candidate += timedelta(days=1)
+        return candidate.astimezone(UTC)
+
+    # -- prijzen en voorspellingen -------------------------------------------
+
+    def _horizon_slots(self, now: datetime) -> list[TimeSlot]:
+        start = floor_to(now, 15)
+        count = max(4, int(self.config.optimizer.horizon_h * 4))
+        return [
+            TimeSlot(start=start + timedelta(minutes=15 * index), end=start + timedelta(minutes=15 * (index + 1)))
+            for index in range(count)
+        ]
+
+    async def refresh_prices(self) -> PriceSeries:
+        now = datetime.now(UTC)
+        start = floor_to(now, 15) - timedelta(hours=1)
+        end = start + timedelta(hours=self.config.optimizer.horizon_h + 3)
+        try:
+            series = await self.price_service.get_prices(start, end)
+            self.warnings.extend(
+                warning for warning in series.warnings[-3:] if "geen marktprijs" not in warning
+            )
+        except Exception as exc:
+            logger.warning("Prijzen ophalen mislukt: %s", exc)
+            self.warnings.append(f"Prijzen ophalen mislukt: {exc}")
+            series = self.store.price_series(start, end)
+            if not series.slots:
+                engine = TariffEngine(self.config, self.tz)
+                table = self.price_service.engine.tax_table(start)
+                market = max(
+                    0.0,
+                    self.config.tariffs.fixed_import_eur_kwh / table.vat_factor
+                    - table.energy_tax_electricity_excl_vat,
+                )
+                series = engine.build(
+                    [
+                        MarketPrice(slot, slot + timedelta(minutes=15), market, self.config.tariffs.price_source)
+                        for slot in slot_grid(start, end)
+                    ],
+                    start,
+                    end,
+                )
+        if series.slots:
+            self.store.save_prices(series)
+            self.prices = series
+        return series
+
+    async def refresh_forecast(self, slots: list[TimeSlot]) -> ForecastBundle | None:
+        try:
+            bundle = await self.forecast_service.build(datetime.now(UTC), [slot.start for slot in slots])
+            self.forecast = bundle
+            self._last_forecast_at = datetime.now(UTC)
+            self.warnings.extend(bundle.warnings[-3:])
+            return bundle
+        except Exception as exc:
+            logger.warning("Voorspelling maken mislukt: %s", exc)
+            self.warnings.append(f"Voorspelling maken mislukt: {exc}")
+            return self.forecast
+
+    def _prices_for_slots(self, slots: list[TimeSlot], now: datetime) -> list[PriceSlot]:
+        lookup = {slot.start: slot for slot in self.prices.slots}
+        engine = TariffEngine(self.config, self.tz)
+        result: list[PriceSlot] = []
+        fallback_market = max(0.0, self.config.tariffs.fixed_import_eur_kwh / 1.21)
+        for slot in slots:
+            price = lookup.get(slot.start)
+            if price is None or price.end != slot.end:
+                price = engine.price_for(slot.start, slot.end, fallback_market)
+            result.append(price)
+        return result
+
+    def _forecast_arrays(self, slots: list[TimeSlot]) -> tuple[list[float], list[float], list[float]]:
+        if self.forecast is None:
+            values = [0.0 for _ in slots]
+            baseload = [default_profile_w(slot.start.astimezone(self.tz)) for slot in slots]
+            return values, baseload, [12.0 for _ in slots]
+        lookup_pv = {point.ts: point.value for point in self.forecast.pv_series.points}
+        lookup_base = {point.ts: point.value for point in self.forecast.baseload_series.points}
+        lookup_temp = dict(zip(self.forecast.slots, self.forecast.temperature_c, strict=False))
+        pv = [lookup_pv.get(slot.start, 0.0) for slot in slots]
+        baseload = [lookup_base.get(slot.start, default_profile_w(slot.start.astimezone(self.tz))) for slot in slots]
+        temps = [lookup_temp.get(slot.start, 12.0) for slot in slots]
+        return pv, baseload, temps
+
+    # -- MPC ------------------------------------------------------------------
+
+    async def run_optimizer(self) -> Plan | None:
+        now = datetime.now(UTC)
+        if not self.config.setup_completed:
+            self.optimizer_status = OptimizerStatus(
+                last_run=now,
+                next_run=now + timedelta(seconds=self.config.optimizer.interval_s),
+                strategy=self.config.optimizer.strategy,
+                error="Setup nog niet voltooid; doorloop de prijsbron-wizard.",
+                feasible=False,
+            )
+            return None
+        if not self.config.assets:
+            self.optimizer_status = OptimizerStatus(
+                last_run=now,
+                next_run=now + timedelta(seconds=self.config.optimizer.interval_s),
+                strategy=self.config.optimizer.strategy,
+                error="Geen apparaten geconfigureerd; voeg je P1-meter toe.",
+                feasible=False,
+            )
+            return None
+        slots = self._horizon_slots(now)
+        prices = self._prices_for_slots(slots, now)
+        await self.refresh_forecast(slots)
+        pv, baseload, _ = self._forecast_arrays(slots)
+        ev = self.house.ev
+        if ev is not None and not ev.connected:
+            ev = ev.model_copy(update={"departure": None, "energy_needed_kwh": 0.0})
+        data = OptimizationInput(
+            now=now,
+            slots=slots,
+            prices=prices,
+            pv_w=pv,
+            baseload_w=baseload,
+            battery=self.house.battery,
+            ev=ev,
+            thermal=self.house.thermal,
+            params=self._optimizer_params(ev),
+        )
+        started = time.perf_counter()
+        try:
+            plan = await asyncio.to_thread(self._solve, data)
+        except Exception as exc:
+            logger.exception("Optimizer mislukt")
+            self.optimizer_status = OptimizerStatus(
+                last_run=now,
+                next_run=now + timedelta(seconds=self.config.optimizer.interval_s),
+                strategy=self.config.optimizer.strategy,
+                error=str(exc),
+                feasible=False,
+            )
+            self.warnings.append(f"Optimizer mislukt: {exc}")
+            return self.plan
+        solve_ms = (time.perf_counter() - started) * 1000.0
+        plan.solve_ms = round(plan.solve_ms or solve_ms, 2)
+        self.plan = plan
+        self.optimizer_status = OptimizerStatus(
+            last_run=now,
+            next_run=now + timedelta(seconds=self.config.optimizer.interval_s),
+            last_solve_ms=plan.solve_ms,
+            solver=plan.solver,
+            feasible=plan.feasible,
+            objective_eur=plan.objective_eur,
+            strategy=plan.strategy,
+            error="" if plan.feasible else "; ".join(plan.warnings[:2]),
+            dry_run=self.config.optimizer.dry_run,
+        )
+        try:
+            self.store.save_plan(plan)
+        except Exception:
+            logger.warning("Plan opslaan mislukt", exc_info=True)
+        self.deadman.touch(now)
+        if self.config.optimizer.dry_run:
+            logger.info("MPC dry-run: plan %s, € %.4f, solver %s", plan.plan_id, plan.objective_eur, plan.solver)
+        else:
+            await self._apply_plan(plan)
+        for warning in plan.warnings[-3:]:
+            if warning not in self.warnings:
+                self.warnings.append(warning)
+        return plan
+
+    @staticmethod
+    def _solve(data: OptimizationInput) -> Plan:
+        from ..core.optimizer import optimize
+
+        return optimize(data)
+
+    def _optimizer_params(self, ev: EvState | None) -> OptimizationParams:
+        cfg = self.config
+        return OptimizationParams(
+            strategy=cfg.optimizer.strategy,
+            battery_enabled=cfg.battery.enabled and self.house.battery is not None,
+            battery_min_soc_pct=cfg.battery.min_soc_pct,
+            battery_max_soc_pct=cfg.battery.max_soc_pct,
+            battery_reserve_soc_pct=cfg.battery.reserve_soc_pct,
+            battery_degradation_eur_kwh=cfg.battery.degradation_cost_eur_kwh,
+            battery_allow_grid_charge=cfg.battery.allow_grid_charge,
+            battery_grid_charge_tax_ack=cfg.battery.grid_charge_tax_ack,
+            ev_enabled=cfg.ev.enabled and ev is not None and ev.connected,
+            ev_min_current_a=cfg.ev.min_current_a,
+            ev_max_current_a=cfg.ev.max_current_a,
+            ev_phases=cfg.ev.phases,
+            ev_voltage_v=cfg.ev.voltage_v,
+            ev_target_soc_pct=ev.target_soc_pct if ev else cfg.ev.target_soc_pct,
+            ev_departure=ev.departure if ev else None,
+            ev_deadline_hard=cfg.ev.deadline_hard,
+            ev_battery_capacity_kwh=cfg.ev.battery_capacity_kwh,
+            ev_charge_efficiency=cfg.ev.charge_efficiency,
+            heat_pump_enabled=cfg.heat_pump.enabled and self.house.thermal is not None,
+            heat_pump_max_w=cfg.heat_pump.max_power_w,
+            heat_pump_min_w=cfg.heat_pump.min_power_w,
+            heat_pump_min_run_slots=cfg.heat_pump.min_run_slots,
+            heat_pump_min_off_slots=cfg.heat_pump.min_off_slots,
+            grid_fuse_a=cfg.grid.fuse_a,
+            grid_phases=cfg.grid.phases,
+            grid_voltage_v=cfg.grid.voltage_v,
+            grid_safety_margin_a=cfg.grid.safety_margin_a,
+            inverter_grid_limit_w=inverter_grid_limit_w(cfg),
+            max_grid_import_w=cfg.grid.max_import_w,
+            max_grid_export_w=cfg.grid.max_export_w,
+            allow_export=True,
+            allow_curtailment=cfg.optimizer.allow_curtailment,
+            self_consumption_weight_eur_kwh=cfg.optimizer.self_consumption_weight_eur_kwh,
+            peak_penalty_eur_kw=cfg.optimizer.peak_penalty_eur_kw,
+            comfort_band_c=cfg.heat_pump.comfort_band_c,
+            soft_constraint_penalty_eur_kwh=cfg.optimizer.soft_constraint_penalty_eur_kwh,
+            time_limit_s=cfg.optimizer.time_limit_s,
+            mip_gap=cfg.optimizer.mip_gap,
+            use_milp=cfg.optimizer.use_milp,
+        )
+
+    async def _apply_plan(self, plan: Plan) -> None:
+        slot = plan.first_slot
+        if slot is None:
+            return
+        now = datetime.now(UTC)
+        commands: list[ControlCommand] = []
+        if self.config.ev.enabled and self.house.ev and self.house.ev.connected:
+            commands.append(
+                ControlCommand(
+                    asset_id=self.config.ev.asset_id,
+                    action=CommandAction.SET_CURRENT,
+                    value=round(slot.ev_current_a, 1),
+                    source=ControlSource.OPTIMIZER,
+                    reason=f"MPC {plan.strategy.value}",
+                    created_at=now,
+                    valid_until=slot.end,
+                )
+            )
+        if self.config.battery.enabled and self.house.battery:
+            commands.append(
+                ControlCommand(
+                    asset_id=self.config.battery.asset_id,
+                    action=CommandAction.SET_POWER,
+                    value=round(slot.battery_charge_w - slot.battery_discharge_w, 1),
+                    source=ControlSource.OPTIMIZER,
+                    reason=f"MPC {plan.strategy.value}",
+                    created_at=now,
+                    valid_until=slot.end,
+                )
+            )
+        if self.config.heat_pump.enabled and self.house.thermal:
+            commands.append(
+                ControlCommand(
+                    asset_id=self.config.heat_pump.asset_id,
+                    action=CommandAction.SET_ON_OFF,
+                    value=1.0 if slot.hp_on else 0.0,
+                    source=ControlSource.OPTIMIZER,
+                    reason=f"MPC {plan.strategy.value}",
+                    created_at=now,
+                    valid_until=slot.end,
+                )
+            )
+        pv_asset = next((asset for asset in self.config.assets if asset.kind is AssetKind.PV_INVERTER), None)
+        if pv_asset is not None:
+            commands.append(
+                ControlCommand(
+                    asset_id=pv_asset.id,
+                    action=CommandAction.CURTAIL,
+                    value=round(slot.curtail_w, 1),
+                    source=ControlSource.OPTIMIZER,
+                    reason="MPC curtailment" if slot.curtail_w > 0 else "MPC curtailment opheffen",
+                    created_at=now,
+                )
+            )
+        for command in commands:
+            if not self.gate.allow(command.asset_id, command.action.value, float(command.value or 0.0), now):
+                continue
+            result = await self.adapters.apply(command)
+            try:
+                self.store.log_command(command, result)
+            except Exception:
+                logger.debug("Commando loggen mislukt", exc_info=True)
+            if not result.ok:
+                self.warnings.append(f"Commando {command.action.value} op {command.asset_id}: {result.message}")
+
+    # -- lussen ---------------------------------------------------------------
+
+    async def _safety_loop(self) -> None:
+        interval = max(0.5, self.config.safety.interval_s)
+        while not self._stop.is_set():
+            started = time.monotonic()
+            try:
+                await self.refresh_house()
+                now = datetime.now(UTC)
+                ev = self.house.ev
+                status, commands = self.safety.evaluate(
+                    self.house.meter, ev, self.plan, self.house.assets, now
+                )
+                for command in commands:
+                    urgent = command.reason.startswith(("DLB: hoofdzekering", "DLB: niet-kritieke", "DLB: batterij"))
+                    if not urgent and not self.gate.allow(
+                        command.asset_id,
+                        command.action.value,
+                        float(command.value or 0.0),
+                        now,
+                    ):
+                        continue
+                    command.command_id = f"safe-{int(now.timestamp())}-{command.asset_id}"
+                    result = await self.adapters.apply(command)
+                    with contextlib.suppress(Exception):
+                        self.store.log_command(command, result)
+                self.safety_status = status
+                self._last_safety_at = time.monotonic()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Veiligheidslus fout")
+                self.warnings.append("Veiligheidslus fout; zie logboek.")
+            elapsed = time.monotonic() - started
+            await asyncio.sleep(max(0.1, interval - elapsed))
+
+    async def _mpc_loop(self) -> None:
+        while not self._stop.is_set():
+            started = time.monotonic()
+            try:
+                await self.refresh_house(force=True)
+                await self.run_optimizer()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("MPC-lus fout")
+                self.warnings.append("MPC-lus fout; zie logboek.")
+            elapsed = time.monotonic() - started
+            wait = max(10.0, self.config.optimizer.interval_s - elapsed)
+            self._next_mpc_at = datetime.now(UTC) + timedelta(seconds=wait)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), timeout=wait)
+
+    async def _ledger_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                now = datetime.now(UTC)
+                await self.refresh_house()
+                if time.monotonic() - self._last_sample >= max(10, self.config.ledger.sample_interval_s):
+                    self.ledger.record_snapshot(self.house.meter, self.house.assets)
+                    self._last_sample = time.monotonic()
+                for adapter in self.adapters.adapters.values():
+                    for event in adapter.drain_events():
+                        self._handle_event(event)
+                self.ledger.finalize(now)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Grootboeklus fout")
+                self.warnings.append("Grootboeklus fout; zie logboek.")
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), timeout=10.0)
+
+    def _handle_event(self, event: AdapterEvent) -> None:
+        try:
+            self.ledger.handle_event(event)
+        except Exception:
+            logger.exception("EV-event verwerken mislukt: %s", event.kind)
+
+    async def _discovery_loop(self) -> None:
+        # Achtergronddetectie: nooit automatisch een veiligheidskritieke meter
+        # koppelen; de UI toont het resultaat en de gebruiker bevestigt.
+        while not self._stop.is_set():
+            try:
+                await self.discovery.scan(timeout_s=3.0)
+                self.discovered_at = self.discovery.scanned_at
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Achtergronddiscovery mislukt")
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), timeout=300.0)
+
+    async def scan_discovery(self, subnet: str | None = None) -> list[dict[str, object]]:
+        await self.discovery.scan(subnet=subnet, timeout_s=4.0)
+        self.discovered_at = self.discovery.scanned_at
+        return [device.model_dump(mode="json") for device in self.discovery.results]
+
+    async def _watchdog_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                should_trigger, status = self.deadman.check()
+                safety_age = (
+                    time.monotonic() - self._last_safety_at if self._last_safety_at is not None else float("inf")
+                )
+                safety_limit = max(30.0, self.config.safety.interval_s * 10)
+                if safety_age > safety_limit:
+                    should_trigger = True
+                    status = status.model_copy(
+                        update={
+                            "ok": False,
+                            "triggered": True,
+                            "reason": f"veiligheidslus {safety_age:.0f} s stil",
+                        }
+                    )
+                self.watchdog_status = status
+                if should_trigger:
+                    self._safe_applied = True
+                    self.plan = None
+                    results = await self.adapters.safe_defaults()
+                    self.warnings.append("Dead-man geactiveerd: veilige standen toegepast.")
+                    logger.error("Dead-man: %s resultaten", [result.message for result in results])
+                elif not status.triggered and self._safe_applied:
+                    self._safe_applied = False
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Watchdog fout")
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), timeout=5.0)
+
+    # -- status en configuratie ----------------------------------------------
+
+    def status(self) -> RuntimeStatus:
+        self.warnings = self.warnings[-200:]
+        warnings: list[str] = []
+        for warning in (self.warnings + self._adapter_warnings)[-25:]:
+            if warning not in warnings:
+                warnings.append(warning)
+        return RuntimeStatus(
+            started_at=self.started_at,
+            now=datetime.now(UTC),
+            setup_required=not self.config.setup_completed,
+            mode=self.mode,
+            demo=self.demo,
+            strategy=self.config.optimizer.strategy,
+            house=self.house,
+            optimizer=self.optimizer_status,
+            safety=self.safety_status,
+            watchdog=self.watchdog_status,
+            adapters=self.adapters.health_map(),
+            warnings=warnings,
+            version=VERSION,
+        )
+
+    def latest_plan(self) -> Plan | None:
+        if self.plan is not None:
+            return self.plan
+        return self.store.latest_plan()
+
+    def update_config(self, config: HemsConfig) -> bool:
+        """Pas niet-adapterinstellingen live toe. Retourneert True als herstart nodig is."""
+        old_adapters = [
+            (adapter.id, adapter.type, adapter.enabled, repr(sorted(adapter.options.items())))
+            for adapter in self.config.adapters
+        ]
+        old_assets = [(asset.id, asset.adapter, asset.kind) for asset in self.config.assets]
+        new_adapters = [
+            (adapter.id, adapter.type, adapter.enabled, repr(sorted(adapter.options.items())))
+            for adapter in config.adapters
+        ]
+        new_assets = [(asset.id, asset.adapter, asset.kind) for asset in config.assets]
+        restart = old_adapters != new_adapters or old_assets != new_assets
+        self.config = config
+        self.tz = ZoneInfo(config.site.timezone or DEFAULT_TZ.key)
+        self.price_service = PriceService(config, self.tz)
+        self.forecast_service = ForecastService(config, self.store)
+        self.safety = SafetyController(config)
+        self.gate = CommandGate(config.safety.write_throttle_s)
+        self.ledger.config = config
+        self.ledger.ev_costs.config = config
+        self.restart_required = restart
+        return restart
+
+    async def apply_config(self, config: HemsConfig) -> bool:
+        """Pas configuratie live toe en herlaad adapters zonder app-herstart."""
+        needs_reload = self.update_config(config)
+        if not needs_reload:
+            return False
+        try:
+            await self.adapters.safe_defaults()
+        except Exception as exc:
+            self.warnings.append(f"Veilige stand voor adapterherlaad mislukt: {exc}")
+        async with self._read_lock:
+            errors = await self.adapters.reload(config)
+        self.warnings.extend(errors)
+        self.restart_required = False
+        self.deadman.touch()
+        self._last_house_read = 0.0
+        try:
+            await self.refresh_house(force=True)
+        except Exception as exc:
+            self.warnings.append(f"Huistoestand na adapterherlaad mislukt: {exc}")
+        return False
+
+
+def _optional_float(value: Any) -> float | None:
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None

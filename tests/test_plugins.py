@@ -18,8 +18,6 @@ from hems.core.domain import (
 from hems.core.ledger import LedgerStore
 from hems.core.timeutil import UTC
 from hems.plugins.alfen.adapter import AlfenAdapter
-from hems.plugins.deye.adapter import DeyeAdapter
-from hems.plugins.deye.profiles import profile_for
 from hems.plugins.homewizard_p1.adapter import HomeWizardP1Adapter
 from hems.plugins.homewizard_p1.discovery import _device_from_props
 from hems.plugins.homewizard_p1.models import normalize_v1_measurement, parse_measurement
@@ -32,7 +30,6 @@ from hems.storage.database import Database
 def test_plugin_registry_contains_all_builtins() -> None:
     plugins = get_plugins()
     assert set(plugins) == {
-        "deye",
         "alfen",
         "homewizard_p1",
         "raedian",
@@ -349,41 +346,6 @@ def test_adapter_warnings_clear_after_recovery(tmp_path) -> None:
     runtime._adapter_warnings = []
     assert "nog geen HomeWizard-meting" not in runtime.status().warnings
 
-
-def test_deye_profile_and_read_only_states() -> None:
-    profile = profile_for("deye-sun-12k-sg05lp3-eu-sm2")
-    assert profile is not None
-    assert profile.decode("battery_soc", [87]) == 87
-    assert profile.decode("battery_voltage", [5120]) == 51.2
-    assert profile.decode("battery_power", [0xFFFF]) == 1
-
-    adapter_config = AdapterConfig(
-        id="deye", type="deye", enabled=True,
-        options={"host": "192.0.2.10", "profile": profile.id, "transport": "solarman_v5"},
-    )
-    pv = AssetConfig(id="pv", name="PV", kind=AssetKind.PV_INVERTER, adapter="deye", limits=AssetLimits(phases=3))
-    battery = AssetConfig(id="battery", name="Battery", kind=AssetKind.BATTERY, adapter="deye", limits=AssetLimits(phases=1))
-    adapter = DeyeAdapter(adapter_config, [pv, battery])
-    adapter._values = {"pv1_power": 1000, "pv2_power": 500, "battery_power": 800, "battery_soc": 76, "battery_voltage": 51.2}
-    adapter._raw_values = {"battery_soc": [76], "pv1_power": [1000]}
-    import asyncio
-    from datetime import datetime
-
-    from hems.core.timeutil import UTC
-
-    adapter._last_ok = datetime.now(UTC)
-    snapshot = asyncio.run(adapter.read())
-    assert snapshot.meter is None
-    pv_state = next(state for state in snapshot.states if state.kind is AssetKind.PV_INVERTER)
-    battery_state = next(state for state in snapshot.states if state.kind is AssetKind.BATTERY)
-    assert pv_state.power_w == 1500
-    assert battery_state.power_w == 800
-    assert battery_state.soc_pct == 76
-    diagnostics = adapter.diagnostics()
-    assert diagnostics["plugin"] == "deye"
-    assert any(point["raw"] == [76] for point in diagnostics["points"])
-
-
 def test_setup_categories_and_models(tmp_path) -> None:
     settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'setup.db'}")
     store = LedgerStore(Database(settings.resolved_database_url))
@@ -391,112 +353,11 @@ def test_setup_categories_and_models(tmp_path) -> None:
     client = TestClient(create_app(runtime, settings, store, start_runtime=False))
     with client:
         categories = client.get("/api/setup/categories").json()["categories"]
-        assert any(item["id"] == "hybrid_inverter" for item in categories)
-        plugins = client.get("/api/setup/plugins?category=hybrid_inverter").json()["plugins"]
-        assert [item["id"] for item in plugins] == ["deye"]
-        models = client.get("/api/setup/plugins/deye/models").json()
-        assert models["models"][0]["id"] == "deye-sun-12k-sg05lp3-eu-sm2"
-
-
-def test_setup_complete_deye_creates_pv_and_battery(tmp_path) -> None:
-    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'deye-setup.db'}")
-    store = LedgerStore(Database(settings.resolved_database_url))
-    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
-    config.setup_completed = True
-    runtime = HemsRuntime(settings, config, store)
-    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
-    with client:
-        response = client.post(
-            "/api/setup/complete",
-            json={
-                "plugin_id": "deye",
-                "model": "deye-sun-12k-sg05lp3-eu-sm2",
-                "profile": "deye-sun-12k-sg05lp3-eu-sm2",
-                "transport": "modbus_tcp",
-                "host": "127.0.0.1",
-                "port": 1,
-                "unit_id": 1,
-                "inverter_grid_fuse_a": 16,
-                "inverter_grid_limit_a": 15,
-                "inverter_load_fuse_a": 20,
-                "inverter_load_limit_a": 18,
-                "inverter_load_phases": 3,
-            },
-        )
-        assert response.status_code == 200
-        data = response.json()
-        assert data["ok"] is True
-        assert set(data["assets"]) == {"pv", "battery"}
-        assert runtime.config.battery.enabled is True
-        adapter = next(item for item in runtime.config.adapters if item.id == data["adapter_id"])
-        assert adapter.type == "deye"
-        assert adapter.options["profile"] == "deye-sun-12k-sg05lp3-eu-sm2"
-        assert adapter.options["inverter_grid_limit_a"] == 15
-        assert adapter.options["inverter_load_fuse_a"] == 20
-
-
-def test_deye_ct_meter_uses_three_phase_values() -> None:
-    profile = profile_for("deye-sun-12k-sg05lp3-eu-sm2")
-    assert profile is not None
-    config = AdapterConfig(
-        id="deye", type="deye", enabled=True,
-        options={"host": "192.0.2.10", "profile": profile.id, "transport": "modbus_tcp", "ct_as_grid_meter": True},
-    )
-    grid = AssetConfig(id="grid_deye", name="Deye CT", kind=AssetKind.GRID_METER, adapter="deye", limits=AssetLimits(phases=3))
-    adapter = DeyeAdapter(config, [grid])
-    adapter._values = {
-        "grid_power": 1500,
-        "grid_l1_power": 500, "grid_l2_power": 600, "grid_l3_power": 400,
-        "grid_l1_voltage": 230.0, "grid_l2_voltage": 231.0, "grid_l3_voltage": 229.0,
-    }
-    import asyncio
-    from datetime import datetime
-
-    from hems.core.timeutil import UTC
-
-    adapter._last_ok = datetime.now(UTC)
-    snapshot = asyncio.run(adapter.read())
-    assert snapshot.meter is not None
-    assert snapshot.meter.power_import_w == 1500
-    assert snapshot.meter.phases == 3
-    assert snapshot.meter.current_l1_a > 2
-    assert any(state.kind is AssetKind.GRID_METER for state in snapshot.states)
-
-
-def test_setup_complete_deye_ct_adds_grid_asset(tmp_path) -> None:
-    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'deye-ct.db'}")
-    store = LedgerStore(Database(settings.resolved_database_url))
-    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
-    config.setup_completed = True
-    runtime = HemsRuntime(settings, config, store)
-    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
-    with client:
-        response = client.post(
-            "/api/setup/complete",
-            json={
-                "plugin_id": "deye",
-                "model": "deye-sun-12k-sg05lp3-eu-sm2",
-                "profile": "deye-sun-12k-sg05lp3-eu-sm2",
-                "transport": "modbus_tcp",
-                "host": "127.0.0.1",
-                "port": 1,
-                "ct_as_grid_meter": True,
-            },
-        )
-        assert response.status_code == 200
-        data = response.json()
-        assert "grid_deye" in data["assets"]
-        adapter = next(item for item in runtime.config.adapters if item.id == data["adapter_id"])
-        assert adapter.options["ct_as_grid_meter"] is True
-        assert runtime.config.asset("grid_deye") is not None
-
-
-def test_deye_ct_has_priority_over_p1() -> None:
-    from hems.plugins.homewizard_p1.adapter import HomeWizardP1Adapter
-
-    assert DeyeAdapter.meter_priority > HomeWizardP1Adapter.meter_priority
-    assert HomeWizardP1Adapter.meter_priority > 0
-
+        assert any(item["id"] == "grid_meter" for item in categories)
+        plugins = client.get("/api/setup/plugins?category=grid_meter").json()["plugins"]
+        assert [item["id"] for item in plugins] == ["homewizard_p1"]
+        models = client.get("/api/setup/plugins/homewizard_p1/models").json()
+        assert models["models"]
 
 def test_homewizard_diagnostics_redacts_token() -> None:
     adapter_config = AdapterConfig(
@@ -521,47 +382,6 @@ def test_diagnostics_api_redacts_and_returns_404(tmp_path) -> None:
         assert response.status_code == 200
         assert response.json()["adapters"] == {}
         assert client.get("/api/diagnostics/onbekend").status_code == 404
-
-
-def test_setup_update_changes_ip_and_ct(tmp_path) -> None:
-    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'deye-update.db'}")
-    store = LedgerStore(Database(settings.resolved_database_url))
-    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
-    config.setup_completed = True
-    runtime = HemsRuntime(settings, config, store)
-    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
-    with client:
-        added = client.post(
-            "/api/setup/complete",
-            json={
-                "plugin_id": "deye",
-                "model": "deye-sun-12k-sg05lp3-eu-sm2",
-                "profile": "deye-sun-12k-sg05lp3-eu-sm2",
-                "transport": "modbus_tcp",
-                "host": "127.0.0.1",
-                "port": 1,
-                "ct_as_grid_meter": True,
-            },
-        ).json()
-        adapter_id = added["adapter_id"]
-        updated = client.put(
-            f"/api/setup/devices/{adapter_id}",
-            json={
-                "plugin_id": "deye",
-                "model": "deye-sun-12k-sg05lp3-eu-sm2",
-                "profile": "deye-sun-12k-sg05lp3-eu-sm2",
-                "transport": "modbus_tcp",
-                "host": "192.0.2.20",
-                "port": 502,
-                "ct_as_grid_meter": False,
-            },
-        )
-        assert updated.status_code == 200
-        adapter = next(item for item in runtime.config.adapters if item.id == adapter_id)
-        assert adapter.options["host"] == "192.0.2.20"
-        assert adapter.options["ct_as_grid_meter"] is False
-        assert not any(asset.adapter == adapter_id and asset.kind is AssetKind.GRID_METER for asset in runtime.config.assets)
-
 
 def test_raedian_state_mapping() -> None:
     config = AdapterConfig(
@@ -698,61 +518,4 @@ def test_alfen_state_mapping() -> None:
     assert state.extra["connected"] is True
     assert state.extra["charging"] is True
     assert state.phases == 3
-
-
-def test_deye_register_block_read() -> None:
-    config = AdapterConfig(
-        id="deye", type="deye", enabled=True,
-        options={"host": "192.0.2.10", "profile": "deye-sun-12k-sg05lp3-eu-sm2", "transport": "modbus_tcp"},
-    )
-    adapter = DeyeAdapter(config, [])
-    class FakeTransport:
-        async def read_holding(self, address: int, count: int) -> list[int]:
-            assert address == 1100
-            assert count == 4
-            return [1, 2, 3, 4]
-    adapter._transport = FakeTransport()
-    import asyncio
-    assert asyncio.run(adapter.read_register_block(1100, 4)) == [1, 2, 3, 4]
-
-
-
-
-
-def test_deye_inverter_limits_in_diagnostics() -> None:
-    config = AdapterConfig(
-        id="deye", type="deye", enabled=True,
-        options={
-            "profile": "deye-sun-12k-sg05lp3-eu-sm2",
-            "inverter_grid_fuse_a": 16,
-            "inverter_grid_limit_a": 15,
-            "inverter_load_fuse_a": 20,
-            "inverter_load_limit_a": 18,
-            "inverter_load_phases": 3,
-        },
-    )
-    adapter = DeyeAdapter(config, [])
-    limits = adapter.diagnostics()["inverter_limits"]
-    assert limits["grid_limit_a"] == 15
-    assert limits["load_limit_a"] == 18
-    assert limits["grid_fuse_a"] == 16
-    assert limits["load_fuse_a"] == 20
-
-
-def test_deye_load_phase_registers_in_profile() -> None:
-    profile = profile_for("deye-sun-12k-sg05lp3-eu-sm2")
-    assert profile is not None
-    expected = {
-        "load_l1_power": 650,
-        "load_l2_power": 651,
-        "load_l3_power": 652,
-        "load_l1_voltage": 644,
-        "load_l2_voltage": 645,
-        "load_l3_voltage": 646,
-    }
-    for key, address in expected.items():
-        point = profile.point(key)
-        assert point is not None
-        assert point.address == address
-
 

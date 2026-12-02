@@ -1,0 +1,1229 @@
+# Changelog
+
+Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
+[Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
+
+## [1.27.0] — 2026-12-01
+
+### Verwijderd
+
+- Alle Deye-aansturing is verwijderd:
+  - Remote Mode;
+  - native batterijmodi;
+  - TOU-schrijfacties;
+  - mode-test-API's en testknoppen;
+  - optimizer-koppeling naar Deye-modi.
+- De Deye-plugin en het profiel zijn weer **read-only**.
+
+### Behouden
+
+- pluginstructuur, modelprofielen, transports en adaptercontract;
+- volledige metingen van PV, net, load, batterij en temperatuur;
+- registerblok uitlezen in de diagnostiek.
+
+Een nieuwe communicatielaag tussen planner en plugin wordt apart opgebouwd.
+
+## [1.26.1] — 2026-12-01
+
+### Opgelost
+
+- TOU-ontlading gebruikt nu `142 = 2` (Zero Export to CT) en de actieve
+  TOU-slotflag `172 = 34` (Sell). Met `142 = 0` negeert de Deye de
+  TOU-ontlaadprogramma’s.
+- Hold probeert register `166` niet meer te wijzigen. De Deye accepteert die
+  SOC-waarde niet; hold gebruikt `109 = 0`, TOU-power 0 en de actieve slotflag.
+- De mode-test geeft nu readbacks van `109`, `127`, `128`, `130`, `142`,
+  `146`, `154`, `166` en `172`.
+- Na een test wordt 6 seconden gewacht voordat self-consumption wordt gemeten.
+
+## [1.26.0] — 2026-12-01
+
+### Gewijzigd
+
+- Deye-batterijsturing heeft nu exact zes modi:
+  - `self_consumption`
+  - `hold`
+  - `max_charge`
+  - `charge`
+  - `max_discharge`
+  - `discharge`
+- De modi gebruiken het actieve TOU-tijdslot en laten de overige vijf zoveel
+  mogelijk staan.
+- `charge`/`max_charge` schrijven `108`, `128`, `127`, `130` en de actieve
+  TOU-slot-power/SOC/charge-enable.
+- `discharge`/`max_discharge` schrijven `109`, `142=0`, de actieve
+  TOU-slot-power en floor-SOC.
+- De optimizer kiest automatisch tussen de zes modi op basis van plan,
+  EV-vloer en batterijreserve.
+- De losse testknoppen in de diagnostiek gebruiken de nieuwe modi en geven per
+  test JSON met gemeten batterijvermogen.
+
+## [1.25.6] — 2026-12-01
+
+### Gewijzigd
+
+- De charge-test laat de bestaande TOU-power (`154–159`) nu ongemoeid. Alleen
+  `146 = 0` schakelt TOU tijdens laden uit.
+- De test wacht nu op het gevraagde vermogen in plaats van op het eerste
+  positieve/negatieve meetpunt. Daardoor wordt hij niet meer voortijdig
+  hersteld voordat de Deye kan doorrampen.
+- Na de test gaat de Deye nog steeds naar self-consumption; daarbij worden
+  TOU-power en TOU-enable bewust op 0 gezet om oude 11 kW-vensters te neutraliseren.
+
+## [1.25.5] — 2026-12-01
+
+### Opgelost
+
+- `charge_to_soc` zet nu `172 = 1` (grid charge enable voor TOU-slot 1).
+  Je oude waarde `172 = 2` schakelde alleen generator-laden in, waardoor
+  netladen niet startte.
+- De charge- en TOU-tests controleren nu ook of het gemeten vermogen
+  minimaal 50% van het gevraagde vermogen haalt. Een TOU-test van 2 kW
+  slaagt dus niet meer bij −721 W.
+- Na een test wordt `172` teruggezet naar de snapshotwaarde.
+
+## [1.25.4] — 2026-12-01
+
+### Opgelost
+
+- Modustests wachten nu echt op het batterijvermogen in plaats van één meting
+  na 8 seconden. De Deye heeft enkele seconden nodig voordat een mode zichtbaar
+  wordt.
+- `hold_discharge` wacht tot ontladen stopt; charge/TOU wachten op het
+  verwachte teken van het batterijvermogen.
+- Na elke test gaat de Deye expliciet naar **self-consumption**:
+  `142=2`, `141=1`, `145=1`, `130=0`, `146=0`, TOU-power 0 en `109=max`.
+- `normal` betekent nu echt self-consumption; de oude snapshot wordt alleen
+  via **Herstel** of bij stoppen teruggezet.
+
+## [1.25.3] — 2026-12-01
+
+### Opgelost
+
+- Deye TOU-tijden worden op 5 minuten afgerond. De inverter slaat `1757`
+  bijvoorbeeld op als `1755`; de readback faalt daardoor niet meer.
+- `hold_discharge` zet nu ook de TOU-ontlaadpower (`154–159`) op 0. De
+  bestaande TOU-windows met 11 kW forceerden anders ontlading ondanks
+  `109 = 0`.
+- `charge_to_soc` zet TOU-ontlading uit en zero't `154–159` voordat grid-laden
+  wordt gestart.
+- De losse modustests controleren nu het werkelijke batterijvermogen en
+  readback per modus.
+
+## [1.25.2] — 2026-12-01
+
+### Gewijzigd
+
+- De volledige sweep-knop is vervangen door losse testknoppen:
+  - **Test normaal**
+  - **Test hold**
+  - **Test laden**
+  - **Test TOU-ontladen**
+  - **Herstel**
+- Elke test heeft een instelbare duur en vermogen en geeft één JSON-resultaat.
+- De test herstelt automatisch na afloop.
+- Nieuwe API: `POST /api/diagnostics/{adapter_id}/mode-test`.
+
+## [1.25.1] — 2026-12-01
+
+### Opgelost
+
+- De volledige Deye-sweep gebruikt nu de juiste controllervelden
+  `test_progress` en `test_result`. De UI bleef eerder op “starten” staan
+  omdat zij nog naar `full_test_*` zocht.
+- De voortgangsfase wordt nu correct getoond tijdens snapshot, normal,
+  hold, charge, TOU en restore.
+
+## [1.25.0] — 2026-12-01
+
+### Herbouwd
+
+- Deye-plugin opgesplitst in een schone **adapter** en **batterijcontroller**.
+- Alle Remote-Mode-code is verwijderd. Er blijft één native controller over:
+  - `normal`
+  - `hold_discharge`
+  - `charge_to_soc`
+  - `tou_discharge`
+- Eén gedeelde Modbus-lock voorkomt races tussen pollen en schrijven.
+- Snapshot/restore omvat nu ook work mode en het volledige TOU-blok.
+- Profiel staat op read/write; schrijven blijft per adapter opt-in.
+- Eén **Volledige Deye-sweep** test profiel, verbinding, snapshot, normal,
+  hold, charge, TOU en herstel.
+- Oude Remote-Mode-API's en testknoppen zijn verwijderd.
+
+### Belangrijk
+
+- Geen externe watchdog.
+- TOU/work-mode blijft coarse en moet op hardware worden gevalideerd.
+## [1.24.2] — 2026-12-01
+
+### Opgelost
+
+- De volledige Deye-sweep wordt nu via `/diagnostics/{id}` gevolgd in plaats
+  van `/native-status`; daardoor verdwijnt het valse “duurt te lang” nadat de
+  test al klaar is.
+- De sweep publiceert nu een voortgangsfase: `snapshot`, `normal`,
+  `hold_discharge`, `charge`, `tou_discharge`, `restore`, `done`.
+- De UI toont de actieve fase tijdens het wachten.
+
+## [1.24.1] — 2026-12-01
+
+### Toegevoegd
+
+- Eén knop **Volledige Deye-sweep** in de diagnostiek.
+- De sweep test achtereenvolgens:
+  - profiel read/write;
+  - verbinding en snapshot;
+  - normal;
+  - hold_discharge;
+  - charge_to_soc;
+  - TOU-ontlading;
+  - herstel van alle registers.
+- Het resultaat is één JSON-object met per test `ok`, readbackwaarden en
+  gemeten batterijvermogen.
+
+## [1.24.0] — 2026-12-01
+
+### Toegevoegd
+
+- Deye TOU-ontlading in kostenminimalisatie:
+  - work mode `142 = 0` (Selling First / Export First);
+  - TOU-venster met `148/149`, power `154` en floor-SoC `166`;
+  - max. ontlaadstroom blijft via `109` begrensd;
+  - na het venster worden work mode en TOU-snapshot hersteld.
+- De optimizer kiest bij export-discharge in kostenminimalisatie voor deze
+  TOU-modus in plaats van Remote Mode.
+- Deye-profiel staat nu op `read_only: false`; schrijven blijft per adapter
+  opt-in via **Profiel read/write · native batterijsturing**.
+- Remote-Mode-ontlaadtest is uit de UI verwijderd; gebruik de TOU-regeling.
+
+### Belangrijk
+
+- TOU schrijft naar flash: alleen bij een gewijzigd venster.
+- Zonder externe watchdog kan een crash tijdens een exportvenster de work mode
+  en TOU actief laten.
+- TOU-vensters moeten op echte hardware worden gevalideerd.
+## [1.23.1] — 2026-12-01
+
+### Opgelost
+
+- De Remote-Mode-activatie wacht nu op de Deye in plaats van direct
+  `1100` terug te lezen. Een readback van `0` is niet meer fataal; het
+  werkelijke batterijvermogen bepaalt of de ontlaadtest slaagt.
+- De ontlaadtest probeert het setpoint ook als `1100` kortstondig `0`
+  teruggeeft.
+
+## [1.23.0] — 2026-12-01
+
+### Gewijzigd (breaking)
+
+- **Laadvergoeding en ERE zijn nu volledig gescheiden.**
+  - Nieuwe configuratiesectie `compensation` met `enabled`, `mode`,
+    `rate_eur_kwh`, `dynamic_surcharge_eur_kwh`, `dynamic_surcharge_pct`,
+    `dynamic_interval`, `backup_rate_eur_kwh` en `require_mid_meter`.
+  - `ere` bevat alleen nog de Joulo-koppeling (`provider`, `api_token`,
+    `base_url`, `price_url`, `refresh_interval_s`).
+  - Bestaande configuratie wordt bij het laden automatisch gemigreerd; oude
+    `ere.*`-velden (inclusief `dynamic_vat_pct`) verhuizen naar
+    `compensation.*`.
+- Grootboek en database: `ev_sessions.ere_eur` wordt `compensation_eur` en
+  `ere_credits` wordt `compensation_credits`. Bestaande SQLite- en
+  PostgreSQL-data wordt bij het openen omgedoopt; waarden en rijen blijven
+  behouden.
+- API: `POST /api/ere/compensation` is nu `POST /api/compensation/preview`.
+  De declaratieparameter `apply_ere` is `apply_compensation`; sessies en
+  declaraties leveren `compensation_eur` in plaats van `ere_eur`.
+- UI: de laadvergoeding staat nu vóór de ERE-koppeling en heeft eigen labels.
+  De declaratie toont **Laadvergoeding** in plaats van ERE.
+- Home Assistant App-opties `ere_rate` en `ere_enabled` heten nu
+  `compensation_rate` en `compensation_enabled`.
+
+### Belangrijk
+
+- Dit is een breaking change voor externe API-consumenten en voor
+  `config.json`-velden. De app migreert bestaande configuratie en databases
+  automatisch; maak voor de zekerheid een back-up van `config.json` en de
+  database.
+- De ERE-koppeling met Joulo leest alleen positie, openstaande verkopen en
+  marktprijs. Zij beïnvloedt de laadvergoeding niet meer.
+
+## [1.22.3] — 2026-12-01
+
+### Opgelost
+
+- De ontlaadtest gebruikt nu de bewezen Deye Remote-Mode-volgorde:
+  `1105 = 2`, `1101 = 3600`, `1100` vroeg in de reeks en daarna `1109`.
+  De vorige volgorde (`1105 = 5`, `1110 = 0`) activeerde de ontlading niet.
+- `1109` wordt bij het herstellen via een korte wiggle (`1 → 0`) vrijgegeven.
+- De test controleert na enkele seconden het werkelijke batterijvermogen en
+  rapporteert nu **pass/fail** in plaats van alleen “test gestart”.
+- De UI pollt de teststatus en toont het eindresultaat.
+
+## [1.22.2] — 2026-12-01
+
+### Gewijzigd
+
+- Het ERE-vergoedingsveld **Btw op vergoeding (%)** heet nu
+  **Toeslagpercentage (%)**. De berekening blijft
+  `(marktprijs + vaste toeslag) × (1 + toeslagpercentage)`.
+- Het configuratieveld `ere.dynamic_vat_pct` is hernoemd naar
+  `ere.dynamic_surcharge_pct`. Een bestaande opgeslagen waarde wordt bij het
+  laden automatisch omgezet.
+- Het standaardpercentage is nu `0` in plaats van `21`, zodat een nieuwe
+  installatie zonder toeslagpercentage start.
+- De preview-API `POST /api/ere/compensation` geeft `surcharge_pct` terug in
+  plaats van `vat_pct`.
+
+## [1.22.1] — 2026-12-01
+
+### Toegevoegd
+
+- Twee Deye-testknoppen in de diagnostiek:
+  - **Test laden 1 min** met de maximale ingestelde grid-laadstroom.
+  - **Test ontladen 1 min** met de maximale ingestelde ontlaadstroom.
+- De ontlaadtest gebruikt Deye Remote Mode met register `1109`
+  (0,1%-eenheden van het nominale vermogen); daarna wordt de native snapshot
+  hersteld.
+- Nieuw endpoint `POST /api/diagnostics/{adapter_id}/native-test`.
+
+### Opmerking
+
+- De test duurt standaard 60 seconden en herstelt daarna automatisch.
+- Zonder externe watchdog blijft een harde crash tijdens de test een risico.
+
+## [1.22.0] — 2026-12-01
+
+### Toegevoegd
+
+- Deye native batterijsturing met drie modi:
+  - `normal`
+  - `hold_discharge`
+  - `charge_to_soc`
+- De optimizer kiest voor een Deye-batterij nu een native modus in plaats van
+  een niet-ondersteund exact vermogen.
+- EV-instelling **Batterij-ontlaadvloer voor EV (%)**: de EV mag de batterij
+  gebruiken tot deze SOC; daaronder wordt ontladen geblokkeerd.
+- Snapshot/restore van Deye-registers `109`, `127`, `128`, `130` en `146`.
+- Diagnostiek-API en UI voor native modus, status en herstel.
+- Native sturing is per Deye-adapter opt-in en standaard uit.
+
+### Belangrijk
+
+- Er is nog **geen externe watchdog**. Bij een harde crash kan de laatste
+  native modus actief blijven. Schakel dit daarom alleen in als je dat risico
+  bewust accepteert.
+- De Deye-plugin blijft zonder native opt-in volledig read-only.
+
+## [1.21.3] — 2026-11-29
+
+### Toegevoegd
+
+- In de laadvergoedingswizard staat nu een **actuele vergoeding** per kWh.
+- De preview gebruikt de marktprijs van het huidige uur of kwartier en werkt
+  direct met nog niet opgeslagen invullingen.
+- Toont bij dynamisch: marktprijs, toeslag, btw-factor en of het back-uptarief
+  actief is.
+- Nieuw endpoint `POST /api/ere/compensation`.
+
+## [1.21.2] — 2026-11-29
+
+### Gewijzigd
+
+- ERE-koppeling en laadvergoeding zijn nu twee aparte setups:
+  - **ERE via Joulo**: Verbinden → Toegang → Status.
+  - **Laadvergoeding**: Model → Controleren.
+- Beide hebben een eigen **Huidige setup**-kaart en **Wijzig**-knop.
+- De ERE-samenvatting toont geen vergoedingsvelden meer; de vergoeding heeft
+  een eigen samenvatting.
+
+## [1.21.1] — 2026-11-29
+
+### Gewijzigd
+
+- De toegangscode-optie is uit de Home Assistant App verwijderd en de App leest
+  `auth_token` niet meer uit de App-opties. Een oude optiewaarde veroorzaakt
+  daardoor geen loginprompt meer. `HEMS_AUTH_TOKEN` blijft optioneel beschikbaar
+  voor Docker.
+- E-Flux-vergoeding heeft nu een expliciete marktprijsinterval-keuze
+  (**per uur** of **per kwartier**).
+- De ERE-uitleg maakt duidelijk dat de marktprijs exclusief btw/opslag is, waar
+  de vaste toeslag en btw voor dienen, en wanneer het back-uptarief wordt
+  gebruikt.
+
+## [1.21.0] — 2026-11-29
+
+### Toegevoegd
+
+- **Vergoedingen & ERE** vervangt de oude ERE/declaratie-ingang.
+- E-Flux-vergoedingsmodel:
+  - vast tarief per kWh;
+  - dynamisch: (uurmarktprijs + vaste toeslag) × (1 + btw);
+  - vast back-uptarief bij ontbrekende of nul marktprijs;
+  - negatieve marktprijs = €0 energiedeel, toeslag en btw blijven gelden.
+- Vergoeding wordt per EV-sessie tijdsgewogen berekend en als ERE-credit
+  opgeslagen.
+- Wizardstap **Vergoeding** toegevoegd; de samenvatting toont het gekozen model.
+
+## [1.20.8] — 2026-11-29
+
+### Gewijzigd
+
+- Na een geslaagde Joulo-koppeling toont de ERE-pagina nu dezelfde
+  **Huidige setup**-kaart als de contractwizard.
+- De wizard wordt ingeklapt zodra een token is opgeslagen; **Wijzig setup**
+  opent hem weer.
+- De samenvatting toont de automatische koppeling en het automatische boekjaar.
+
+## [1.20.7] — 2026-11-29
+
+### Opgelost
+
+- **Test & ververs** slaat nu eerst de configuratie op, zodat een nieuw
+  ingevulde Joulo-token direct wordt gebruikt. Voorheen werd de oude,
+  opgeslagen token getest.
+- **Opslaan** blijft alleen opslaan; **Test & ververs** doet opslaan +
+  ophalen in één actie.
+
+## [1.20.6] — 2026-11-29
+
+### Opgelost
+
+- **Test & ververs** verstuurt nu een POST naar `/api/ere/refresh`; de knop
+  gaf eerder “Method Not Allowed”.
+- De ERE-status toont ook geblokkeerde ERE en de reden.
+- De Joulo-koppeling is end-to-end getest met de echte API: positie, energie
+  en config-tokenredactie werken.
+
+## [1.20.5] — 2026-11-29
+
+### Gewijzigd
+
+- De aparte **Test Joulo**-knop is samengevoegd met **ERE verversen** tot
+  **Test & ververs**. Eén actie controleert de token en haalt direct de
+  ERE-positie, energie en marktprijs op.
+- Het overbodige `/api/ere/test`-endpoint is verwijderd.
+
+## [1.20.4] — 2026-11-29
+
+### Gewijzigd
+
+- Het ERE-boekjaar wordt automatisch bepaald op het huidige kalenderjaar.
+  Het handmatige boekjaarveld is uit de wizard verwijderd.
+- Bestaande boekjaarwaarden worden bij opslaan op `null` gezet.
+
+## [1.20.3] — 2026-11-29
+
+### Opgelost
+
+- De Joulo-client gebruikte de basis-URL met een absolute pad; daardoor werd
+  `/functions/v1/api` weggekapt en gingen requests naar de verkeerde URL.
+  De volledige API-URL wordt nu correct opgebouwd.
+- ERE is altijd ingeschakeld; de verplichte checkbox is verwijderd. Bestaande
+  configuraties worden bij opslaan automatisch op `enabled = true` gezet.
+- `Bearer `-tokens en `jpt_`-tokens werken beide.
+
+## [1.20.2] — 2026-11-29
+
+### Opgelost
+
+- Joulo-tokens worden genormaliseerd: zowel `jpt_...` als
+  `Bearer jpt_...` werkt. Voorheen werd `Bearer` dubbel toegevoegd.
+- De ERE-status haalt nu ook de Joulo-energietotalen op (MID-kWh, totaal-kWh
+  en ERE-credits).
+
+## [1.20.1] — 2026-11-29
+
+### Gewijzigd
+
+- De ERE-pagina is omgebouwd naar dezelfde wizardstijl als de contractwizard:
+  **Verbinden → Toegang → Status**.
+- De handmatige ERE-tariefinvoer en handmatige providerkeuze zijn uit de UI
+  verwijderd. De bestaande `rate_eur_kwh` blijft alleen als compatibiliteitsveld
+  bestaan en wordt bij opslaan op `0` gezet.
+- De ERE-status toont nu of Joulo gekoppeld is en de ERE-wizard heeft een
+  eigen opslaan/test/ververs-flow.
+
+## [1.20.0] — 2026-11-29
+
+### Toegevoegd
+
+- **Joulo ERE-integratie**: persoonlijke API-token, ERE-position, marktprijs,
+  token-test en verversen.
+- Instellingenpagina **ERE en declaratie** met Joulo-token, API-URL,
+  verversinterval en boekjaar.
+- API: `/api/ere`, `/api/ere/refresh`, `/api/ere/test`, `/api/ere/price`.
+- De Joulo-token wordt door de config-API geredigeerd; een lege token bij
+  opslaan behoudt de bestaande token.
+
+### Opmerking
+
+- De ERE-data wordt op verzoek en met cache opgehaald; er is nog geen
+  periodieke achtergrondtaak.
+- Het ERE-tarief en de declaratieberekening blijven de bestaande lokale
+  configuratie gebruiken.
+
+## [1.19.4] — 2026-11-29
+
+### Opgelost
+
+- De Deye-preview in de setupwizard toont nu **alle** meetwaarden in plaats van
+  alleen de eerste 12.
+- Load L1/L2/L3-spanning, -vermogen en afgeleide -stroom zijn nu zichtbaar in
+  het testvenster.
+
+## [1.19.3] — 2026-11-29
+
+### Toegevoegd
+
+- Deye loadport-registers: loadvermogen L1/L2/L3 (`650–652`), loadspanning
+  L1/L2/L3 (`644–646`) en afgeleide loadstromen per fase.
+- `TODO/DEYE_PLUGIN.md` met alle resterende werkzaamheden voor de Deye-plugin.
+
+### Opmerking
+
+- De loadregisters moeten nog tegen het display worden gecontroleerd.
+- Per-fase loadlimiet-handhaving volgt nadat de metingen zijn gevalideerd.
+
+## [1.19.2] — 2026-11-28
+
+### Toegevoegd
+
+- Effectieve netlimiet als minimum van de netbeheerder-aansluiting en de
+  inverter netingang.
+- Per-fase handhaving in de veiligheidsregelaar gebruikt nu de effectieve
+  limiet; de status toont `inverter_limit_a` en `effective_limit_a`.
+- De planner gebruikt de inverter netingang als extra totale import/exportcap.
+
+### Nog niet actief
+
+- Loaduitgangslimiet: alleen configuratie, omdat per-fase loadmetingen nog
+  ontbreken.
+- AC-side regeling en batterijsuppletie blijven uitgeschakeld tot de
+  regelaar en externe fallback zijn gebouwd.
+
+## [1.19.1] — 2026-11-28
+
+### Gewijzigd
+
+- Deye-velden eenduidig hernoemd:
+  - `inverter_grid_fuse_a`
+  - `inverter_grid_limit_a`
+  - `inverter_load_fuse_a`
+  - `inverter_load_limit_a`
+  - `inverter_load_phases`
+- Dubbele `grid_phases` en `voltage_v` uit de Deye-opties verwijderd;
+  netfasen/spanning blijven in de siteconfiguratie.
+- Diagnostiek gebruikt nu `inverter_limits` in plaats van `site_limits`.
+- Oude 1.19.0-optienamen worden nog gelezen voor bestaande configuraties.
+
+## [1.19.0] — 2026-11-28
+
+### Toegevoegd
+
+- Deye-setupvelden voor **netzekering**, **netlimiet**, **loadzekering** en
+  **loadlimiet** per fase, plus net-/loadfasen en fasespanning.
+- De effectieve limieten mogen niet boven de bijbehorende zekering liggen.
+- `site_limits` in de Deye-diagnostiek met per-fase vermogenslimieten.
+- API-velden voor setup en update van deze waarden.
+
+### Opmerking
+
+- Dit is de configuratie- en planningsbasis. De AC-side regelaar en
+  per-fase handhaving moeten nog worden gekoppeld en getest.
+
+## [1.18.0] — 2026-11-28
+
+### Verwijderd
+
+- Alle tijdelijke Deye Remote-Mode-experimenten zijn uit de adapter, API en
+  diagnostiek verwijderd: 60-secondentest, heartbeat, setpoint, mode 1/3/5,
+  sweep, fallback, directe EMS-test en grid-side-test.
+- De Deye-diagnostiek behoudt alleen **Ruwe data**, **registerblok uitlezen**
+  en **Remote Mode uitschakelen**.
+
+### Resultaat
+
+- De werkende Remote-Mode-registers zijn gedocumenteerd in de gesprekshistorie:
+  `1100`, `1101`, `1104=1`, `1105=5`, `1109`, `1110`, `130`, `172`.
+- De native watchdog is tijdens actief laden niet betrouwbaar gebleken; een
+  externe fallback blijft nodig.
+- Volgende stap: TOU/ERE, in overleg met de gebruiker.
+
+## [1.17.4] — 2026-11-28
+
+### Opgelost
+
+- De fallback-test zet nu **vóór** Remote Mode een tijdelijke `108 = 6 A`
+  maximum laadstroom. Met `108 = 0` weigerde de inverter de charge-modus te
+  activeren, waardoor de test nooit bij de watchdog kwam.
+- De oorspronkelijke `108`-waarde wordt na de test hersteld.
+
+## [1.17.3] — 2026-11-28
+
+### Opgelost
+
+- Deye-writes worden nu met korte tussenpozen verstuurd. De OpenEMS-praktijk
+  laat zien dat Deye snelle opeenvolgende writes kan negeren; dit kan de
+  watchdog-write hebben beïnvloed.
+- De fallback-test wacht expliciet tussen `108`, `172` en de laatste
+  `1101`-watchdogwrite.
+
+## [1.17.2] — 2026-11-28
+
+### Opgelost
+
+- De fallback-test armeert de watchdog nu **na** de laatste charge-writes
+  (`108`, `172`). Eerdere writes kunnen `1101` resetten, waardoor de watchdog
+  niet aftelde tijdens actief laden.
+
+## [1.17.1] — 2026-11-28
+
+### Opgelost
+
+- De fallback-test gebruikt nu dezelfde +2%-doel-SOC als de werkende sweep en
+  probeert Remote Mode bij een mislukte eerste activatie nog één keer na een
+  korte reset. De vorige test stopte vóór de eigenlijke watchdogtest.
+
+## [1.17.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Fallback-test**: start 300 W laden met `108 = 6 A` als harde stroomcap,
+  stopt de heartbeat opzettelijk en wacht 65 seconden. Daarna worden `1100`,
+  `172`, `130`, `108` en het batterijvermogen gecontroleerd en direct
+  opgeruimd.
+- API: `POST /api/diagnostics/{adapter_id}/remote-fallback-test`.
+
+### Veiligheid
+
+- De test detecteert een charge-lek (`172/130` blijven actief) en herstelt
+  daarna alle waarden.
+- De noodstop kan de fallback-test voortijdig stoppen en opruimen.
+
+## [1.16.2] — 2026-11-28
+
+### Opgelost
+
+- Remote Mode wordt nu **eerst** uitgeschakeld en pas daarna worden
+  `172`, `130`, `1108`, `1105`, `1110` en `1111` gereset. Tijdens mode 5 kon
+  Deye de charge-enable anders opnieuw actief maken.
+- Als `1100` niet direct nul wordt, blijven de herhaalpogingen behouden.
+
+## [1.16.1] — 2026-11-28
+
+### Opgelost
+
+- De noodstop schakelt nu ook `172` (charge enable) uit. Zonder die write kon
+  Remote Mode na een laadsessie actief blijven.
+- De sweepstatus onderscheidt nu “laden waargenomen maar stoppen mislukt” van
+  “geen laden waargenomen”.
+
+## [1.16.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Setpoint-sweep** in mode 5: 0, 300, 600, 1000 en 0 W, elk ongeveer
+  10 seconden. Per segment worden samples, steady-state, minimum en maximum
+  opgeslagen.
+- API: `POST /api/diagnostics/{adapter_id}/remote-charge-sweep`.
+
+### Veiligheid
+
+- Alleen bij SOC 25–96%, target-SOC +2%.
+- Na de sweep worden setpoint, target-SOC, charge-enable, mode, Remote Mode en
+  watchdog hersteld.
+
+## [1.15.2] — 2026-11-28
+
+### Opgelost
+
+- De noodstop zet nu ook `1110` (target-SOC) op 0. Een achtergebleven
+  mode-5-target verhinderde het uitschakelen.
+- De batterij-laadtest schrijft nu ook `172 = 3` (grid + PV charge enable).
+  Dit is de laad-enable die in de directe EMS-route wordt gebruikt.
+- De observatietijd is verlengd naar 15 seconden, omdat de batterij in de
+  vorige test pas na afloop leek te laden.
+
+## [1.15.1] — 2026-11-28
+
+### Opgelost
+
+- De noodstop zet nu ook `1111` op 0. Een achtergebleven grid-setpoint
+  verhinderde het uitschakelen van Remote Mode na de grid-side-test.
+- De grid-side-test is uit de UI/API verwijderd.
+- **Batterij-laadtest mode 5** toegevoegd met een negatief `1109`-setpoint.
+  Dit is de gedocumenteerde Power+SOC-methode; de signed encoding uit 1.15.0
+  maakt dit nu voor het eerst echt testbaar.
+
+## [1.15.0] — 2026-11-28
+
+### Opgelost
+
+- Deye signed registers worden nu als **unsigned two’s-complement** geschreven.
+  De fout “value not allowable” kwam van de Python Modbus-library, die
+  negatieve waarden vóór verzending weigerde. `-125` wordt nu `65411`
+  (`0xFF83`), `-25` wordt `65511` (`0xFFE7`).
+- Hierdoor kan Remote Mode met negatieve `1109`- en `1111`-setpoints eindelijk
+  op de inverter worden getest.
+
+## [1.14.1] — 2026-11-28
+
+### Toegevoegd
+
+- **Grid-side-test** met `1104 = 2`, `1106 = 0`, een negatief `1111`-setpoint
+  (standaard ongeveer 1,5 kW import), `1115 = 999` en
+  `166`/`172`/`130` voor laden. Remote Mode wordt na 10 seconden uitgeschakeld
+  en alle waarden worden hersteld.
+- API: `POST /api/diagnostics/{adapter_id}/grid-side-test`.
+
+### Verwijderd
+
+- De directe EMS-laadtest is uit de UI/API verwijderd; de grid-side-test is de
+  volgende onderzoeksrichting.
+
+## [1.14.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Directe Deye-laadtest** met beperkte laadstroom via de EMS-registers:
+  `108`, `128`, `130`, `141`, `142`, `166`, `172` en `178`. De test gebruikt
+  6 A, een target-SOC van +2% en duurt 10 seconden.
+- De noodstop stopt nu ook een actieve directe laadopdracht en herstelt de
+  oorspronkelijke EMS-waarden.
+
+### Verwijderd
+
+- De oude Remote-Mode-experimenten voor setpoint, mode 1, mode 3, mode 5,
+  SOC+stroom en Power+SOC zijn uit de diagnostiek en API verwijderd. Alleen de
+  heartbeat-test, de directe laadtest en de noodstop blijven over.
+
+## [1.13.6] — 2026-11-28
+
+### Opgelost
+
+- Mode 5 (Power+SOC) schrijft `1110` nu altijd expliciet, ook als de target-SOC
+  al gelijk was. Zonder die write werd Remote Mode niet actief.
+- De write-log toont de geforceerde target-SOC-write.
+
+## [1.13.5] — 2026-11-28
+
+### Toegevoegd
+
+- **Power+SOC-test**: `1105 = 5`, `1110` op +2% SOC en een **positief**
+  `1109`-setpoint van ongeveer 300 W. Dit test of mode 5 een positief setpoint
+  als laadrichting gebruikt wanneer de doel-SOC boven de huidige SOC ligt.
+- API: `POST /api/diagnostics/{adapter_id}/remote-power-soc-test`.
+
+### Veiligheid
+
+- Testduur 5 seconden, maximaal 300 W setpoint.
+- Noodstop schakelt eerst grid charge, stroom, power en mode uit.
+
+## [1.13.4] — 2026-11-28
+
+### Veiligheid en werking
+
+- SOC-mode laadt op vol vermogen (waargenomen 7–10,7 kW). De SOC-test combineert
+  nu `1105 = 3` met een stroombegrenzing `1108 = 57` (5,7 A) om het laadvermogen
+  te beperken.
+- De noodstop schrijft nu eerst `130 = 0`, `1108 = 0`, `1109 = 0` en `1105 = 2`
+  voordat Remote Mode wordt uitgeschakeld. Dit stopt een actieve laadopdracht
+  direct.
+- Instellingen worden pas na het uitschakelen van Remote Mode hersteld.
+
+## [1.13.3] — 2026-11-28
+
+### Toegevoegd
+
+- **SOC-laadtest**: `1105 = 3` (battery-side SOC mode), `1110` op ongeveer
+  2% boven de huidige SOC, `1109 = 0`. Hiermee kan Deye zelf naar de doel-SOC
+  laden zonder een negatief `1109`-setpoint.
+- API: `POST /api/diagnostics/{adapter_id}/remote-soc-charge-test`.
+
+### Veiligheid
+
+- Alleen bij SOC boven 25%, doel-SOC boven de huidige SOC.
+- Na afloop worden `1105`, `1110`, `130`, Remote Mode en watchdog hersteld.
+
+## [1.13.2] — 2026-11-28
+
+### Opgelost
+
+- De laadstroomtest schakelt nu tijdelijk **grid charge** (`130 = 1`) in.
+  Zonder deze enable werd `1108 = 57` alleen als stroomlimiet gebruikt en bleef
+  de batterij ontladen.
+- `130` wordt vóór de overige waarden teruggezet, zodat laden direct stopt.
+- De test rapporteert de oorspronkelijke en herstelde `130`-waarde.
+
+## [1.13.1] — 2026-11-28
+
+### Toegevoegd
+
+- **Laadstroomtest in mode 1**: `1105 = 1`, `1108 = 57` (5,7 A),
+  `1110 = 1000`, `1109 = 0`. Dit omzeilt het door de firmware geweigerde
+  negatieve `1109`-setpoint.
+- API: `POST /api/diagnostics/{adapter_id}/remote-current-charge-test`.
+
+### Veiligheid
+
+- Laadstroomtest alleen 0,1–10 A, 5–15 seconden, SOC tussen 25% en 98%.
+- Na afloop worden `1105`, `1108`, `1110`, setpoint, Remote Mode en watchdog
+  hersteld.
+
+## [1.13.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Deye laadtest in mode 5** (`Power + SOC`) via de diagnostiek. De test zet
+  tijdelijk `1105 = 5`, `1110 = 1000` en `1109 = -25` (ongeveer 300 W laden)
+  voor 10 seconden, meet het batterijvermogen en herstelt daarna de
+  oorspronkelijke mode en target-SOC.
+- API: `POST /api/diagnostics/{adapter_id}/remote-charge-test`.
+
+### Veiligheid
+
+- Laadtest alleen tussen 1 en 300 W, 5–15 seconden, SOC tussen 25% en 98%.
+- Na afloop worden setpoint, target-SOC, batterijmode, Remote Mode en watchdog
+  hersteld.
+
+## [1.12.4] — 2026-11-28
+
+### Opgelost
+
+- De heartbeat- en setpointtests schreven ook registers die al de juiste
+  waarde hadden. Vooral het opnieuw schrijven van `1105`/`1109` kon Remote Mode
+  direct weer uitschakelen. Ongewijzigde registers worden nu overgeslagen,
+  net als in de werkende 60-secondentest.
+- De teststatus bevat nu de daadwerkelijk uitgevoerde writes.
+
+## [1.12.3] — 2026-11-28
+
+### Opgelost
+
+- Bij het uitschakelen van Remote Mode wordt nu ook `1104` teruggezet naar
+  `0`. Een achtergebleven `1104 = 1` verhinderde op deze firmware dat een
+  nieuwe Remote-Mode-sessie werd geactiveerd.
+- De noodstop reset daarmee `1100`, `1101`, `1104` en `1109`.
+
+## [1.12.2] — 2026-11-28
+
+### Opgelost
+
+- Bij het uitschakelen van Remote Mode wordt nu ook de watchdogwaarde
+  (`1101`) teruggezet naar `65535`. Een achtergebleven waarde zoals `60` kon
+  verhinderen dat een volgende Remote-Mode-sessie werd geactiveerd.
+- De noodstop controleert en reset daarmee de volledige Remote-Mode-status.
+
+## [1.12.1] — 2026-11-28
+
+### Opgelost
+
+- Remote Mode wordt nu met herhalingen uitgeschakeld en na elke poging
+  gecontroleerd. De vorige test rapporteerde `passed` voordat de uitschakeling
+  was bevestigd.
+- **Remote Mode uitschakelen**-knop toegevoegd als noodstop.
+- Heartbeat- en setpointtests rapporteren nu `remote_disabled`, de
+  foutmeldingen en de waarde van `1100` vóór en na het uitschakelen.
+- De setpointtest controleert na afloop opnieuw of Remote Mode echt uit is.
+
+## [1.12.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Remote Mode-heartbeattest**: houdt Remote Mode 2 minuten actief met
+  setpoint `0`, ververst de 60-secondenwatchdog elke 10 seconden en controleert
+  dat Remote Mode actief blijft.
+- **Remote Mode-setpointtest**: tijdelijke test van +300 W laden of −300 W
+  ontladen gedurende 10 seconden, met batterijvermogen-samples en automatische
+  uitschakeling.
+- Deye-profielveld `rated_power_w` (12 kW voor het SG05LP3-profiel) voor de
+  setpointberekening.
+- Veiligheid: setpointtest alleen tussen 1 en 300 W, 5–15 seconden, SOC boven
+  25%, en altijd setpoint 0 + Remote Mode uit na afloop.
+
+## [1.11.2] — 2026-11-28
+
+### Opgelost
+
+- De Remote-Mode-test leest de registers na het schrijven opnieuw tot de
+  nieuwe waarde zichtbaar is. Voorheen kon de status de oude waarden tonen
+  terwijl Remote Mode al actief was.
+- De teststatus toont nu ook de resterende watchdogtijd en rapporteert de
+  watchdogwaarde in `final_registers`.
+
+## [1.11.1] — 2026-11-28
+
+### Opgelost
+
+- De Deye Remote-Mode-test schrijft nu eerst met Modbus **FC16** en valt
+  daarna terug op **FC6**. Sommige Deye-firmware weigert FC6 met een
+  `AcknowledgeError`.
+- Ongewijzigde Remote-Mode-registers worden overgeslagen.
+- Foutmeldingen bevatten nu het registeradres en beide schrijfmethoden.
+
+## [1.11.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Deye Remote Mode watchdog-test** in de diagnostiek. De test schrijft
+  tijdelijk Remote Mode in met setpoint `0` en een watchdog van 60 seconden,
+  wacht daarna op de automatische uitschakeling en herstelt Remote Mode als dat
+  nodig is. Er wordt geen batterijvermogen aangestuurd.
+- API: `POST /api/diagnostics/{adapter_id}/remote-mode-test` en
+  `GET /api/diagnostics/{adapter_id}/remote-mode-test`.
+
+### Veiligheid
+
+- De test weigert als Remote Mode al actief is.
+- Bij fouten of het stoppen van de adapter wordt setpoint 0 en Remote Mode uit
+  geschreven.
+- De test kan alleen handmatig vanuit **Ruwe data** worden gestart, na
+  bevestiging.
+
+## [1.10.2] — 2026-11-28
+
+### Opgelost
+
+- De diagnostiekmodal ververste elke 3 seconden en reset daarbij het
+  registeradres, het aantal en het resultaat. Automatisch verversen staat nu
+  standaard uit en is handmatig in te schakelen.
+- Registervelden en het uitgelezen blok blijven bewaard bij verversen.
+
+## [1.10.1] — 2026-11-28
+
+### Toegevoegd
+
+- **Registerblok-uitlezing** in de Deye-diagnostiek. Met **Ruwe data** kan een
+  bereik zoals `1100–1163` of `146–177` worden uitgelezen, inclusief decimale en
+  hexadecimale waarden.
+- `POST /api/diagnostics/{adapter_id}/registers` voor read-only diagnostiek.
+- Hiermee kunnen Remote-Mode- en TOU-registers vóór implementatie worden
+  gecontroleerd.
+
+## [1.10.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Alfen Eve-plugin** voor Modbus TCP, inclusief status, vermogen, energie,
+  L1–L3-stromen/spanningen, laadstroom, aan/uit en 1P/3P-fasekeuze.
+- Alfen heartbeat en dubbele Eve Double-ondersteuning via unit-ID 1/2.
+- De lader verschijnt onder **EV-lader → Alfen Eve** in de generieke wizard.
+
+### Opmerking
+
+- Zaptec is nog niet toegevoegd. De EVCC Zaptec-koppeling gebruikt een
+  cloud-OAuth-API met accountgegevens en is zonder hardwarevalidatie niet
+  betrouwbaar te implementeren. Zaptec-laders die OCPP ondersteunen kunnen via
+  de bestaande OCPP-adapter worden gekoppeld.
+
+## [1.9.2] — 2026-11-28
+
+### Opgelost
+
+- De CT-melding werd ook bij niet-Deye-apparaten getoond. Voor RAEDIAN en
+  andere plugins verschijnt nu geen “geen CT-registers”-melding meer.
+
+## [1.9.1] — 2026-11-28
+
+### Opgelost
+
+- RAEDIAN ondersteunt nu **Modbus RTU over TCP**, naast Modbus TCP en seriële
+  RS485. Dit is de “Netwerk + RS485 + RTU”-variant uit EVCC, voor een
+  RS485-naar-Ethernet-adapter die geen Modbus TCP levert.
+- De wizard toont drie transporten: Modbus TCP, Modbus RTU over TCP en Modbus
+  RTU via USB/RS485.
+
+## [1.9.0] — 2026-11-28
+
+### Toegevoegd
+
+- **RAEDIAN NEO/NEX EV-laderplugin** volgens het lokale Modbus-protocol dat evcc
+  gebruikt.
+- Transporten: Modbus TCP (poort 502) en RS485/USB (standaard 9600 8N1).
+- Lezen van status, vermogen, geladen energie, L1–L3-stromen en spanningen.
+- Schrijven van max. laadstroom, start/stop en 1P/3P-fasekeuze.
+- De EV-lader verschijnt in de generieke wizard onder **EV-lader → RAEDIAN** en
+  wordt als EV-asset aan de app toegevoegd.
+
+## [1.8.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Bewerken** per adapter: dezelfde wizard wordt vooraf ingevuld met de huidige
+  host, poort, transport, unit ID, logger-serial, model/profiel, token/API-versie,
+  CT-optie en actief-status.
+- `PUT /api/setup/devices/{adapter_id}` werkt een bestaande adapter bij zonder
+  een dubbele adapter of dubbele assets aan te maken.
+- De CT-optie kan later weer worden uitgezet; de Deye-CT-gridasset wordt dan
+  verwijderd en de P1 blijft als netmeter.
+- Wijzigingen worden live herladen; geen herstart nodig.
+
+### Nog niet
+
+- De **werkmodus van de Deye-omvormer** is geen app-instelling en blijft
+  read-only. Schrijven naar werkmodus/TOU wordt pas toegevoegd na validatie op
+  echte hardware.
+
+## [1.7.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Ruwe-data-inspecteur** per adapter: knop **Ruwe data** op de adapterkaart.
+- `GET /api/diagnostics` en `GET /api/diagnostics/{adapter_id}` met een veilige,
+  geredigeerde technische momentopname.
+- Deye toont registeradressen, ruwe registers, gedecodeerde waarden, transport en
+  profiel; HomeWizard toont de ruwe meetpayload en API-versie.
+- De inspecteur ververst automatisch elke 3 seconden en heeft een kopieerknop
+  voor de volledige JSON.
+- Tokens, wachtwoorden en API-keys worden nooit in diagnostiek getoond.
+
+## [1.6.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Deye externe-CT-netmeter**: in de Deye-wizard kan de gebruiker bevestigen dat
+  de drie CT-klemmen direct na de hoofdzekeringen zijn geplaatst. De plugin leest
+  dan het Deye-gridvermogen (totaal en L1/L2/L3) en levert een echte
+  `MeterReading` met fasecurrenten.
+- De Deye-CT krijgt voorrang boven de HomeWizard P1 en voedt de veiligheidslaag.
+  De P1 blijft fallback als de CT tijdelijk wegvalt.
+- De CT-poll gebruikt een korter interval en een kortere stale-time zodat de
+  veiligheidslaag tijdig terugvalt op de P1.
+- De wizard toont na de test of de CT-registers gevonden zijn.
+
+### Gewijzigd
+
+- Deye-profiel uitgebreid met grid L1/L2/L3-vermogen (622–624) en
+  netspanningen (598–600).
+- Adapterprioriteit: een adapter kan een netmeter met hogere prioriteit leveren.
+
+## [1.5.1] — 2026-11-28
+
+### Opgelost
+
+- De device-wizard bleef op “Laden…” staan wanneer de browser nog een oude
+  `app.js` uit de cache gebruikte. Statische assets krijgen nu een versie-URL en
+  `Cache-Control: no-cache, must-revalidate`.
+- Als `/api/setup/categories` toch mislukt, toont de wizard nu de foutmelding in
+  plaats van eindeloos te laden.
+
+## [1.5.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Deye hybride-omvormerplugin** met profielgestuurde modelondersteuning.
+  Eerste profiel: `SUN-12K-SG05LP3-EU-SM2`, read-only en experimenteel.
+- Transporten voor **Solarman V5-dongle** (TCP 8899) en **Modbus TCP /
+  RS485-gateway** (TCP 502).
+- Deye maakt PV- en batterij-assets aan; de P1 blijft de netmeter.
+- **Generieke device-setupwizard**: apparaattype → merk → model → verbinding →
+  controleren → toevoegen.
+- HomeWizard P1 en Deye gebruiken dezelfde wizardmetadata; nieuwe merken kunnen
+  zonder UI-wijziging worden toegevoegd.
+- Declaratieve Deye-profielen onder `hems/plugins/deye/profiles/`.
+
+### Gewijzigd
+
+- Het apparaatoverzicht heeft een primaire wizard; ruwe adapters staan onder
+  **Geavanceerd**.
+- Nieuwe dependency: `pysolarmanv5` voor de Solarman-dongle.
+
+## [1.4.3] — 2026-11-28
+
+### Opgelost
+
+- Een oude adapterwaarschuwing zoals “nog geen HomeWizard-meting” bleef in de
+  systeemstatus staan nadat de meter al wel data leverde. Adapterwaarschuwingen
+  worden nu per meetcyclus vervangen en verdwijnen automatisch zodra de meting
+  succesvol is.
+- De dashboardbanner toont daardoor geen verouderde metingswaarschuwing meer.
+
+## [1.4.2] — 2026-11-28
+
+### Gewijzigd
+
+- Adapters en apparaten worden nu **live herladen** na toevoegen, verwijderen of
+  wijzigen. Een herstart van de App is niet meer nodig.
+- Voor het herladen worden schrijfbare apparaten eerst in een veilige stand
+  gezet; daarna worden oude adapters gestopt en nieuwe gestart.
+- `restart_required` is na een normale configuratiewijziging `false`; de UI toont
+  geen herstartbanner meer.
+- De API past `PUT /api/config`, `POST /api/discovery/add`, `DELETE /api/adapters`
+  en `DELETE /api/assets` direct toe.
+
+## [1.4.1] — 2026-11-28
+
+### Toegevoegd
+
+- Handmatige v1-toevoeging: kies bij **Apparaat toevoegen** een IP-adres en
+  **API v1**; er is geen token of mDNS-detectie nodig.
+- v2-certificaatdetectie probeert nu ook de bekende HomeWizard-hostnamen met
+  volledige CA-validatie als de eerste certificaatleesactie geen bruikbare naam
+  oplevert.
+
+### Gewijzigd
+
+- De handleiding beschrijft zowel de v1- als v2-koppelroute.
+
+## [1.4.0] — 2026-11-28
+
+### Toegevoegd
+
+- **HomeWizard API v1** als tijdelijke/testroute naast API v2. v1 werkt via
+  HTTP zonder token en vereist dat **Lokale API** in de HomeWizard-app aan staat.
+- Discovery luistert naar zowel `_hwenergy._tcp` (v1) als `_homewizard._tcp` (v2)
+  en toont de API-versie op de apparaatkaart.
+- v1-apparaten kunnen met één klik worden toegevoegd; v2 behoudt de token- en
+  certificaatflow.
+
+### Gewijzigd
+
+- De adapterkeuze ondersteunt nu expliciet `api_version` (`1` of `2`).
+- De v2-certificaathostnaam wordt nog steeds automatisch uit het certificaat
+  gelezen; v1 slaat TLS volledig over.
+
+## [1.3.3] — 2026-11-28
+
+### Opgelost
+
+- HomeWizard-certificaatvalidatie leest nu de **werkelijke CN/SAN uit het
+  certificaat** en gebruikt die exacte hostnaam voor de gevalideerde verbinding.
+  De plugin is daardoor niet meer afhankelijk van de productnaam `HWE-P1` of
+  `p1dongle` en werkt ook na een firmwarewijziging van HomeWizard.
+- De koppeling zonder mDNS-serial is nu ook certificaat-gevalideerd: eerst wordt
+  alleen de certificaatnaam gelezen, daarna gaat de tokenaanvraag over een
+  verbinding die met de HomeWizard-CA en de juiste hostnaam is gevalideerd.
+
+## [1.3.2] — 2026-11-28
+
+### Toegevoegd
+
+- **Verwijderknop** per adapter en per apparaat in **Instellingen → Apparaten & adapters**.
+  Verwijderen gebeurt met bevestiging; de configuratie wordt opgeslagen en de App
+  vraagt om een herstart.
+- `DELETE /api/adapters/{id}` en `DELETE /api/assets/{id}`.
+
+### Gewijzigd
+
+- De standaardconfiguratie bevat geen lege DSMR-, OCPP-, Modbus-, HA-bridge- of
+  SG-Ready-placeholders meer. Alleen de HomeWizard P1-plugin wordt nu gebruikt.
+- Bij een upgrade worden uitgeschakelde placeholder-adapters zonder assets
+  automatisch opgeruimd. Een echt geconfigureerde adapter blijft staan.
+- De simulator en alle bijbehorende demo-assets blijven test-only.
+
+## [1.3.1] — 2026-11-28
+
+### Opgelost
+
+- HomeWizard P1 gebruikte de API-productnaam `HWE-P1` als TLS-hostnaam, terwijl
+  het certificaat `appliance/p1dongle/<serial>` gebruikt. De plugin normaliseert
+  nu altijd naar `p1dongle`, inclusief bestaande configuraties en de
+  koppelingsflow. Dit verhelpt de fout `Hostname mismatch` / `CERTIFICATE_VERIFY_FAILED`
+  bij het uitlezen van de P1-meter.
+
+## [1.3.0] — 2026-11-28
+
+### Gewijzigd
+
+- De productieconfiguratie start **zonder simulatiedevices**: alleen een lege
+  woning, prijsdashboard en de uitnodiging om de HomeWizard P1 te koppelen.
+- De simulator is nu een **test-only plugin**. Hij blijft voor automated tests en
+  lokale ontwikkeling bestaan, maar wordt niet meer in de standaardconfiguratie
+  of discovery-UI gebruikt.
+- Bij een upgrade worden een bestaande simulator-adapter en alle bijbehorende
+  assets (demo-grid, PV, batterij, EV, warmtepomp) automatisch verwijderd. Echte
+  adapters en assets blijven staan.
+- Zonder apparaten staat de runtime in **dry-run** en toont het dashboard een
+  duidelijke “nog geen apparaat gekoppeld”-status.
+- De HA App-optie `demo` is verwijderd; prijsbron en apparaten worden via de UI
+  ingesteld.
+
+## [1.2.0] — 2026-11-28
+
+### Toegevoegd
+
+- **Modulair device-pluginframework** met `PluginManifest`, `DiscoveredDevice`,
+  `PairingResult` en automatische discovery van pluginmappen. Er is geen centrale
+  adaptermap meer.
+- **HomeWizard P1-plugin** voor de lokale API v2: mDNS-detectie, handmatig IP,
+  optionele `/24`-subnet-scan, eenmalige tokenkoppeling met de fysieke P1-knop,
+  certificaatvalidatie via de gebundelde HomeWizard CA en 1s-polling.
+- Discovery-API en UI onder **Apparaten & adapters → Apparaat toevoegen**, met
+  expliciete bevestiging voordat een meter wordt toegevoegd.
+- Achtergronddetectie bij het opstarten en iedere vijf minuten.
+- `docs/PLUGINS.md` en plugin-specifieke README.
+
+### Gewijzigd
+
+- Alle bestaande adapters (simulator, DSMR P1, OCPP, Modbus, HA-bridge, SG-Ready)
+  worden via dunne built-in plugins geregistreerd.
+- Een nieuwe slimme meter neemt bij een demo-installatie de bestaande
+  simulator-`grid`-asset over; de simulator blijft voor PV/accu/EV beschikbaar.
+- Home Assistant App-opties bevatten geen contract- of tariefvelden meer; die
+  lopen via de prijsbron-wizard.
+
+### Beveiliging en betrouwbaarheid
+
+- HomeWizard-tokens en -metingen blijven lokaal; er is geen cloudkoppeling.
+- De P1-plugin is read-only en levert bij een verouderde meting geen
+  `MeterReading`; de dead-man's switch blijft actief.
+- API v1 van HomeWizard wordt niet ondersteund; alleen v2 (HTTPS + token).
+
+## [1.1.0] — 2026-11-28
+
+## [1.1.0] — 2026-11-28
+
+### Toegevoegd
+
+- Geleide **prijsbron-wizard** in Instellingen → Contract & tarief:
+  prijsbron → leverancier → kwartier/uur → controle.
+- Catalogue van 34 epexprijzen.nl-leveranciers met naam, product, standaardinterval,
+  vastrecht en teruglevercomponent (gecontroleerd 2026-11-28). Alle waarden zijn in de
+  reviewstap aanpasbaar.
+- `setup_completed`-status: de optimizer wacht op een expliciete bron- en
+  leverancierskeuze. Het dashboard toont een setupmelding en de wizard opent automatisch.
+- **CHANGELOG.md** en versienummer 1.1.0.
+
+### Gewijzigd
+
+- epexprijzen.nl is de enige dynamische prijsbron; de all-in API-prijs wordt één op één
+  gebruikt en voor weergave uitgesplitst.
+- Handmatige tarieven zijn alleen beschikbaar voor een **vast** contract.
+- Een oude EnergyZero/ENTSO-E-configuratie wordt gemigreerd maar blijft setup-plichtig;
+  de gebruiker bevestigt de nieuwe bron in de wizard.
+- De webinterface toont de bron, leverancier, het interval en de teruglevercomponent
+  vóór opslaan.
+
+### Verwijderd
+
+- EnergyZero- en ENTSO-E-providers, bijbehorende configuratievelden, UI-opties en
+  documentatie.
+- Vrije contracttypekeuze in de wizard; het type volgt uit de bron en het interval.
+
+## [1.0.2] — 2026-11-28
+
+### Toegevoegd
+
+- epexprijzen.nl open API als prijsbron (kwartier- en uurprijzen, per leverancier).
+- `epexprijzen_provider`, configureerbare API-URL en all-in prijsverwerking zonder
+  dubbele energiebelasting of leveranciersopslag.
+
+### Opgelost
+
+- Webinterfacepad bij een non-editable installatie (`/app/web`) en expliciete
+  `HEMS_WEB_DIR` in de Docker-images.
+
+## [1.0.1] — 2026-11-28
+
+### Opgelost
+
+- Webmap werd in de container in `site-packages/web` gezocht; nu worden bronmap,
+  werkmap en `/app/web` geprobeerd.
+
+## [1.0.0] — 2026-11-28
+
+### Toegevoegd
+
+- Eerste release: MPC/MILP-optimizer, Nederlandse tariefmotor, 1s-veiligheidslus,
+  DSMR/OCPP/Modbus/HA-bridge-adapters, SQLite/PostgreSQL-grootboek, EV/MID/ERE-declaratie,
+  FastAPI-API, webinterface, Docker-image en self-contained Home Assistant App.

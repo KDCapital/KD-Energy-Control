@@ -653,7 +653,7 @@ wheels = [
 
 [[package]]
 name = "kd-energy-control"
-version = "1.27.0"
+version = "1.28.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
@@ -670,7 +670,6 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "pymodbus" },
     { name = "pyserial" },
-    { name = "pysolarmanv5" },
     { name = "python-dateutil" },
     { name = "pyyaml" },
     { name = "scikit-learn" },
@@ -711,7 +710,6 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.5" },
     { name = "pymodbus", specifier = ">=3.7" },
     { name = "pyserial", specifier = ">=3.5" },
-    { name = "pysolarmanv5", specifier = ">=3.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },
     { name = "python-dateutil", specifier = ">=2.9" },
@@ -1300,18 +1298,6 @@ wheels = [
 ]
 
 [[package]]
-name = "pysolarmanv5"
-version = "3.0.6"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "umodbus" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/84/f6/8140c8e6c3fef744c40039c8ef255ee4ca73c84100abed876e252c4fd5a8/pysolarmanv5-3.0.6.tar.gz", hash = "sha256:ec3c6c03ec47bd0ee811f32ee4da272a28cc53141ab1113b5dbec55834c8afb5", size = 14628, upload-time = "2024-12-11T23:06:24.148Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/b4/b5/53474eb876dfe9af0750ad63cf240439d863404e301ae13a52b0afbb3eb4/pysolarmanv5-3.0.6-py3-none-any.whl", hash = "sha256:9e38e47914c5b8bf44166dd74056040ec041b1d7c44ff2ce94ec192eeae9fc5d", size = 15000, upload-time = "2024-12-11T23:06:21.76Z" },
-]
-
-[[package]]
 name = "pytest"
 version = "9.2.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1639,18 +1625,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/7a/29/6a1391d31cd00ff9e927215a224a880e1e84e826b64ba80a499e51c074d8/tzdata-2026.6.tar.gz", hash = "sha256:85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d", size = 201017, upload-time = "2026-10-28T09:57:09.137Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl", hash = "sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec", size = 348210, upload-time = "2026-10-28T09:57:07.276Z" },
-]
-
-[[package]]
-name = "umodbus"
-version = "1.0.4"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "pyserial" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/c1/13/5eb635dd6ab67fedcfe5147209135a737d33c1220fdf4ad735a224a8a684/uModbus-1.0.4.tar.gz", hash = "sha256:26bbbeff02d6d8a3e29bb0f9d9044c672d55fc1687afe4297a2f7d68175103a7", size = 19423, upload-time = "2020-08-27T20:21:53.162Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/d1/b9/664b226d34cc5154dfd0f92ccfaa6cb03dd3d2f77951c0d67eedb74ace5b/uModbus-1.0.4-py2.py3-none-any.whl", hash = "sha256:aab3e61488d8bef638466687b360192ddf046a23b61a9ba3734b4f48d31efe16", size = 31500, upload-time = "2020-08-27T20:21:50.207Z" },
 ]
 
 [[package]]

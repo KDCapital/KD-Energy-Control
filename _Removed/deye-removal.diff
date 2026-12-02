@@ -1,0 +1,3345 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 9d4b349..59c2df5 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -3,6 +3,28 @@
+ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
+ [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
+ 
++## [1.28.0] — 2026-12-02
++
++### Verwijderd (breaking)
++
++- De volledige Deye-integratie is verwijderd: plugin, modelprofielen,
++  Solarman/Modbus-transports, de CT-netmeter-rol, de Deye-velden in de
++  setupwizard, de Deye-limieten in de veiligheidslaag en de Deye-tests. Sinds
++  1.27.0 was de plugin al read-only; nu is ook de leesintegratie weg.
++- API: `POST /api/diagnostics/{adapter_id}/registers` en de Deye-specifieke
++  setupvelden (`logger_serial`, `profile`, `ct_as_grid_meter`, `inverter_*`)
++  bestaan niet meer.
++- Dependency `pysolarmanv5` verwijderd.
++
++### Belangrijk
++
++- Een bestaande `config.json` met een adapter van het type `deye` start niet
++  meer: de registry slaat onbekende plugintypes over met een waarschuwing.
++  Verwijder zulke adapters en hun assets via **Instellingen → Apparaten &
++  adapters**.
++- De verwijderde bestanden staan als backup in `_Removed/`, inclusief README en
++  de volledige diff. De git-historie bevat ze ook.
++
+ ## [1.27.0] — 2026-12-01
+ 
+ ### Verwijderd
+diff --git a/README.md b/README.md
+index 8cc23ea..888d2fc 100644
+--- a/README.md
++++ b/README.md
+@@ -19,7 +19,7 @@ veiligheidslus van 1 seconde bewaakt de hoofdzekering, onafhankelijk van de solv
+ | **Veiligheid** | 1s Dynamic Load Balancing op P1-fasestromen, write-throttling tegen EEPROM-slijtage, dead-man's switch en veilige OCPP/SG-Ready-terugval. |
+ | **Grootboek** | SQLite (optioneel PostgreSQL), kwartierallocatie naar net/zon/batterij, kosten per apparaat, dag- en maandrapportages. |
+ | **EV, laadvergoeding & ERE** | OCPP 1.6J-sessies met MID-meterstanden, integrale kostprijs, laadvergoeding, losse Joulo-ERE-koppeling en CSV/PDF-declaratie. |
+-| **Hardware** | HomeWizard P1 (lokale API v1 of v2), Deye hybride omvormers via Solarman-dongle of Modbus TCP/RS485, RAEDIAN NEO/NEX en Alfen Eve via Modbus, DSMR 5.0 P1 (serieel of TCP), OCPP 1.6J Central System, Modbus TCP, Home Assistant REST-bridge en SG-Ready. De simulator is alleen voor tests. |
++| **Hardware** | HomeWizard P1 (lokale API v1 of v2), RAEDIAN NEO/NEX en Alfen Eve via Modbus, DSMR 5.0 P1 (serieel of TCP), OCPP 1.6J Central System, Modbus TCP, Home Assistant REST-bridge en SG-Ready. De simulator is alleen voor tests. |
+ | **Plugins** | Alle apparaatkoppelingen zijn pluginmodules met manifest, discovery en eigen map; toevoegen/verwijderen is een map toevoegen/verwijderen. |
+ | **Inbedding** | Eén container met webinterface, `docker compose`, en dezelfde image als Home Assistant App met Ingress. |
+ 
+diff --git a/TODO/DEYE_PLUGIN.md b/TODO/DEYE_PLUGIN.md
+deleted file mode 100644
+index 3f9c92a..0000000
+--- a/TODO/DEYE_PLUGIN.md
++++ /dev/null
+@@ -1,25 +0,0 @@
+-# Deye-plugin — read-only
+-
+-De Deye-plugin is bewust **read-only**. Alle eerdere aansturing (Remote Mode,
+-native modi, TOU-schrijfacties en testknoppen) is verwijderd. De plugin levert
+-alleen metingen en diagnose.
+-
+-## Wat behouden blijft
+-
+-- modelprofielen en transports;
+-- uitlezen van PV, net, load, batterij en temperatuur;
+-- registerblok uitlezen via diagnostiek;
+-- pluginstructuur en adaptercontract.
+-
+-## Volgende stap
+-
+-Een nieuwe, aparte communicatielaag tussen planner en plugin ontwerpen. Pas
+-daarna per merk een controle-implementatie toevoegen, zonder de bestaande
+-read-only plugin te vermengen met experiments.
+-
+-## Open vragen voor Deye-support
+-
+-- officiële ondersteuning voor externe batterijsturing;
+-- geldige work modes en TOU-semantiek per firmware;
+-- watchdog/fail-safe bij communicatieverlies;
+-- write-endurance van TOU/instelregisters.
+diff --git a/docs/API.md b/docs/API.md
+index f392170..13d8fbb 100644
+--- a/docs/API.md
++++ b/docs/API.md
+@@ -64,7 +64,6 @@ waarschuwing in de status.
+ |---|---|---|
+ | GET | `/api/diagnostics` | Veilige technische momentopname van alle actieve adapters. |
+ | GET | `/api/diagnostics/{adapter_id}` | Ruwe registers/payload en gedecodeerde waarden per adapter. Tokens worden geredigeerd. |
+-| POST | `/api/diagnostics/{adapter_id}/registers` | Lees een registerblok (max. 125 registers) voor Deye-diagnostiek. |
+ 
+ ## Plugins en discovery
+ 
+diff --git a/docs/CONFIGURATION.md b/docs/CONFIGURATION.md
+index e756103..4607e9e 100644
+--- a/docs/CONFIGURATION.md
++++ b/docs/CONFIGURATION.md
+@@ -84,14 +84,6 @@ btw is beschikbaar via `energy_tax_override_eur_kwh_incl_vat` en `vat_override_p
+ De top-level instelling `setup_completed` blokkeert de optimizer tot de wizard is
+ afgerond.
+ 
+-### Deye (`deye`)
+-
+-Profielgestuurde hybride omvormeradapter. Opties: `host`, `transport`
+-(`solarman_v5` of `modbus_tcp`), `port`, `unit_id`, `logger_serial`, `profile`,
+-`ct_as_grid_meter`, `interval_s`, `timeout_s`. Het profiel bepaalt de registers;
+-de adapter is in deze versie read-only. Met `ct_as_grid_meter` levert de adapter
+-een netmeter met fasewaarden; de P1 blijft fallback.
+-
+ ### Apparaatplugins
+ 
+ Adaptertypen worden niet meer centraal in de configuratie geregistreerd. Zie
+diff --git a/docs/PLUGINS.md b/docs/PLUGINS.md
+index 76adec3..e156211 100644
+--- a/docs/PLUGINS.md
++++ b/docs/PLUGINS.md
+@@ -90,31 +90,6 @@ Daarom biedt de UI drie routes:
+ 3. **Subnet-scan** — expliciet, maximaal een `/24`, alleen voor apparaten met een
+    HomeWizard P1-certificaat op poort 443.
+ 
+-## Deye hybride omvormers
+-
+-De Deye-plugin is profielgestuurd. Python bevat geen model-specifieke registers;
+-een model of familie staat in `hems/plugins/deye/profiles/*.yaml`.
+-
+-Ondersteunde transporten:
+-
+-| Transport | Gebruik |
+-|---|---|
+-| `solarman_v5` | Solarman Wi-Fi/LAN-dongle, TCP 8899 |
+-| `modbus_tcp` | RS485-naar-TCP-gateway, TCP 502 |
+-
+-Het eerste profiel is **SUN-12K-SG05LP3-EU-SM2**. Het is read-only en
+-experimenteel tot de waarden tegen de omvormer zijn gecontroleerd. De plugin
+-maakt PV- en batterij-assets aan.
+-
+-Met de optie **externe CT-klemmen** (alleen na bevestiging dat ze direct na de
+-hoofdzekeringen op L1/L2/L3 zijn geplaatst) levert Deye ook een netmeter met
+-totaal- en fasewaarden. Die krijgt voorrang boven de HomeWizard P1 en voedt ook de veiligheidslaag. De
+-P1 blijft als fallback als de CT tijdelijk wegvalt. Zonder CT blijft de P1 de
+-netmeter.
+-
+-Een nieuw Deye-model toevoegen is een YAML-profiel toevoegen, niet de adapter
+-aanpassen. De wizard toont de beschikbare profielen en de transportkeuze.
+-
+ ## RAEDIAN NEO/NEX
+ 
+ De RAEDIAN-plugin volgt het lokale Modbus-protocol dat evcc gebruikt. Drie
+@@ -221,7 +196,7 @@ wizard:
+ 1. apparaattype
+ 2. merk/plugin
+ 3. model/profiel
+-4. verbinding (Solarman V5, Modbus TCP of HomeWizard v1/v2)
++4. verbinding (Modbus TCP/RTU, seriële poort of HomeWizard v1/v2)
+ 5. controleren en toevoegen
+ 
+ De wizard gebruikt dezelfde pluginmetadata als de discovery. Na opslaan wordt de
+diff --git a/ha-app/config.yaml b/ha-app/config.yaml
+index 847a1fe..7dea801 100644
+--- a/ha-app/config.yaml
++++ b/ha-app/config.yaml
+@@ -1,5 +1,5 @@
+ name: KD Energy Control
+-version: "1.27.0"
++version: "1.28.0"
+ slug: kd_energy_control
+ description: Modulair Nederlands Home Energy Management System met MPC/MILP, kwartierprijzen, batterij- en EV-sturing, grootboek en EV-declaratie.
+ url: https://github.com/boronz/KD-Energy-Control
+diff --git a/ha-app/src/README.md b/ha-app/src/README.md
+index 8cc23ea..888d2fc 100644
+--- a/ha-app/src/README.md
++++ b/ha-app/src/README.md
+@@ -19,7 +19,7 @@ veiligheidslus van 1 seconde bewaakt de hoofdzekering, onafhankelijk van de solv
+ | **Veiligheid** | 1s Dynamic Load Balancing op P1-fasestromen, write-throttling tegen EEPROM-slijtage, dead-man's switch en veilige OCPP/SG-Ready-terugval. |
+ | **Grootboek** | SQLite (optioneel PostgreSQL), kwartierallocatie naar net/zon/batterij, kosten per apparaat, dag- en maandrapportages. |
+ | **EV, laadvergoeding & ERE** | OCPP 1.6J-sessies met MID-meterstanden, integrale kostprijs, laadvergoeding, losse Joulo-ERE-koppeling en CSV/PDF-declaratie. |
+-| **Hardware** | HomeWizard P1 (lokale API v1 of v2), Deye hybride omvormers via Solarman-dongle of Modbus TCP/RS485, RAEDIAN NEO/NEX en Alfen Eve via Modbus, DSMR 5.0 P1 (serieel of TCP), OCPP 1.6J Central System, Modbus TCP, Home Assistant REST-bridge en SG-Ready. De simulator is alleen voor tests. |
++| **Hardware** | HomeWizard P1 (lokale API v1 of v2), RAEDIAN NEO/NEX en Alfen Eve via Modbus, DSMR 5.0 P1 (serieel of TCP), OCPP 1.6J Central System, Modbus TCP, Home Assistant REST-bridge en SG-Ready. De simulator is alleen voor tests. |
+ | **Plugins** | Alle apparaatkoppelingen zijn pluginmodules met manifest, discovery en eigen map; toevoegen/verwijderen is een map toevoegen/verwijderen. |
+ | **Inbedding** | Eén container met webinterface, `docker compose`, en dezelfde image als Home Assistant App met Ingress. |
+ 
+diff --git a/ha-app/src/hems/adapters/base.py b/ha-app/src/hems/adapters/base.py
+index c82a7f4..b955e6b 100644
+--- a/ha-app/src/hems/adapters/base.py
++++ b/ha-app/src/hems/adapters/base.py
+@@ -190,10 +190,6 @@ class Adapter(ABC):
+     def warnings(self) -> list[str]:
+         return list(self._warnings)
+ 
+-    async def read_register_block(self, address: int, count: int) -> list[int]:
+-        """Lees een registerblok voor diagnostiek; niet elke adapter heeft dit."""
+-        raise NotImplementedError
+-
+     def diagnostics(self) -> dict[str, Any]:
+         """Veilige technische momentopname voor de UI.
+ 
+diff --git a/ha-app/src/hems/api/app.py b/ha-app/src/hems/api/app.py
+index b02badd..6ead150 100644
+--- a/ha-app/src/hems/api/app.py
++++ b/ha-app/src/hems/api/app.py
+@@ -120,11 +120,6 @@ class PairRequest(BaseModel):
+     api_version: str = "2"
+ 
+ 
+-class RegisterReadRequest(BaseModel):
+-    address: int = Field(ge=0, le=65535)
+-    count: int = Field(default=64, ge=1, le=125)
+-
+-
+ class SetupPreviewRequest(BaseModel):
+     plugin_id: str
+     model: str = ""
+@@ -132,24 +127,16 @@ class SetupPreviewRequest(BaseModel):
+     host: str = ""
+     port: int = 0
+     unit_id: int = 1
+-    logger_serial: int = 0
+     device: str = ""
+     baudrate: int = 9600
+     parity: str = "N"
+     stopbits: int = 1
+     token: str = ""
+     api_version: str = "2"
+-    inverter_grid_fuse_a: float = Field(default=16.0, gt=0, le=200)
+-    inverter_grid_limit_a: float = Field(default=16.0, gt=0, le=200)
+-    inverter_load_fuse_a: float = Field(default=16.0, gt=0, le=200)
+-    inverter_load_limit_a: float = Field(default=16.0, gt=0, le=200)
+-    inverter_load_phases: int = Field(default=3, ge=1, le=3)
+ 
+ 
+ class SetupCompleteRequest(SetupPreviewRequest):
+     name: str = ""
+-    profile: str = ""
+-    ct_as_grid_meter: bool = False
+     asset_names: dict[str, str] = {}
+ 
+ 
+@@ -769,8 +756,6 @@ def create_app(
+         plugin = plugin_for(body.plugin_id)
+         if plugin is None:
+             raise HTTPException(status_code=404, detail="Onbekende plugin")
+-        if body.inverter_grid_limit_a > body.inverter_grid_fuse_a or body.inverter_load_limit_a > body.inverter_load_fuse_a:
+-            raise HTTPException(status_code=400, detail="De ingestelde limiet mag niet boven de zekering liggen")
+         config = runtime.config.model_copy(deep=True)
+         adapter = next((item for item in config.adapters if item.id == adapter_id), None)
+         if adapter is None:
+@@ -780,23 +765,15 @@ def create_app(
+         options = {
+             **existing,
+             "host": body.host,
+-            "port": body.port or existing.get("port") or (8899 if body.transport == "solarman_v5" else 502),
++            "port": body.port or existing.get("port") or 502,
+             "transport": body.transport or existing.get("transport", ""),
+             "unit_id": body.unit_id,
+-            "logger_serial": body.logger_serial,
+             "device": body.device,
+             "baudrate": body.baudrate,
+             "parity": body.parity,
+             "stopbits": body.stopbits,
+-            "profile": body.profile or body.model or existing.get("profile", ""),
+             "token": body.token or existing_token,
+             "api_version": body.api_version,
+-            "ct_as_grid_meter": body.ct_as_grid_meter,
+-            "inverter_grid_fuse_a": body.inverter_grid_fuse_a,
+-            "inverter_grid_limit_a": body.inverter_grid_limit_a,
+-            "inverter_load_fuse_a": body.inverter_load_fuse_a,
+-            "inverter_load_limit_a": body.inverter_load_limit_a,
+-            "inverter_load_phases": body.inverter_load_phases,
+         }
+         adapter.options = options
+         adapter.enabled = body.enabled
+@@ -804,26 +781,6 @@ def create_app(
+         for asset in own_assets:
+             if asset.id in body.asset_names and body.asset_names[asset.id].strip():
+                 asset.name = body.asset_names[asset.id].strip()
+-        if body.plugin_id == "deye":
+-            grid_assets = [asset for asset in own_assets if asset.kind is AssetKind.GRID_METER]
+-            if body.ct_as_grid_meter and not grid_assets:
+-                config.assets.append(
+-                    AssetConfig(
+-                        id="grid_deye",
+-                        name=body.asset_names.get("grid_deye", "Deye CT netmeter"),
+-                        kind=AssetKind.GRID_METER,
+-                        adapter=adapter_id,
+-                        capabilities=[Capability.MEASURE_POWER, Capability.MEASURE_PHASES],
+-                        limits=AssetLimits(phases=3, max_current_a=25.0),
+-                        brand="Deye",
+-                        model=body.model,
+-                    )
+-                )
+-            elif not body.ct_as_grid_meter:
+-                config.assets = [
+-                    asset for asset in config.assets
+-                    if not (asset.adapter == adapter_id and asset.kind is AssetKind.GRID_METER)
+-                ]
+         if AssetKind.BATTERY in {asset.kind for asset in config.assets}:
+             config.battery.enabled = True
+         try:
+@@ -848,25 +805,6 @@ def create_app(
+             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+         return data
+ 
+-    @app.post("/api/diagnostics/{adapter_id}/registers")
+-    async def read_registers(adapter_id: str, body: RegisterReadRequest) -> dict[str, Any]:
+-        adapter = runtime.adapters.adapters.get(adapter_id)
+-        if adapter is None:
+-            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+-        try:
+-            values = await adapter.read_register_block(body.address, body.count)
+-        except NotImplementedError as exc:
+-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen registeruitlezing") from exc
+-        except Exception as exc:
+-            raise HTTPException(status_code=502, detail=f"Registers lezen mislukt: {exc}") from exc
+-        return {
+-            "adapter_id": adapter_id,
+-            "address": body.address,
+-            "count": len(values),
+-            "registers": values,
+-            "hex": [f"0x{value:04X}" for value in values],
+-        }
+-
+     # ------------------------------------------------------------------
+     # Generieke device-setupwizard
+     # ------------------------------------------------------------------
+@@ -920,17 +858,15 @@ def create_app(
+             raise HTTPException(status_code=404, detail="Onbekende plugin")
+         options = {
+             "host": body.host,
+-            "port": body.port or (8899 if body.transport == "solarman_v5" else 502),
++            "port": body.port or 502,
+             "transport": body.transport,
+             "unit_id": body.unit_id,
+-            "logger_serial": body.logger_serial,
+             "device": body.device,
+             "baudrate": body.baudrate,
+             "parity": body.parity,
+             "stopbits": body.stopbits,
+             "token": body.token,
+             "api_version": body.api_version,
+-            "profile": body.model,
+         }
+         return await plugin.preview(options)
+ 
+@@ -941,10 +877,8 @@ def create_app(
+             raise HTTPException(status_code=404, detail="Onbekende plugin")
+         if not body.host and not body.device:
+             raise HTTPException(status_code=400, detail="Host/IP of seriële poort ontbreekt")
+-        if body.inverter_grid_limit_a > body.inverter_grid_fuse_a or body.inverter_load_limit_a > body.inverter_load_fuse_a:
+-            raise HTTPException(status_code=400, detail="De ingestelde limiet mag niet boven de zekering liggen")
+         config = runtime.config.model_copy(deep=True)
+-        identifier = str(body.logger_serial) if body.logger_serial else (body.host or body.device)
++        identifier = body.host or body.device
+         suffix = "".join(ch for ch in identifier.lower() if ch.isalnum())[-8:] or "device"
+         adapter_id = f"{body.plugin_id.split('_')[0]}_{suffix}"
+         index = 2
+@@ -953,40 +887,19 @@ def create_app(
+             index += 1
+         options = {
+             "host": body.host,
+-            "port": body.port or (8899 if body.transport == "solarman_v5" else 502),
++            "port": body.port or 502,
+             "transport": body.transport,
+             "unit_id": body.unit_id,
+-            "logger_serial": body.logger_serial,
+             "device": body.device,
+             "baudrate": body.baudrate,
+             "parity": body.parity,
+             "stopbits": body.stopbits,
+-            "profile": body.profile or body.model,
+             "token": body.token,
+             "api_version": body.api_version,
+-            "ct_as_grid_meter": body.ct_as_grid_meter,
+-            "inverter_grid_fuse_a": body.inverter_grid_fuse_a,
+-            "inverter_grid_limit_a": body.inverter_grid_limit_a,
+-            "inverter_load_fuse_a": body.inverter_load_fuse_a,
+-            "inverter_load_limit_a": body.inverter_load_limit_a,
+-            "inverter_load_phases": body.inverter_load_phases,
+         }
+         config.adapters.append(AdapterConfig(id=adapter_id, type=body.plugin_id, enabled=True, options=options))
+         device = DiscoveredDevice(plugin_id=body.plugin_id, device_id=suffix, host=body.host, port=body.port)
+         assets = plugin.default_assets(device)
+-        if body.ct_as_grid_meter and body.plugin_id == "deye":
+-            assets.append(
+-                AssetConfig(
+-                    id="grid_deye",
+-                    name="Deye CT netmeter",
+-                    kind=AssetKind.GRID_METER,
+-                    adapter="deye",
+-                    capabilities=[Capability.MEASURE_POWER, Capability.MEASURE_PHASES],
+-                    limits=AssetLimits(phases=3, max_current_a=25.0),
+-                    brand="Deye",
+-                    model=body.model,
+-                )
+-            )
+         created: list[str] = []
+         for asset in assets:
+             asset_id = asset.id
+diff --git a/ha-app/src/hems/core/domain.py b/ha-app/src/hems/core/domain.py
+index 831dbe3..d4d0a08 100644
+--- a/ha-app/src/hems/core/domain.py
++++ b/ha-app/src/hems/core/domain.py
+@@ -573,7 +573,6 @@ class OptimizationParams(DomainModel):
+     grid_phases: int = 3
+     grid_voltage_v: float = 230.0
+     grid_safety_margin_a: float = 1.0
+-    inverter_grid_limit_w: float | None = None
+     max_grid_import_w: float | None = None
+     max_grid_export_w: float | None = None
+     allow_export: bool = True
+@@ -710,7 +709,6 @@ class OptimizerStatus(DomainModel):
+ class SafetyStatus(DomainModel):
+     last_check: datetime | None = None
+     fuse_limit_a: float = 25.0
+-    inverter_limit_a: float | None = None
+     effective_limit_a: float | None = None
+     phase_currents_a: list[float] = Field(default_factory=list)
+     max_current_a: float = 0.0
+diff --git a/ha-app/src/hems/core/limits.py b/ha-app/src/hems/core/limits.py
+index 0ae2f03..cb600f7 100644
+--- a/ha-app/src/hems/core/limits.py
++++ b/ha-app/src/hems/core/limits.py
+@@ -1,14 +1,8 @@
+-"""Effectieve net- en omvormerlimieten.
++"""Effectieve netlimiet.
+ 
+-Er zijn drie verschillende beperkingen:
+-
+-* de aansluiting van de netbeheerder (``config.grid``);
+-* de netingang van iedere omvormer (Deye-adapteropties);
+-* de loaduitgang van iedere omvormer.
+-
+-Deze module bepaalt de effectieve limiet als het minimum van de relevante
+-lagen. De veiligheidsregelaar gebruikt de per-fase waarde; de planner gebruikt
+-de totale waarde als bovengrens.
++De aansluiting van de netbeheerder (``config.grid``) is de enige bron voor de
++netlimiet. De veiligheidsregelaar gebruikt de per-fase waarde; de planner
++gebruikt de totale waarde als bovengrens.
+ """
+ 
+ from __future__ import annotations
+@@ -16,55 +10,10 @@ from __future__ import annotations
+ from typing import Any
+ 
+ 
+-def _option(adapter: Any, key: str, fallback: str | None = None, default: float = 0.0) -> float:
+-    options = getattr(adapter, "options", {}) or {}
+-    value = options.get(key)
+-    if value is None and fallback is not None:
+-        value = options.get(fallback)
+-    try:
+-        return float(value if value is not None else default)
+-    except (TypeError, ValueError):
+-        return default
+-
+-
+-def inverter_grid_limit_a(config: Any) -> float | None:
+-    """Som van de per-fase netingangslimieten van actieve Deye-omvormers."""
+-    limits: list[float] = []
+-    for adapter in getattr(config, "adapters", []):
+-        if getattr(adapter, "type", "") != "deye" or not getattr(adapter, "enabled", False):
+-            continue
+-        fuse = _option(adapter, "inverter_grid_fuse_a", "grid_fuse_a", 16.0)
+-        limit = _option(adapter, "inverter_grid_limit_a", "grid_limit_a", fuse)
+-        limits.append(max(0.1, min(fuse, limit)))
+-    return sum(limits) if limits else None
+-
+-
+-def inverter_load_limit_a(config: Any) -> float | None:
+-    """Som van de per-fase loaduitgangslimieten van actieve Deye-omvormers."""
+-    limits: list[float] = []
+-    for adapter in getattr(config, "adapters", []):
+-        if getattr(adapter, "type", "") != "deye" or not getattr(adapter, "enabled", False):
+-            continue
+-        fuse = _option(adapter, "inverter_load_fuse_a", "load_fuse_a", 16.0)
+-        limit = _option(adapter, "inverter_load_limit_a", "load_limit_a", fuse)
+-        limits.append(max(0.1, min(fuse, limit)))
+-    return sum(limits) if limits else None
+-
+-
+ def effective_grid_limit_a(config: Any) -> float:
+-    """Per-fase netlimiet: minimum van aansluiting en omvormer(s)."""
+-    provider = max(1.0, float(config.grid.fuse_a) - float(config.safety.fuse_margin_a))
+-    inverter = inverter_grid_limit_a(config)
+-    return min(provider, inverter) if inverter is not None else provider
++    """Per-fase netlimiet van de aansluiting, minus de veiligheidsmarge."""
++    return max(1.0, float(config.grid.fuse_a) - float(config.safety.fuse_margin_a))
+ 
+ 
+ def effective_grid_limit_w(config: Any) -> float:
+     return effective_grid_limit_a(config) * max(1, int(config.grid.phases)) * max(1.0, float(config.grid.voltage_v))
+-
+-
+-def inverter_grid_limit_w(config: Any) -> float | None:
+-    """Totale netingangslimiet van alle actieve Deye-omvormers."""
+-    limit_a = inverter_grid_limit_a(config)
+-    if limit_a is None:
+-        return None
+-    return limit_a * max(1, int(config.grid.phases)) * max(1.0, float(config.grid.voltage_v))
+diff --git a/ha-app/src/hems/core/optimizer/milp.py b/ha-app/src/hems/core/optimizer/milp.py
+index 6d1346f..8b13112 100644
+--- a/ha-app/src/hems/core/optimizer/milp.py
++++ b/ha-app/src/hems/core/optimizer/milp.py
+@@ -68,12 +68,7 @@ def _limits(params: Any) -> _Limits:
+     max_import = fuse_w
+     if params.max_grid_import_w is not None:
+         max_import = min(max_import, max(0.0, float(params.max_grid_import_w)))
+-    inverter_limit = getattr(params, "inverter_grid_limit_w", None)
+-    if inverter_limit is not None:
+-        max_import = min(max_import, max(0.0, float(inverter_limit)))
+     max_export = fuse_w
+-    if inverter_limit is not None:
+-        max_export = min(max_export, max(0.0, float(inverter_limit)))
+     if params.max_grid_export_w is not None:
+         max_export = min(max_export, max(0.0, float(params.max_grid_export_w)))
+     return _Limits(max_import_w=max_import, max_export_w=max_export, fuse_w=fuse_w)
+diff --git a/ha-app/src/hems/plugins/deye/__init__.py b/ha-app/src/hems/plugins/deye/__init__.py
+deleted file mode 100644
+index b867f52..0000000
+--- a/ha-app/src/hems/plugins/deye/__init__.py
++++ /dev/null
+@@ -1 +0,0 @@
+-"""Deye device-plugin."""
+diff --git a/ha-app/src/hems/plugins/deye/adapter.py b/ha-app/src/hems/plugins/deye/adapter.py
+deleted file mode 100644
+index 3c91bf8..0000000
+--- a/ha-app/src/hems/plugins/deye/adapter.py
++++ /dev/null
+@@ -1,192 +0,0 @@
+-"""Deye hybride-omvormeradapter.
+-
+-De adapter leest alleen het modelprofiel. Schrijven is bewust uitgeschakeld;
+-de pluginstructuur blijft beschikbaar voor een latere, aparte implementatie.
+-"""
+-
+-from __future__ import annotations
+-
+-import asyncio
+-import contextlib
+-from datetime import datetime
+-from typing import Any
+-from zoneinfo import ZoneInfo
+-
+-from ...adapters.base import Adapter, AdapterSnapshot
+-from ...core.domain import (
+-    AssetKind,
+-    AssetState,
+-    DeviceHealth,
+-    MeterReading,
+-)
+-from ...core.timeutil import DEFAULT_TZ, UTC
+-from .profiles import DeyeProfile, profile_for
+-from .transports import DeyeTransportError, ModbusTcpTransport, SolarmanV5Transport
+-
+-
+-class DeyeAdapter(Adapter):
+-    type = "deye"
+-    meter_priority = 100
+-
+-    def __init__(self, adapter_config: Any, assets: list[Any], tz: ZoneInfo = DEFAULT_TZ) -> None:
+-        super().__init__(adapter_config.id, adapter_config, assets, tz)
+-        opts = self.options
+-        self.host = str(opts.get("host", "")).strip()
+-        self.transport_name = str(opts.get("transport", "solarman_v5")).strip()
+-        self.port = self._option_int(opts, "port", 8899 if self.transport_name == "solarman_v5" else 502)
+-        self.unit_id = self._option_int(opts, "unit_id", 1)
+-        self.serial = self._option_int(opts, "logger_serial", 0)
+-        self.ct_as_grid_meter = self._option_bool(opts, "ct_as_grid_meter", False)
+-        self.interval_s = max(1.0 if self.ct_as_grid_meter else 2.0, self._option_float(opts, "interval_s", 1.0 if self.ct_as_grid_meter else 5.0))
+-        self.timeout_s = max(2.0, self._option_float(opts, "timeout_s", 10.0))
+-        self.stale_after_s = max(self.interval_s * 2, self._option_float(opts, "stale_after_s", 3.0 if self.ct_as_grid_meter else 30.0))
+-
+-        profile = profile_for(str(opts.get("profile", ""))) or profile_for("deye-sun-12k-sg05lp3-eu-sm2")
+-        if profile is None:
+-            raise ValueError("Geen Deye-modelprofiel gevonden")
+-        self.profile: DeyeProfile = profile
+-        self.rated_power_w = max(1, int(profile.rated_power_w or 12000))
+-
+-        # Net- en loadlimieten blijven gescheiden van de providerzekering.
+-        self.inverter_grid_fuse_a = max(0.1, self._option_float(opts, "inverter_grid_fuse_a", self._option_float(opts, "grid_fuse_a", 16.0)))
+-        self.inverter_grid_limit_a = max(0.1, min(self.inverter_grid_fuse_a, self._option_float(opts, "inverter_grid_limit_a", self.inverter_grid_fuse_a)))
+-        self.inverter_load_fuse_a = max(0.1, self._option_float(opts, "inverter_load_fuse_a", self._option_float(opts, "load_fuse_a", 16.0)))
+-        self.inverter_load_limit_a = max(0.1, min(self.inverter_load_fuse_a, self._option_float(opts, "inverter_load_limit_a", self.inverter_load_fuse_a)))
+-        self.inverter_load_phases = max(1, min(3, self._option_int(opts, "inverter_load_phases", self._option_int(opts, "load_phases", 3))))
+-
+-        self.pv_assets = [asset for asset in assets if asset.kind is AssetKind.PV_INVERTER]
+-        self.battery_assets = [asset for asset in assets if asset.kind is AssetKind.BATTERY]
+-        self.grid_assets = [asset for asset in assets if asset.kind is AssetKind.GRID_METER]
+-
+-        self._transport = self._build_transport()
+-        self._task: asyncio.Task[None] | None = None
+-        self._stop = asyncio.Event()
+-        self._values: dict[str, float] = {}
+-        self._raw_values: dict[str, list[int]] = {}
+-        self._last_ok: datetime | None = None
+-        self._last_warnings: list[str] = []
+-        self._io_lock = asyncio.Lock()
+-
+-    def _build_transport(self) -> Any:
+-        if self.transport_name == "modbus_tcp":
+-            return ModbusTcpTransport(self.host, self.port, self.unit_id, min(self.timeout_s, 5.0))
+-        return SolarmanV5Transport(self.host, self.port, self.serial, self.unit_id, self.timeout_s)
+-
+-    async def start(self) -> None:
+-        if not self.host:
+-            self._set_health(DeviceHealth.OFFLINE, "Deye-host ontbreekt")
+-            self._warning("Deye: host ontbreekt")
+-            return
+-        try:
+-            await self._transport.start()
+-        except (DeyeTransportError, OSError) as exc:
+-            self._set_health(DeviceHealth.OFFLINE, str(exc))
+-            self._warning(f"Deye: {exc}")
+-            return
+-        self._stop.clear()
+-        self._task = asyncio.create_task(self._poll_loop(), name=f"deye-{self.adapter_id}")
+-        self._set_health(DeviceHealth.UNKNOWN, "wacht op eerste meting")
+-
+-    async def stop(self) -> None:
+-        self._stop.set()
+-        if self._task is not None:
+-            self._task.cancel()
+-            with contextlib.suppress(asyncio.CancelledError, Exception):
+-                await self._task
+-            self._task = None
+-        await self._transport.close()
+-        self._set_health(DeviceHealth.OFFLINE, "gestopt")
+-
+-    async def _poll_loop(self) -> None:
+-        while not self._stop.is_set():
+-            try:
+-                values: dict[str, float] = {}
+-                raw_values: dict[str, list[int]] = {}
+-                async with self._io_lock:
+-                    for point in self.profile.points:
+-                        registers = await self._transport.read_holding(point.address, point.count)
+-                        raw_values[point.key] = list(registers)
+-                        values[point.key] = self.profile.decode(point.key, registers)
+-                for index in (1, 2, 3):
+-                    power = values.get(f"load_l{index}_power")
+-                    voltage = values.get(f"load_l{index}_voltage")
+-                    if power is not None and voltage and voltage > 1:
+-                        values[f"load_l{index}_current"] = abs(power) / voltage
+-                self._values = values
+-                self._raw_values = raw_values
+-                self._last_ok = datetime.now(UTC)
+-                self._last_warnings = []
+-                self._set_health(DeviceHealth.ONLINE, f"Deye {self.profile.model} online")
+-            except (DeyeTransportError, ValueError, KeyError) as exc:
+-                self._last_warnings = [f"Deye: {exc}"]
+-                self._set_health(DeviceHealth.OFFLINE, str(exc))
+-            with contextlib.suppress(TimeoutError):
+-                await asyncio.wait_for(self._stop.wait(), timeout=self.interval_s)
+-
+-    async def read(self) -> AdapterSnapshot:
+-        now = datetime.now(UTC)
+-        if self._last_ok is None or (now - self._last_ok).total_seconds() > self.stale_after_s:
+-            return self._states(now, online=False, warnings=["nog geen Deye-meting" if self._last_ok is None else "Deye-meting is verouderd"])
+-        return self._states(now, online=True, warnings=self._last_warnings)
+-
+-    def _states(self, now: datetime, *, online: bool, warnings: list[str]) -> AdapterSnapshot:
+-        pv_power = self._values.get("pv1_power", 0.0) + self._values.get("pv2_power", 0.0)
+-        battery_power = self._values.get("battery_power", 0.0)
+-        soc = self._values.get("battery_soc")
+-        voltage = self._values.get("battery_voltage")
+-        current = self._values.get("battery_current")
+-        temperature = self._values.get("inverter_temperature")
+-        states: list[AssetState] = []
+-        for asset in self.pv_assets:
+-            states.append(AssetState(asset_id=asset.id, kind=AssetKind.PV_INVERTER, ts=now, online=online, power_w=pv_power if online else 0.0, health=DeviceHealth.ONLINE if online else DeviceHealth.OFFLINE, detail=f"Deye {self.profile.model}", extra={"values": dict(self._values), "profile": self.profile.id}))
+-        meter = self._grid_meter(now) if online and self.ct_as_grid_meter else None
+-        if meter is not None:
+-            for asset in self.grid_assets:
+-                states.append(AssetState(asset_id=asset.id, kind=AssetKind.GRID_METER, ts=now, online=True, power_w=meter.net_power_w, current_a=meter.max_current_a, phases=3, health=DeviceHealth.ONLINE, detail=f"Deye CT {self.profile.model}", extra={"values": dict(self._values), "profile": self.profile.id}))
+-        for asset in self.battery_assets:
+-            states.append(AssetState(asset_id=asset.id, kind=AssetKind.BATTERY, ts=now, online=online, power_w=battery_power if online else 0.0, soc_pct=soc if online else None, temperature_c=temperature if online else None, current_a=current if online else None, health=DeviceHealth.ONLINE if online else DeviceHealth.OFFLINE, detail=f"Deye {self.profile.model}", extra={"voltage_v": voltage, "values": dict(self._values), "profile": self.profile.id, "read_only": self.profile.read_only}))
+-        return AdapterSnapshot(states=states, meter=meter, warnings=warnings)
+-
+-    def _grid_meter(self, now: datetime) -> MeterReading | None:
+-        total = self._values.get("grid_power")
+-        phase_powers = [self._values.get(f"grid_l{i}_power") for i in (1, 2, 3)]
+-        available = [value for value in phase_powers if value is not None]
+-        if total is None and available:
+-            total = sum(available)
+-        if total is None:
+-            return None
+-        voltages = [self._values.get(f"grid_l{i}_voltage") or 230.0 for i in (1, 2, 3)]
+-        currents = [abs(power) / max(voltage, 1.0) if power is not None else abs(total) / 3.0 / max(voltage, 1.0) for power, voltage in zip(phase_powers, voltages, strict=True)]
+-        return MeterReading(ts=now, power_import_w=max(0.0, total), power_export_w=max(0.0, -total), current_l1_a=currents[0], current_l2_a=currents[1], current_l3_a=currents[2], voltage_l1_v=voltages[0], voltage_l2_v=voltages[1], voltage_l3_v=voltages[2], phases=3, source="deye_ct", extra={"profile": self.profile.id, "values": dict(self._values)})
+-
+-    async def read_register_block(self, address: int, count: int) -> list[int]:
+-        if not 0 <= address <= 65535 or not 1 <= count <= 125:
+-            raise ValueError("ongeldig registerbereik")
+-        async with self._io_lock:
+-            return await self._transport.read_holding(address, count)
+-
+-    def diagnostics(self) -> dict[str, Any]:
+-        data = super().diagnostics()
+-        data.update({
+-            "plugin": "deye",
+-            "profile": self.profile.id,
+-            "model": self.profile.model,
+-            "transport": self.transport_name,
+-            "host": self.host,
+-            "port": self.port,
+-            "last_read_at": self._last_ok.isoformat() if self._last_ok else None,
+-            "read_only": self.profile.read_only,
+-            "inverter_limits": {
+-                "grid_fuse_a": self.inverter_grid_fuse_a,
+-                "grid_limit_a": self.inverter_grid_limit_a,
+-                "load_fuse_a": self.inverter_load_fuse_a,
+-                "load_limit_a": self.inverter_load_limit_a,
+-                "load_phases": self.inverter_load_phases,
+-            },
+-            "decoded": dict(self._values),
+-            "points": [
+-                {"key": point.key, "address": point.address, "count": point.count, "data_type": point.data_type, "scale": point.scale, "unit": point.unit, "role": point.role, "raw": self._raw_values.get(point.key, []), "value": self._values.get(point.key)}
+-                for point in self.profile.points
+-            ],
+-        })
+-        return data
+diff --git a/ha-app/src/hems/plugins/deye/plugin.py b/ha-app/src/hems/plugins/deye/plugin.py
+deleted file mode 100644
+index befea7b..0000000
+--- a/ha-app/src/hems/plugins/deye/plugin.py
++++ /dev/null
+@@ -1,131 +0,0 @@
+-"""Deye hybride-omvormerplugin met declaratieve modelprofielen."""
+-
+-from __future__ import annotations
+-
+-from typing import Any
+-from zoneinfo import ZoneInfo
+-
+-from ...adapters.base import Adapter
+-from ...core.domain import AssetConfig, AssetKind, AssetLimits, Capability
+-from ...core.timeutil import DEFAULT_TZ
+-from ..contract import DeviceCategory, DevicePlugin, PluginManifest
+-from .adapter import DeyeAdapter
+-from .profiles import profile_models
+-
+-
+-class DeyePlugin(DevicePlugin):
+-    manifest = PluginManifest(
+-        id="deye",
+-        name="Deye hybride omvormers",
+-        vendor="Deye",
+-        version="1.1.0",
+-        description="Deye hybride omvormers via Solarman V5-dongle of Modbus TCP/RS485-gateway.",
+-        kinds=(AssetKind.PV_INVERTER, AssetKind.BATTERY),
+-        categories=(DeviceCategory.HYBRID_INVERTER,),
+-        models=profile_models(),
+-        transports=[
+-            {"id": "solarman_v5", "label": "Solarman Wi-Fi/LAN-dongle", "default_port": 8899},
+-            {"id": "modbus_tcp", "label": "Modbus TCP / RS485-gateway", "default_port": 502},
+-        ],
+-        capabilities=(
+-            Capability.MEASURE_POWER,
+-            Capability.MEASURE_ENERGY,
+-            Capability.READ_SOC,
+-            Capability.READ_TEMPERATURE,
+-        ),
+-        discovery=False,
+-        docs_url="https://github.com/boronz/KD-Energy-Control/blob/main/docs/PLUGINS.md",
+-        option_schema={
+-            "host": {"type": "string", "required": True},
+-            "transport": {"type": "string", "enum": ["solarman_v5", "modbus_tcp"]},
+-            "port": {"type": "integer"},
+-            "unit_id": {"type": "integer", "default": 1},
+-            "logger_serial": {"type": "integer", "description": "Serienummer op de Solarman-dongle"},
+-            "profile": {"type": "string"},
+-            "ct_as_grid_meter": {"type": "boolean", "default": False},
+-            "inverter_grid_fuse_a": {"type": "number", "default": 16.0, "description": "Zekering inverter netingang per fase (A)"},
+-            "inverter_grid_limit_a": {"type": "number", "default": 16.0, "description": "Toegestane netstroom inverter per fase (A)"},
+-            "inverter_load_fuse_a": {"type": "number", "default": 16.0, "description": "Zekering inverter loaduitgang per fase (A)"},
+-            "inverter_load_limit_a": {"type": "number", "default": 16.0, "description": "Toegestane loadstroom inverter per fase (A)"},
+-            "inverter_load_phases": {"type": "integer", "default": 3},
+-        },
+-    )
+-
+-    async def preview(self, options: dict[str, Any]) -> dict[str, Any]:
+-        from .profiles import PROFILES, profile_for
+-        from .transports import DeyeTransportError, ModbusTcpTransport, SolarmanV5Transport
+-
+-        profile = profile_for(str(options.get("profile", ""))) or (
+-            PROFILES[0] if PROFILES else None
+-        )
+-        if profile is None:
+-            return {"ok": False, "message": "Geen Deye-profiel gevonden"}
+-        transport_name = str(options.get("transport", profile.transport))
+-        port = int(options.get("port", 8899 if transport_name == "solarman_v5" else 502))
+-        unit_id = int(options.get("unit_id", profile.unit_id))
+-        host = str(options.get("host", "")).strip()
+-        transport = (
+-            ModbusTcpTransport(host, port, unit_id)
+-            if transport_name == "modbus_tcp"
+-            else SolarmanV5Transport(host, port, int(options.get("logger_serial", 0) or 0), unit_id)
+-        )
+-        try:
+-            await transport.start()
+-            values: dict[str, float] = {}
+-            for point in profile.points:
+-                values[point.key] = profile.decode(point.key, await transport.read_holding(point.address, point.count))
+-            for index in (1, 2, 3):
+-                power = values.get(f"load_l{index}_power")
+-                voltage = values.get(f"load_l{index}_voltage")
+-                if power is not None and voltage and voltage > 1:
+-                    values[f"load_l{index}_current"] = abs(power) / voltage
+-            return {
+-                "ok": True,
+-                "model": profile.model,
+-                "profile": profile.id,
+-                "read_only": profile.read_only,
+-                "ct_available": all(
+-                    key in values
+-                    for key in ("grid_power", "grid_l1_power", "grid_l2_power", "grid_l3_power")
+-                ),
+-                "values": values,
+-            }
+-        except (DeyeTransportError, ValueError, OSError) as exc:
+-            return {"ok": False, "message": str(exc)}
+-        finally:
+-            await transport.close()
+-
+-    def build_adapter(
+-        self,
+-        adapter_config: Any,
+-        assets: list[AssetConfig],
+-        tz: ZoneInfo = DEFAULT_TZ,
+-    ) -> Adapter:
+-        return DeyeAdapter(adapter_config, assets, tz)
+-
+-    def default_assets(self, device: Any) -> list[AssetConfig]:
+-        return [
+-            AssetConfig(
+-                id="pv",
+-                name="Deye PV",
+-                kind=AssetKind.PV_INVERTER,
+-                adapter="deye",
+-                capabilities=[Capability.MEASURE_POWER],
+-                limits=AssetLimits(phases=3),
+-                brand="Deye",
+-                model=self.manifest.models[0]["model"] if self.manifest.models else "",
+-            ),
+-            AssetConfig(
+-                id="battery",
+-                name="Deye batterij",
+-                kind=AssetKind.BATTERY,
+-                adapter="deye",
+-                capabilities=[Capability.MEASURE_POWER, Capability.READ_SOC, Capability.READ_TEMPERATURE],
+-                limits=AssetLimits(phases=1),
+-                brand="Deye",
+-                model=self.manifest.models[0]["model"] if self.manifest.models else "",
+-            ),
+-        ]
+-
+-
+-PLUGIN = DeyePlugin()
+diff --git a/ha-app/src/hems/plugins/deye/profiles.py b/ha-app/src/hems/plugins/deye/profiles.py
+deleted file mode 100644
+index bddd545..0000000
+--- a/ha-app/src/hems/plugins/deye/profiles.py
++++ /dev/null
+@@ -1,109 +0,0 @@
+-"""Declaratieve Deye-modelprofielen.
+-
+-Een profiel is data, geen model-specifieke Python. Nieuwe Deye-modellen kunnen
+-daardoor als YAML-bestand worden toegevoegd zonder de adapter te wijzigen.
+-"""
+-
+-from __future__ import annotations
+-
+-from pathlib import Path
+-from typing import Any
+-
+-import yaml
+-from pydantic import BaseModel, ConfigDict, Field
+-
+-from ...adapters.modbus import ModbusDecodeError, decode_registers
+-
+-PROFILE_DIR = Path(__file__).with_name("profiles")
+-
+-
+-class ProfilePoint(BaseModel):
+-    model_config = ConfigDict(extra="forbid")
+-
+-    key: str
+-    address: int
+-    count: int = 1
+-    data_type: str = "uint16"
+-    scale: float = 1.0
+-    sign: float = 1.0
+-    unit: str = ""
+-    role: str = ""
+-    kind: str = ""
+-    word_order: str = "big"
+-
+-
+-class DeyeProfile(BaseModel):
+-    model_config = ConfigDict(extra="forbid")
+-
+-    id: str
+-    brand: str = "Deye"
+-    model: str
+-    display_name: str = ""
+-    model_patterns: list[str] = Field(default_factory=list)
+-    transport: str = "solarman_v5"
+-    port: int = 8899
+-    unit_id: int = 1
+-    read_only: bool = True
+-    verified: bool = False
+-    rated_power_w: int = 0
+-    battery_power_sign: float = 1.0
+-    description: str = ""
+-    points: list[ProfilePoint] = Field(default_factory=list)
+-
+-    def point(self, key: str) -> ProfilePoint | None:
+-        return next((point for point in self.points if point.key == key), None)
+-
+-    def decode(self, key: str, registers: list[int]) -> float:
+-        point = self.point(key)
+-        if point is None:
+-            raise KeyError(key)
+-        try:
+-            value = decode_registers(
+-                registers,
+-                point.data_type,
+-                scale=point.scale,
+-                word_order=point.word_order,
+-            )
+-        except ModbusDecodeError as exc:
+-            raise ValueError(f"{key}: {exc}") from exc
+-        value *= point.sign
+-        if key == "battery_power":
+-            value *= self.battery_power_sign
+-        return value
+-
+-
+-def load_profiles(directory: Path = PROFILE_DIR) -> list[DeyeProfile]:
+-    profiles: list[DeyeProfile] = []
+-    if not directory.exists():
+-        return profiles
+-    for path in sorted(directory.glob("*.yaml")):
+-        try:
+-            raw: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
+-            if isinstance(raw, dict):
+-                profiles.append(DeyeProfile.model_validate(raw))
+-        except Exception:
+-            continue
+-    return profiles
+-
+-
+-PROFILES: list[DeyeProfile] = load_profiles()
+-
+-
+-def profile_for(profile_id: str) -> DeyeProfile | None:
+-    return next((profile for profile in PROFILES if profile.id == profile_id), None)
+-
+-
+-def profile_models() -> list[dict[str, Any]]:
+-    return [
+-        {
+-            "id": profile.id,
+-            "name": profile.display_name or profile.model,
+-            "model": profile.model,
+-            "transport": profile.transport,
+-            "port": profile.port,
+-            "verified": profile.verified,
+-            "read_only": profile.read_only,
+-            "description": profile.description,
+-        }
+-        for profile in PROFILES
+-    ]
+diff --git a/ha-app/src/hems/plugins/deye/profiles/deye-sun-12k-sg05lp3-eu-sm2.yaml b/ha-app/src/hems/plugins/deye/profiles/deye-sun-12k-sg05lp3-eu-sm2.yaml
+deleted file mode 100644
+index d49d543..0000000
+--- a/ha-app/src/hems/plugins/deye/profiles/deye-sun-12k-sg05lp3-eu-sm2.yaml
++++ /dev/null
+@@ -1,41 +0,0 @@
+-id: deye-sun-12k-sg05lp3-eu-sm2
+-brand: Deye
+-model: SUN-12K-SG05LP3-EU-SM2
+-display_name: Deye SUN-12K-SG05LP3-EU-SM2
+-model_patterns:
+-  - SUN-12K-SG05LP3
+-  - SG05LP3
+-transport: solarman_v5
+-port: 8899
+-unit_id: 1
+-read_only: true
+-verified: false
+-rated_power_w: 12000
+-battery_power_sign: -1.0
+-description: >
+-  Deye 12 kW drie-fase hybride omvormer, low-voltage batterij, via Solarman
+-  V5-dongle of Modbus TCP/RS485-gateway. Read-only profiel; controleer de
+-  waarden tegen de omvormer voordat schrijven wordt ingeschakeld.
+-points:
+-  - {key: pv1_power, address: 672, data_type: uint16, unit: W, role: pv, kind: power}
+-  - {key: pv2_power, address: 673, data_type: uint16, unit: W, role: pv, kind: power}
+-  - {key: grid_power, address: 625, data_type: int16, unit: W, role: grid, kind: power}
+-  - {key: grid_l1_power, address: 622, data_type: int16, unit: W, role: grid, kind: power}
+-  - {key: grid_l2_power, address: 623, data_type: int16, unit: W, role: grid, kind: power}
+-  - {key: grid_l3_power, address: 624, data_type: int16, unit: W, role: grid, kind: power}
+-  - {key: grid_l1_voltage, address: 598, data_type: uint16, scale: 0.1, unit: V, role: grid, kind: voltage}
+-  - {key: grid_l2_voltage, address: 599, data_type: uint16, scale: 0.1, unit: V, role: grid, kind: voltage}
+-  - {key: grid_l3_voltage, address: 600, data_type: uint16, scale: 0.1, unit: V, role: grid, kind: voltage}
+-  - {key: load_power, address: 653, data_type: int16, unit: W, role: load, kind: power}
+-  - {key: load_l1_power, address: 650, data_type: int16, unit: W, role: load, kind: power}
+-  - {key: load_l2_power, address: 651, data_type: int16, unit: W, role: load, kind: power}
+-  - {key: load_l3_power, address: 652, data_type: int16, unit: W, role: load, kind: power}
+-  - {key: load_l1_voltage, address: 644, data_type: uint16, scale: 0.1, unit: V, role: load, kind: voltage}
+-  - {key: load_l2_voltage, address: 645, data_type: uint16, scale: 0.1, unit: V, role: load, kind: voltage}
+-  - {key: load_l3_voltage, address: 646, data_type: uint16, scale: 0.1, unit: V, role: load, kind: voltage}
+-  - {key: output_power, address: 636, data_type: int16, unit: W, role: inverter, kind: power}
+-  - {key: battery_soc, address: 588, data_type: uint16, unit: '%', role: battery, kind: soc}
+-  - {key: battery_power, address: 590, data_type: int16, unit: W, role: battery, kind: power}
+-  - {key: battery_voltage, address: 587, data_type: uint16, scale: 0.01, unit: V, role: battery, kind: voltage}
+-  - {key: battery_current, address: 591, data_type: int16, scale: 0.01, unit: A, role: battery, kind: current}
+-  - {key: inverter_temperature, address: 540, data_type: int16, scale: 0.1, unit: '°C', role: inverter, kind: temperature}
+diff --git a/ha-app/src/hems/plugins/deye/transport/__init__.py b/ha-app/src/hems/plugins/deye/transport/__init__.py
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/ha-app/src/hems/plugins/deye/transports.py b/ha-app/src/hems/plugins/deye/transports.py
+deleted file mode 100644
+index 85dfa62..0000000
+--- a/ha-app/src/hems/plugins/deye/transports.py
++++ /dev/null
+@@ -1,154 +0,0 @@
+-"""Transporten voor Deye: Solarman V5-dongle en Modbus TCP/RS485-gateway."""
+-
+-from __future__ import annotations
+-
+-import asyncio
+-import contextlib
+-from abc import ABC, abstractmethod
+-from typing import Any
+-
+-
+-def encode_register(value: int) -> int:
+-    """Codeer een signed register als unsigned two's-complement."""
+-    return int(value) & 0xFFFF
+-
+-
+-class DeyeTransportError(RuntimeError):
+-    pass
+-
+-
+-class DeyeTransport(ABC):
+-    @abstractmethod
+-    async def start(self) -> None: ...
+-
+-    @abstractmethod
+-    async def read_holding(self, address: int, count: int = 1) -> list[int]: ...
+-
+-    @abstractmethod
+-    async def write_holding(self, address: int, value: int) -> None: ...
+-
+-    @abstractmethod
+-    async def close(self) -> None: ...
+-
+-
+-class SolarmanV5Transport(DeyeTransport):
+-    def __init__(
+-        self,
+-        host: str,
+-        port: int = 8899,
+-        serial: int = 0,
+-        unit_id: int = 1,
+-        timeout_s: float = 10.0,
+-    ) -> None:
+-        self.host = host
+-        self.port = port
+-        self.serial = serial
+-        self.unit_id = unit_id
+-        self.timeout_s = timeout_s
+-        self._client: Any = None
+-
+-    async def start(self) -> None:
+-        if not self.serial:
+-            raise DeyeTransportError(
+-                "Solarman V5 vereist het serienummer van de logger (staat op de dongle)"
+-            )
+-        try:
+-            from pysolarmanv5 import PySolarmanV5
+-        except ImportError as exc:
+-            raise DeyeTransportError("pysolarmanv5 is niet geïnstalleerd") from exc
+-        self._client = PySolarmanV5(
+-            self.host,
+-            self.serial,
+-            port=self.port,
+-            mb_slave_id=self.unit_id,
+-            socket_timeout=self.timeout_s,
+-            auto_reconnect=True,
+-        )
+-
+-    async def read_holding(self, address: int, count: int = 1) -> list[int]:
+-        if self._client is None:
+-            raise DeyeTransportError("Solarman-transport is niet gestart")
+-        try:
+-            values = await asyncio.to_thread(self._client.read_holding_registers, address, count)
+-        except Exception as exc:
+-            raise DeyeTransportError(f"Solarman lezen mislukt: {exc}") from exc
+-        return [int(value) for value in values]
+-
+-    async def write_holding(self, address: int, value: int) -> None:
+-        if self._client is None:
+-            raise DeyeTransportError("Solarman-transport is niet gestart")
+-        errors: list[str] = []
+-        # Deye accepteert op sommige firmware alleen FC16 voor deze registers;
+-        # andere firmware alleen FC6. Probeer daarom beide, maar alleen als de
+-        # eerste echt geweigerd is.
+-        raw = encode_register(value)
+-        for label, method in (
+-            ("FC16", self._client.write_multiple_holding_registers),
+-            ("FC6", self._client.write_holding_register),
+-        ):
+-            try:
+-                if label == "FC16":
+-                    await asyncio.to_thread(method, address, [raw])
+-                else:
+-                    await asyncio.to_thread(method, address, raw)
+-                return
+-            except Exception as exc:
+-                errors.append(f"{label}: {exc}")
+-        raise DeyeTransportError(f"Solarman schrijven van register {address} mislukt: {'; '.join(errors)}")
+-
+-    async def close(self) -> None:
+-        if self._client is not None:
+-            with contextlib.suppress(Exception):
+-                await asyncio.to_thread(self._client.disconnect)
+-            self._client = None
+-
+-
+-class ModbusTcpTransport(DeyeTransport):
+-    def __init__(
+-        self,
+-        host: str,
+-        port: int = 502,
+-        unit_id: int = 1,
+-        timeout_s: float = 5.0,
+-    ) -> None:
+-        self.host = host
+-        self.port = port
+-        self.unit_id = unit_id
+-        self.timeout_s = timeout_s
+-        self._client: Any = None
+-
+-    async def start(self) -> None:
+-        from pymodbus.client import AsyncModbusTcpClient
+-
+-        client = AsyncModbusTcpClient(self.host, port=self.port, timeout=self.timeout_s)
+-        if not await client.connect():
+-            raise DeyeTransportError(f"Modbus TCP-verbinding met {self.host}:{self.port} mislukt")
+-        self._client = client
+-
+-    async def read_holding(self, address: int, count: int = 1) -> list[int]:
+-        if self._client is None:
+-            raise DeyeTransportError("Modbus-transport is niet gestart")
+-        result = await self._client.read_holding_registers(address, count=count, device_id=self.unit_id)
+-        if result.isError():
+-            raise DeyeTransportError(f"Modbus lezen mislukt: {result}")
+-        return [int(value) for value in result.registers]
+-
+-    async def write_holding(self, address: int, value: int) -> None:
+-        if self._client is None:
+-            raise DeyeTransportError("Modbus-transport is niet gestart")
+-        errors: list[str] = []
+-        raw = encode_register(value)
+-        for label, call in (
+-            ("FC16", lambda: self._client.write_registers(address, [raw], device_id=self.unit_id)),
+-            ("FC6", lambda: self._client.write_register(address, raw, device_id=self.unit_id)),
+-        ):
+-            result = await call()
+-            if not result.isError():
+-                return
+-            errors.append(f"{label}: {result}")
+-        raise DeyeTransportError(f"Modbus schrijven van register {address} mislukt: {'; '.join(errors)}")
+-
+-    async def close(self) -> None:
+-        if self._client is not None:
+-            self._client.close()
+-            self._client = None
+diff --git a/ha-app/src/hems/runtime/engine.py b/ha-app/src/hems/runtime/engine.py
+index 30517ec..0632cc4 100644
+--- a/ha-app/src/hems/runtime/engine.py
++++ b/ha-app/src/hems/runtime/engine.py
+@@ -44,7 +44,6 @@ from ..core.domain import (
+ from ..core.forecasting.baseload import default_profile_w
+ from ..core.forecasting.service import ForecastBundle, ForecastService
+ from ..core.ledger import LedgerRecorder, LedgerStore
+-from ..core.limits import inverter_grid_limit_w
+ from ..core.pricing.engine import PriceService, TariffEngine
+ from ..core.pricing.providers import MarketPrice
+ from ..core.timeutil import DEFAULT_TZ, UTC, ensure_utc, floor_to, slot_grid
+@@ -498,7 +497,6 @@ class HemsRuntime:
+             grid_phases=cfg.grid.phases,
+             grid_voltage_v=cfg.grid.voltage_v,
+             grid_safety_margin_a=cfg.grid.safety_margin_a,
+-            inverter_grid_limit_w=inverter_grid_limit_w(cfg),
+             max_grid_import_w=cfg.grid.max_import_w,
+             max_grid_export_w=cfg.grid.max_export_w,
+             allow_export=True,
+diff --git a/ha-app/src/hems/runtime/safety.py b/ha-app/src/hems/runtime/safety.py
+index f05f74c..471e072 100644
+--- a/ha-app/src/hems/runtime/safety.py
++++ b/ha-app/src/hems/runtime/safety.py
+@@ -26,7 +26,7 @@ from ..core.domain import (
+     PlanSlot,
+     SafetyStatus,
+ )
+-from ..core.limits import effective_grid_limit_a, inverter_grid_limit_a
++from ..core.limits import effective_grid_limit_a
+ from ..core.timeutil import UTC, ensure_utc
+ 
+ logger = logging.getLogger(__name__)
+@@ -44,10 +44,6 @@ class SafetyController:
+     def fuse_limit_a(self) -> float:
+         return max(1.0, self.config.grid.fuse_a - self.config.safety.fuse_margin_a)
+ 
+-    @property
+-    def inverter_limit_a(self) -> float | None:
+-        return inverter_grid_limit_a(self.config)
+-
+     @property
+     def effective_limit_a(self) -> float:
+         return effective_grid_limit_a(self.config)
+@@ -71,7 +67,6 @@ class SafetyController:
+                 SafetyStatus(
+                     last_check=now,
+                     fuse_limit_a=self.fuse_limit_a,
+-                    inverter_limit_a=self.inverter_limit_a,
+                     effective_limit_a=limit,
+                     watchdog_ok=True,
+                     last_action=self._last_action,
+@@ -211,7 +206,6 @@ class SafetyController:
+         status = SafetyStatus(
+             last_check=now,
+             fuse_limit_a=self.fuse_limit_a,
+-            inverter_limit_a=self.inverter_limit_a,
+             effective_limit_a=limit,
+             phase_currents_a=[round(value, 2) for value in currents],
+             max_current_a=round(max_current, 2),
+diff --git a/ha-app/src/pyproject.toml b/ha-app/src/pyproject.toml
+index ca92585..47d8cb7 100644
+--- a/ha-app/src/pyproject.toml
++++ b/ha-app/src/pyproject.toml
+@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
+ 
+ [project]
+ name = "kd-energy-control"
+-version = "1.27.0"
++version = "1.28.0"
+ description = "KD Energy Control - modulair Nederlands Home Energy Management System (MPC/MILP)"
+ readme = "README.md"
+ requires-python = ">=3.12,<3.14"
+@@ -28,7 +28,6 @@ dependencies = [
+   "paho-mqtt>=2.1",
+   "aiohttp>=3.10",
+   "zeroconf>=0.132",
+-  "pysolarmanv5>=3.0",
+   "pyyaml>=6.0",
+   "psycopg[binary]>=3.2",
+   "fpdf2>=2.8",
+@@ -64,7 +63,7 @@ filterwarnings = [
+ [tool.ruff]
+ line-length = 110
+ target-version = "py312"
+-extend-exclude = [".venv", "data", "ha-app/src"]
++extend-exclude = [".venv", "data", "ha-app/src", "_Removed"]
+ 
+ [tool.ruff.lint]
+ select = ["E", "F", "I", "UP", "B", "ASYNC", "C4", "SIM", "RUF"]
+@@ -77,7 +76,7 @@ ignore_missing_imports = true
+ check_untyped_defs = true
+ disallow_any_generics = false
+ follow_imports = "silent"
+-exclude = ["tests", "ha-app"]
++exclude = ["tests", "ha-app", "_Removed"]
+ 
+ [tool.coverage.run]
+ source = ["hems"]
+diff --git a/ha-app/src/uv.lock b/ha-app/src/uv.lock
+index 7f45078..842d4f1 100644
+--- a/ha-app/src/uv.lock
++++ b/ha-app/src/uv.lock
+@@ -653,7 +653,7 @@ wheels = [
+ 
+ [[package]]
+ name = "kd-energy-control"
+-version = "1.27.0"
++version = "1.28.0"
+ source = { editable = "." }
+ dependencies = [
+     { name = "aiohttp" },
+@@ -670,7 +670,6 @@ dependencies = [
+     { name = "pydantic-settings" },
+     { name = "pymodbus" },
+     { name = "pyserial" },
+-    { name = "pysolarmanv5" },
+     { name = "python-dateutil" },
+     { name = "pyyaml" },
+     { name = "scikit-learn" },
+@@ -711,7 +710,6 @@ requires-dist = [
+     { name = "pydantic-settings", specifier = ">=2.5" },
+     { name = "pymodbus", specifier = ">=3.7" },
+     { name = "pyserial", specifier = ">=3.5" },
+-    { name = "pysolarmanv5", specifier = ">=3.0" },
+     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
+     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },
+     { name = "python-dateutil", specifier = ">=2.9" },
+@@ -1299,18 +1297,6 @@ wheels = [
+     { url = "https://files.pythonhosted.org/packages/07/bc/587a445451b253b285629263eb51c2d8e9bcea4fc97826266d186f96f558/pyserial-3.5-py2.py3-none-any.whl", hash = "sha256:c4451db6ba391ca6ca299fb3ec7bae67a5c55dde170964c7a14ceefec02f2cf0", size = 90585, upload-time = "2020-11-23T03:59:13.41Z" },
+ ]
+ 
+-[[package]]
+-name = "pysolarmanv5"
+-version = "3.0.6"
+-source = { registry = "https://pypi.org/simple" }
+-dependencies = [
+-    { name = "umodbus" },
+-]
+-sdist = { url = "https://files.pythonhosted.org/packages/84/f6/8140c8e6c3fef744c40039c8ef255ee4ca73c84100abed876e252c4fd5a8/pysolarmanv5-3.0.6.tar.gz", hash = "sha256:ec3c6c03ec47bd0ee811f32ee4da272a28cc53141ab1113b5dbec55834c8afb5", size = 14628, upload-time = "2024-12-11T23:06:24.148Z" }
+-wheels = [
+-    { url = "https://files.pythonhosted.org/packages/b4/b5/53474eb876dfe9af0750ad63cf240439d863404e301ae13a52b0afbb3eb4/pysolarmanv5-3.0.6-py3-none-any.whl", hash = "sha256:9e38e47914c5b8bf44166dd74056040ec041b1d7c44ff2ce94ec192eeae9fc5d", size = 15000, upload-time = "2024-12-11T23:06:21.76Z" },
+-]
+-
+ [[package]]
+ name = "pytest"
+ version = "9.2.0"
+@@ -1641,18 +1627,6 @@ wheels = [
+     { url = "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl", hash = "sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec", size = 348210, upload-time = "2026-10-28T09:57:07.276Z" },
+ ]
+ 
+-[[package]]
+-name = "umodbus"
+-version = "1.0.4"
+-source = { registry = "https://pypi.org/simple" }
+-dependencies = [
+-    { name = "pyserial" },
+-]
+-sdist = { url = "https://files.pythonhosted.org/packages/c1/13/5eb635dd6ab67fedcfe5147209135a737d33c1220fdf4ad735a224a8a684/uModbus-1.0.4.tar.gz", hash = "sha256:26bbbeff02d6d8a3e29bb0f9d9044c672d55fc1687afe4297a2f7d68175103a7", size = 19423, upload-time = "2020-08-27T20:21:53.162Z" }
+-wheels = [
+-    { url = "https://files.pythonhosted.org/packages/d1/b9/664b226d34cc5154dfd0f92ccfaa6cb03dd3d2f77951c0d67eedb74ace5b/uModbus-1.0.4-py2.py3-none-any.whl", hash = "sha256:aab3e61488d8bef638466687b360192ddf046a23b61a9ba3734b4f48d31efe16", size = 31500, upload-time = "2020-08-27T20:21:50.207Z" },
+-]
+-
+ [[package]]
+ name = "urllib3"
+ version = "2.8.0"
+diff --git a/ha-app/src/web/static/app.js b/ha-app/src/web/static/app.js
+index 56ae0d4..cfbf78d 100644
+--- a/ha-app/src/web/static/app.js
++++ b/ha-app/src/web/static/app.js
+@@ -33,7 +33,6 @@ const state = {
+   ereEditing: false,
+   compensationStep: "model",
+   compensationEditing: false,
+-  diagnosticsRegister: { address: 1100, count: 64, result: "Nog niet uitgelezen." },
+   setup: {
+     categories: [], plugins: [], models: [], step: "category",
+     category: "", plugin: null, model: "", transport: "", values: {}, preview: null,
+@@ -1286,17 +1285,8 @@ function renderDiagnostics(data) {
+   if (data.decoded && typeof data.decoded === "object") {
+     html += `<h4>Gedecodeerd</h4><pre class="diag-json">${esc(JSON.stringify(data.decoded, null, 2))}</pre>`;
+   }
+-  if (data.plugin === "deye") {
+-    const register = state.diagnosticsRegister;
+-    html += `<h4>Registerblok uitlezen</h4><div class="diag-register-read">
+-      <label><span>Startadres</span><input type="number" id="diagRegAddress" value="${esc(register.address)}"></label>
+-      <label><span>Aantal</span><input type="number" id="diagRegCount" value="${esc(register.count)}" min="1" max="125"></label>
+-      <button class="secondary-btn" type="button" id="diagRegRead">Lees registers</button>
+-    </div><pre class="diag-json" id="diagRegResult">${esc(register.result)}</pre>`;
+-  }
+   html += `<details><summary>Volledige diagnostiek</summary><pre class="diag-json">${esc(JSON.stringify(data, null, 2))}</pre></details>`;
+   body.innerHTML = html;
+-  $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
+   const auto = $("#diagAuto");
+   if (auto) {
+     auto.checked = state.diagnosticsAuto;
+@@ -1307,26 +1297,6 @@ function renderDiagnostics(data) {
+   }
+ }
+ 
+-async function readDeyeRegisters() {
+-  if (!state.diagnosticsAdapter) return;
+-  const address = Number($("#diagRegAddress")?.value || 1100);
+-  const count = Number($("#diagRegCount")?.value || 64);
+-  state.diagnosticsRegister.address = address;
+-  state.diagnosticsRegister.count = count;
+-  const result = $("#diagRegResult");
+-  result.textContent = "Lezen…";
+-  try {
+-    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/registers`, {
+-      method: "POST", body: { address, count },
+-    });
+-    state.diagnosticsRegister.result = JSON.stringify(data, null, 2);
+-    result.textContent = state.diagnosticsRegister.result;
+-  } catch (error) {
+-    state.diagnosticsRegister.result = error.message;
+-    result.textContent = error.message;
+-  }
+-}
+-
+ function startDiagnosticsTimer() {
+   if (diagnosticsTimer) clearInterval(diagnosticsTimer);
+   diagnosticsTimer = null;
+@@ -1346,7 +1316,6 @@ async function refreshDiagnostics() {
+ 
+ async function openDiagnostics(adapterId) {
+   state.diagnosticsAdapter = adapterId;
+-  state.diagnosticsRegister = { address: 1100, count: 64, result: "Nog niet uitgelezen." };
+   $("#diagnosticsModal").classList.remove("hidden");
+   $("#diagTitle").textContent = adapterId;
+   $("#diagBody").innerHTML = `<p class="muted">Laden…</p>`;
+@@ -1565,26 +1534,18 @@ function renderDeviceConnection() {
+   const plugin = setup.plugin;
+   const transports = plugin.transports || [];
+   if (!setup.transport && transports.length) setup.transport = transports[0].id;
+-  const isDeye = plugin.id === "deye";
+   const isHomeWizard = plugin.id === "homewizard_p1";
+   const isRaedian = plugin.id === "raedian";
+   const isAlfen = plugin.id === "alfen";
+   const isSerial = isRaedian && setup.transport === "rs485";
+   const transportOptions = transports.map((item) => `<option value="${esc(item.id)}" ${item.id === setup.transport ? "selected" : ""}>${esc(item.label || item.id)}</option>`).join("");
+-  const port = setup.values.port || (transports.find((item) => item.id === setup.transport)?.default_port ?? (isDeye ? 8899 : 443));
++  const port = setup.values.port || (transports.find((item) => item.id === setup.transport)?.default_port ?? 502);
+   container.innerHTML = `
+     ${!isSerial ? `<label><span>IP-adres / host</span><input type="text" id="deviceHost" value="${esc(setup.values.host || "")}" placeholder="192.168.1.50"></label>` : ""}
+     ${transports.length ? `<label><span>Verbinding</span><select id="deviceTransport">${transportOptions}</select></label>` : ""}
+     ${!isSerial ? `<label><span>Poort</span><input type="number" id="devicePort" value="${esc(port)}"></label>` : ""}
+     ${isSerial ? `<label><span>Seriële poort</span><input type="text" id="deviceSerialPort" value="${esc(setup.values.device || "/dev/ttyUSB0")}" placeholder="/dev/ttyUSB0"></label><label><span>Baudrate</span><input type="number" id="deviceBaudrate" value="${esc(setup.values.baudrate || 9600)}"></label>` : ""}
+-    ${(isDeye || isRaedian || isAlfen) ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>` : ""}
+-    ${isDeye ? `<label><span>Solarman logger-serial</span><input type="number" id="deviceSerial" value="${esc(setup.values.logger_serial || "")}" placeholder="alleen bij Solarman"></label>
+-    <label><span>Inverter netingang zekering/fase (A)</span><input type="number" step="0.1" id="deviceInverterGridFuse" value="${esc(setup.values.inverter_grid_fuse_a ?? 16)}"></label>
+-    <label><span>Inverter netingang limiet/fase (A)</span><input type="number" step="0.1" id="deviceInverterGridLimit" value="${esc(setup.values.inverter_grid_limit_a ?? 16)}"></label>
+-    <label><span>Inverter loaduitgang zekering/fase (A)</span><input type="number" step="0.1" id="deviceInverterLoadFuse" value="${esc(setup.values.inverter_load_fuse_a ?? 16)}"></label>
+-    <label><span>Inverter loaduitgang limiet/fase (A)</span><input type="number" step="0.1" id="deviceInverterLoadLimit" value="${esc(setup.values.inverter_load_limit_a ?? 16)}"></label>
+-    <label><span>Loaduitgang fasen</span><select id="deviceInverterLoadPhases"><option value="1" ${setup.values.inverter_load_phases === 1 ? "selected" : ""}>1-fase</option><option value="3" ${setup.values.inverter_load_phases !== 1 ? "selected" : ""}>3-fase</option></select></label>
+-    ` : ""}
++    ${(isRaedian || isAlfen) ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>` : ""}
+     ${isHomeWizard ? `<label><span>API-versie</span><select id="deviceApiVersion"><option value="1" ${setup.values.api_version === "1" ? "selected" : ""}>v1 · lokaal, geen token</option><option value="2" ${setup.values.api_version !== "1" ? "selected" : ""}>v2 · HTTPS + token</option></select></label>
+     <label><span>API-token (v2)</span><input type="password" id="deviceToken" value="${esc(setup.values.token || "")}"></label>` : ""}
+   `;
+@@ -1609,19 +1570,12 @@ function collectDeviceConnection() {
+     port: Number($("#devicePort")?.value || 0),
+     transport: $("#deviceTransport")?.value || setup.transport || "",
+     unit_id: Number($("#deviceUnit")?.value || 1),
+-    logger_serial: Number($("#deviceSerial")?.value || 0),
+     device: $("#deviceSerialPort")?.value?.trim() || setup.values.device || "",
+     baudrate: Number($("#deviceBaudrate")?.value || setup.values.baudrate || 9600),
+     parity: setup.values.parity || "N",
+     stopbits: setup.values.stopbits || 1,
+     api_version: $("#deviceApiVersion")?.value || setup.values.api_version || "2",
+     token: $("#deviceToken")?.value?.trim() || "",
+-    ct_as_grid_meter: setup.values.ct_as_grid_meter === true,
+-    inverter_grid_fuse_a: Number($("#deviceInverterGridFuse")?.value || setup.values.inverter_grid_fuse_a || 16),
+-    inverter_grid_limit_a: Number($("#deviceInverterGridLimit")?.value || setup.values.inverter_grid_limit_a || 16),
+-    inverter_load_fuse_a: Number($("#deviceInverterLoadFuse")?.value || setup.values.inverter_load_fuse_a || 16),
+-    inverter_load_limit_a: Number($("#deviceInverterLoadLimit")?.value || setup.values.inverter_load_limit_a || 16),
+-    inverter_load_phases: Number($("#deviceInverterLoadPhases")?.value || setup.values.inverter_load_phases || 3),
+     enabled: setup.values.enabled !== false,
+   };
+   return setup.values;
+@@ -1646,13 +1600,6 @@ function renderDeviceReview() {
+     container.insertAdjacentHTML("beforeend", `<label class="check-line"><input type="checkbox" id="deviceEnabled" ${setup.values.enabled !== false ? "checked" : ""}><span>Adapter actief</span></label>`);
+     $("#deviceEnabled")?.addEventListener("change", () => { state.setup.values.enabled = $("#deviceEnabled").checked; });
+   }
+-  if (plugin?.id === "deye") {
+-    container.insertAdjacentHTML("beforeend", `<label class="check-line device-ct-option"><input type="checkbox" id="deviceCt" ${setup.values.ct_as_grid_meter ? "checked" : ""}><span>Externe CT-klemmen zitten direct na de hoofdzekeringen en mogen de P1 als netmeter vervangen.</span></label>
+-      <p class="form-note">Alleen aanvinken als de drie CT-klemmen volgens de Deye-handleiding op L1/L2/L3 na de hoofdzekeringen zijn geplaatst. De P1 blijft als fallback beschikbaar als de CT tijdelijk wegvalt.</p>`);
+-    $("#deviceCt")?.addEventListener("change", () => {
+-      state.setup.values.ct_as_grid_meter = $("#deviceCt").checked;
+-    });
+-  }
+ }
+ 
+ async function loadDeviceBrands() {
+@@ -1673,7 +1620,7 @@ async function selectDevicePlugin(plugin) {
+   state.setup.models = plugin.models || [];
+   state.setup.model = state.setup.models[0]?.id || "";
+   state.setup.transport = plugin.transports?.[0]?.id || "";
+-  state.setup.values = { port: plugin.transports?.[0]?.default_port || (plugin.id === "deye" ? 8899 : 443), api_version: "1" };
++  state.setup.values = { port: plugin.transports?.[0]?.default_port || 502, api_version: "1" };
+   state.setup.step = "model";
+   renderDeviceWizard();
+ }
+@@ -1687,7 +1634,7 @@ async function openDeviceEdit(adapterId) {
+     if (!plugin) { toast("Geen plugin voor deze adapter.", "err"); return; }
+     const options = adapter.options || {};
+     const models = plugin.models || [];
+-    const model = options.profile || models[0]?.id || "";
++    const model = models[0]?.id || "";
+     const transports = plugin.transports || [];
+     const transport = adapter.type === "homewizard_p1"
+       ? (options.api_version === "1" ? "v1" : "v2")
+@@ -1701,21 +1648,14 @@ async function openDeviceEdit(adapterId) {
+     state.setup.transport = transport;
+     state.setup.values = {
+       host: options.host || "",
+-      port: options.port || (adapter.type === "homewizard_p1" ? (options.api_version === "1" ? 80 : 443) : (options.transport === "modbus_tcp" ? 502 : 8899)),
++      port: options.port || (adapter.type === "homewizard_p1" ? (options.api_version === "1" ? 80 : 443) : 502),
+       unit_id: options.unit_id || 1,
+-      logger_serial: options.logger_serial || 0,
+       device: options.device || "",
+       baudrate: options.baudrate || 9600,
+       parity: options.parity || "N",
+       stopbits: options.stopbits || 1,
+       token: options.token || "",
+       api_version: options.api_version || "2",
+-      ct_as_grid_meter: options.ct_as_grid_meter === true,
+-      inverter_grid_fuse_a: options.inverter_grid_fuse_a || options.grid_fuse_a || 16,
+-      inverter_grid_limit_a: options.inverter_grid_limit_a || options.grid_limit_a || 16,
+-      inverter_load_fuse_a: options.inverter_load_fuse_a || options.load_fuse_a || 16,
+-      inverter_load_limit_a: options.inverter_load_limit_a || options.load_limit_a || 16,
+-      inverter_load_phases: options.inverter_load_phases || options.load_phases || 3,
+       enabled: adapter.enabled !== false,
+     };
+     state.setup.assetNames = Object.fromEntries(assets.map((asset) => [asset.id, asset.name]));
+@@ -1740,7 +1680,6 @@ async function previewDevice() {
+         host: values.host,
+         port: values.port,
+         unit_id: values.unit_id,
+-        logger_serial: values.logger_serial,
+         device: values.device,
+         baudrate: values.baudrate,
+         parity: values.parity,
+@@ -1756,12 +1695,7 @@ async function previewDevice() {
+     const valuesHtml = Object.entries(result.values || {}).map(([key, value]) =>
+       `<div><strong>${esc(num(value, 2))}</strong><span>${esc(key)}</span></div>`
+     ).join("");
+-    const ctText = setup.plugin.id === "deye"
+-      ? (result.ct_available
+-        ? `<p class="muted">CT-registers gevonden; je kunt de CT-netmeter optie aanvinken.</p>`
+-        : `<p class="muted">Geen volledige CT-registers gevonden; de P1 blijft de netmeter.</p>`)
+-      : "";
+-    box.innerHTML = `<strong>Verbinding OK · ${esc(result.model || setup.model)}</strong><div class="preview-values">${valuesHtml}</div>${ctText}`;
++    box.innerHTML = `<strong>Verbinding OK · ${esc(result.model || setup.model)}</strong><div class="preview-values">${valuesHtml}</div>`;
+   } catch (error) { box.innerHTML = `<p class="muted">${esc(error.message)}</p>`; }
+ }
+ 
+@@ -1782,24 +1716,16 @@ async function saveDevice() {
+       body: {
+         plugin_id: setup.plugin.id,
+         model: setup.model,
+-        profile: setup.model,
+         transport: values.transport,
+         host: values.host,
+         port: values.port,
+         unit_id: values.unit_id,
+-        logger_serial: values.logger_serial,
+         device: values.device,
+         baudrate: values.baudrate,
+         parity: values.parity,
+         stopbits: values.stopbits,
+         token: values.token,
+         api_version: values.api_version,
+-        ct_as_grid_meter: Boolean(values.ct_as_grid_meter),
+-        inverter_grid_fuse_a: values.inverter_grid_fuse_a,
+-        inverter_grid_limit_a: values.inverter_grid_limit_a,
+-        inverter_load_fuse_a: values.inverter_load_fuse_a,
+-        inverter_load_limit_a: values.inverter_load_limit_a,
+-        inverter_load_phases: values.inverter_load_phases,
+         enabled: values.enabled !== false,
+         asset_names: state.setup.assetNames || {},
+       },
+diff --git a/ha-app/src/web/static/styles.css b/ha-app/src/web/static/styles.css
+index 97abb11..e2686e0 100644
+--- a/ha-app/src/web/static/styles.css
++++ b/ha-app/src/web/static/styles.css
+@@ -577,9 +577,6 @@ canvas { width: 100%; display: block; }
+ .diag-table th { color: var(--muted-2); font-size: 9px; text-transform: uppercase; letter-spacing: 1px; }
+ .diag-json { max-height: 340px; overflow: auto; background: #07101e; border: 1px solid var(--line); border-radius: 10px; padding: 11px; font-size: 10.5px; line-height: 1.45; white-space: pre-wrap; }
+ @media (max-width: 760px) { .diag-summary { grid-template-columns: 1fr; } }
+-.diag-register-read { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+-.diag-register-read label { display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--muted); }
+-.diag-register-read input { width: 110px; padding: 7px 8px; font-size: 11px; }
+ .wizard-actions > span { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+ #ereWizard .wizard-panel h3 { margin-bottom: 6px; }
+ .compensation-preview {
+diff --git a/hems/adapters/base.py b/hems/adapters/base.py
+index c82a7f4..b955e6b 100644
+--- a/hems/adapters/base.py
++++ b/hems/adapters/base.py
+@@ -190,10 +190,6 @@ class Adapter(ABC):
+     def warnings(self) -> list[str]:
+         return list(self._warnings)
+ 
+-    async def read_register_block(self, address: int, count: int) -> list[int]:
+-        """Lees een registerblok voor diagnostiek; niet elke adapter heeft dit."""
+-        raise NotImplementedError
+-
+     def diagnostics(self) -> dict[str, Any]:
+         """Veilige technische momentopname voor de UI.
+ 
+diff --git a/hems/api/app.py b/hems/api/app.py
+index b02badd..6ead150 100644
+--- a/hems/api/app.py
++++ b/hems/api/app.py
+@@ -120,11 +120,6 @@ class PairRequest(BaseModel):
+     api_version: str = "2"
+ 
+ 
+-class RegisterReadRequest(BaseModel):
+-    address: int = Field(ge=0, le=65535)
+-    count: int = Field(default=64, ge=1, le=125)
+-
+-
+ class SetupPreviewRequest(BaseModel):
+     plugin_id: str
+     model: str = ""
+@@ -132,24 +127,16 @@ class SetupPreviewRequest(BaseModel):
+     host: str = ""
+     port: int = 0
+     unit_id: int = 1
+-    logger_serial: int = 0
+     device: str = ""
+     baudrate: int = 9600
+     parity: str = "N"
+     stopbits: int = 1
+     token: str = ""
+     api_version: str = "2"
+-    inverter_grid_fuse_a: float = Field(default=16.0, gt=0, le=200)
+-    inverter_grid_limit_a: float = Field(default=16.0, gt=0, le=200)
+-    inverter_load_fuse_a: float = Field(default=16.0, gt=0, le=200)
+-    inverter_load_limit_a: float = Field(default=16.0, gt=0, le=200)
+-    inverter_load_phases: int = Field(default=3, ge=1, le=3)
+ 
+ 
+ class SetupCompleteRequest(SetupPreviewRequest):
+     name: str = ""
+-    profile: str = ""
+-    ct_as_grid_meter: bool = False
+     asset_names: dict[str, str] = {}
+ 
+ 
+@@ -769,8 +756,6 @@ def create_app(
+         plugin = plugin_for(body.plugin_id)
+         if plugin is None:
+             raise HTTPException(status_code=404, detail="Onbekende plugin")
+-        if body.inverter_grid_limit_a > body.inverter_grid_fuse_a or body.inverter_load_limit_a > body.inverter_load_fuse_a:
+-            raise HTTPException(status_code=400, detail="De ingestelde limiet mag niet boven de zekering liggen")
+         config = runtime.config.model_copy(deep=True)
+         adapter = next((item for item in config.adapters if item.id == adapter_id), None)
+         if adapter is None:
+@@ -780,23 +765,15 @@ def create_app(
+         options = {
+             **existing,
+             "host": body.host,
+-            "port": body.port or existing.get("port") or (8899 if body.transport == "solarman_v5" else 502),
++            "port": body.port or existing.get("port") or 502,
+             "transport": body.transport or existing.get("transport", ""),
+             "unit_id": body.unit_id,
+-            "logger_serial": body.logger_serial,
+             "device": body.device,
+             "baudrate": body.baudrate,
+             "parity": body.parity,
+             "stopbits": body.stopbits,
+-            "profile": body.profile or body.model or existing.get("profile", ""),
+             "token": body.token or existing_token,
+             "api_version": body.api_version,
+-            "ct_as_grid_meter": body.ct_as_grid_meter,
+-            "inverter_grid_fuse_a": body.inverter_grid_fuse_a,
+-            "inverter_grid_limit_a": body.inverter_grid_limit_a,
+-            "inverter_load_fuse_a": body.inverter_load_fuse_a,
+-            "inverter_load_limit_a": body.inverter_load_limit_a,
+-            "inverter_load_phases": body.inverter_load_phases,
+         }
+         adapter.options = options
+         adapter.enabled = body.enabled
+@@ -804,26 +781,6 @@ def create_app(
+         for asset in own_assets:
+             if asset.id in body.asset_names and body.asset_names[asset.id].strip():
+                 asset.name = body.asset_names[asset.id].strip()
+-        if body.plugin_id == "deye":
+-            grid_assets = [asset for asset in own_assets if asset.kind is AssetKind.GRID_METER]
+-            if body.ct_as_grid_meter and not grid_assets:
+-                config.assets.append(
+-                    AssetConfig(
+-                        id="grid_deye",
+-                        name=body.asset_names.get("grid_deye", "Deye CT netmeter"),
+-                        kind=AssetKind.GRID_METER,
+-                        adapter=adapter_id,
+-                        capabilities=[Capability.MEASURE_POWER, Capability.MEASURE_PHASES],
+-                        limits=AssetLimits(phases=3, max_current_a=25.0),
+-                        brand="Deye",
+-                        model=body.model,
+-                    )
+-                )
+-            elif not body.ct_as_grid_meter:
+-                config.assets = [
+-                    asset for asset in config.assets
+-                    if not (asset.adapter == adapter_id and asset.kind is AssetKind.GRID_METER)
+-                ]
+         if AssetKind.BATTERY in {asset.kind for asset in config.assets}:
+             config.battery.enabled = True
+         try:
+@@ -848,25 +805,6 @@ def create_app(
+             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+         return data
+ 
+-    @app.post("/api/diagnostics/{adapter_id}/registers")
+-    async def read_registers(adapter_id: str, body: RegisterReadRequest) -> dict[str, Any]:
+-        adapter = runtime.adapters.adapters.get(adapter_id)
+-        if adapter is None:
+-            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+-        try:
+-            values = await adapter.read_register_block(body.address, body.count)
+-        except NotImplementedError as exc:
+-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen registeruitlezing") from exc
+-        except Exception as exc:
+-            raise HTTPException(status_code=502, detail=f"Registers lezen mislukt: {exc}") from exc
+-        return {
+-            "adapter_id": adapter_id,
+-            "address": body.address,
+-            "count": len(values),
+-            "registers": values,
+-            "hex": [f"0x{value:04X}" for value in values],
+-        }
+-
+     # ------------------------------------------------------------------
+     # Generieke device-setupwizard
+     # ------------------------------------------------------------------
+@@ -920,17 +858,15 @@ def create_app(
+             raise HTTPException(status_code=404, detail="Onbekende plugin")
+         options = {
+             "host": body.host,
+-            "port": body.port or (8899 if body.transport == "solarman_v5" else 502),
++            "port": body.port or 502,
+             "transport": body.transport,
+             "unit_id": body.unit_id,
+-            "logger_serial": body.logger_serial,
+             "device": body.device,
+             "baudrate": body.baudrate,
+             "parity": body.parity,
+             "stopbits": body.stopbits,
+             "token": body.token,
+             "api_version": body.api_version,
+-            "profile": body.model,
+         }
+         return await plugin.preview(options)
+ 
+@@ -941,10 +877,8 @@ def create_app(
+             raise HTTPException(status_code=404, detail="Onbekende plugin")
+         if not body.host and not body.device:
+             raise HTTPException(status_code=400, detail="Host/IP of seriële poort ontbreekt")
+-        if body.inverter_grid_limit_a > body.inverter_grid_fuse_a or body.inverter_load_limit_a > body.inverter_load_fuse_a:
+-            raise HTTPException(status_code=400, detail="De ingestelde limiet mag niet boven de zekering liggen")
+         config = runtime.config.model_copy(deep=True)
+-        identifier = str(body.logger_serial) if body.logger_serial else (body.host or body.device)
++        identifier = body.host or body.device
+         suffix = "".join(ch for ch in identifier.lower() if ch.isalnum())[-8:] or "device"
+         adapter_id = f"{body.plugin_id.split('_')[0]}_{suffix}"
+         index = 2
+@@ -953,40 +887,19 @@ def create_app(
+             index += 1
+         options = {
+             "host": body.host,
+-            "port": body.port or (8899 if body.transport == "solarman_v5" else 502),
++            "port": body.port or 502,
+             "transport": body.transport,
+             "unit_id": body.unit_id,
+-            "logger_serial": body.logger_serial,
+             "device": body.device,
+             "baudrate": body.baudrate,
+             "parity": body.parity,
+             "stopbits": body.stopbits,
+-            "profile": body.profile or body.model,
+             "token": body.token,
+             "api_version": body.api_version,
+-            "ct_as_grid_meter": body.ct_as_grid_meter,
+-            "inverter_grid_fuse_a": body.inverter_grid_fuse_a,
+-            "inverter_grid_limit_a": body.inverter_grid_limit_a,
+-            "inverter_load_fuse_a": body.inverter_load_fuse_a,
+-            "inverter_load_limit_a": body.inverter_load_limit_a,
+-            "inverter_load_phases": body.inverter_load_phases,
+         }
+         config.adapters.append(AdapterConfig(id=adapter_id, type=body.plugin_id, enabled=True, options=options))
+         device = DiscoveredDevice(plugin_id=body.plugin_id, device_id=suffix, host=body.host, port=body.port)
+         assets = plugin.default_assets(device)
+-        if body.ct_as_grid_meter and body.plugin_id == "deye":
+-            assets.append(
+-                AssetConfig(
+-                    id="grid_deye",
+-                    name="Deye CT netmeter",
+-                    kind=AssetKind.GRID_METER,
+-                    adapter="deye",
+-                    capabilities=[Capability.MEASURE_POWER, Capability.MEASURE_PHASES],
+-                    limits=AssetLimits(phases=3, max_current_a=25.0),
+-                    brand="Deye",
+-                    model=body.model,
+-                )
+-            )
+         created: list[str] = []
+         for asset in assets:
+             asset_id = asset.id
+diff --git a/hems/core/domain.py b/hems/core/domain.py
+index 831dbe3..d4d0a08 100644
+--- a/hems/core/domain.py
++++ b/hems/core/domain.py
+@@ -573,7 +573,6 @@ class OptimizationParams(DomainModel):
+     grid_phases: int = 3
+     grid_voltage_v: float = 230.0
+     grid_safety_margin_a: float = 1.0
+-    inverter_grid_limit_w: float | None = None
+     max_grid_import_w: float | None = None
+     max_grid_export_w: float | None = None
+     allow_export: bool = True
+@@ -710,7 +709,6 @@ class OptimizerStatus(DomainModel):
+ class SafetyStatus(DomainModel):
+     last_check: datetime | None = None
+     fuse_limit_a: float = 25.0
+-    inverter_limit_a: float | None = None
+     effective_limit_a: float | None = None
+     phase_currents_a: list[float] = Field(default_factory=list)
+     max_current_a: float = 0.0
+diff --git a/hems/core/limits.py b/hems/core/limits.py
+index 0ae2f03..cb600f7 100644
+--- a/hems/core/limits.py
++++ b/hems/core/limits.py
+@@ -1,14 +1,8 @@
+-"""Effectieve net- en omvormerlimieten.
++"""Effectieve netlimiet.
+ 
+-Er zijn drie verschillende beperkingen:
+-
+-* de aansluiting van de netbeheerder (``config.grid``);
+-* de netingang van iedere omvormer (Deye-adapteropties);
+-* de loaduitgang van iedere omvormer.
+-
+-Deze module bepaalt de effectieve limiet als het minimum van de relevante
+-lagen. De veiligheidsregelaar gebruikt de per-fase waarde; de planner gebruikt
+-de totale waarde als bovengrens.
++De aansluiting van de netbeheerder (``config.grid``) is de enige bron voor de
++netlimiet. De veiligheidsregelaar gebruikt de per-fase waarde; de planner
++gebruikt de totale waarde als bovengrens.
+ """
+ 
+ from __future__ import annotations
+@@ -16,55 +10,10 @@ from __future__ import annotations
+ from typing import Any
+ 
+ 
+-def _option(adapter: Any, key: str, fallback: str | None = None, default: float = 0.0) -> float:
+-    options = getattr(adapter, "options", {}) or {}
+-    value = options.get(key)
+-    if value is None and fallback is not None:
+-        value = options.get(fallback)
+-    try:
+-        return float(value if value is not None else default)
+-    except (TypeError, ValueError):
+-        return default
+-
+-
+-def inverter_grid_limit_a(config: Any) -> float | None:
+-    """Som van de per-fase netingangslimieten van actieve Deye-omvormers."""
+-    limits: list[float] = []
+-    for adapter in getattr(config, "adapters", []):
+-        if getattr(adapter, "type", "") != "deye" or not getattr(adapter, "enabled", False):
+-            continue
+-        fuse = _option(adapter, "inverter_grid_fuse_a", "grid_fuse_a", 16.0)
+-        limit = _option(adapter, "inverter_grid_limit_a", "grid_limit_a", fuse)
+-        limits.append(max(0.1, min(fuse, limit)))
+-    return sum(limits) if limits else None
+-
+-
+-def inverter_load_limit_a(config: Any) -> float | None:
+-    """Som van de per-fase loaduitgangslimieten van actieve Deye-omvormers."""
+-    limits: list[float] = []
+-    for adapter in getattr(config, "adapters", []):
+-        if getattr(adapter, "type", "") != "deye" or not getattr(adapter, "enabled", False):
+-            continue
+-        fuse = _option(adapter, "inverter_load_fuse_a", "load_fuse_a", 16.0)
+-        limit = _option(adapter, "inverter_load_limit_a", "load_limit_a", fuse)
+-        limits.append(max(0.1, min(fuse, limit)))
+-    return sum(limits) if limits else None
+-
+-
+ def effective_grid_limit_a(config: Any) -> float:
+-    """Per-fase netlimiet: minimum van aansluiting en omvormer(s)."""
+-    provider = max(1.0, float(config.grid.fuse_a) - float(config.safety.fuse_margin_a))
+-    inverter = inverter_grid_limit_a(config)
+-    return min(provider, inverter) if inverter is not None else provider
++    """Per-fase netlimiet van de aansluiting, minus de veiligheidsmarge."""
++    return max(1.0, float(config.grid.fuse_a) - float(config.safety.fuse_margin_a))
+ 
+ 
+ def effective_grid_limit_w(config: Any) -> float:
+     return effective_grid_limit_a(config) * max(1, int(config.grid.phases)) * max(1.0, float(config.grid.voltage_v))
+-
+-
+-def inverter_grid_limit_w(config: Any) -> float | None:
+-    """Totale netingangslimiet van alle actieve Deye-omvormers."""
+-    limit_a = inverter_grid_limit_a(config)
+-    if limit_a is None:
+-        return None
+-    return limit_a * max(1, int(config.grid.phases)) * max(1.0, float(config.grid.voltage_v))
+diff --git a/hems/core/optimizer/milp.py b/hems/core/optimizer/milp.py
+index 6d1346f..8b13112 100644
+--- a/hems/core/optimizer/milp.py
++++ b/hems/core/optimizer/milp.py
+@@ -68,12 +68,7 @@ def _limits(params: Any) -> _Limits:
+     max_import = fuse_w
+     if params.max_grid_import_w is not None:
+         max_import = min(max_import, max(0.0, float(params.max_grid_import_w)))
+-    inverter_limit = getattr(params, "inverter_grid_limit_w", None)
+-    if inverter_limit is not None:
+-        max_import = min(max_import, max(0.0, float(inverter_limit)))
+     max_export = fuse_w
+-    if inverter_limit is not None:
+-        max_export = min(max_export, max(0.0, float(inverter_limit)))
+     if params.max_grid_export_w is not None:
+         max_export = min(max_export, max(0.0, float(params.max_grid_export_w)))
+     return _Limits(max_import_w=max_import, max_export_w=max_export, fuse_w=fuse_w)
+diff --git a/hems/plugins/deye/__init__.py b/hems/plugins/deye/__init__.py
+deleted file mode 100644
+index b867f52..0000000
+--- a/hems/plugins/deye/__init__.py
++++ /dev/null
+@@ -1 +0,0 @@
+-"""Deye device-plugin."""
+diff --git a/hems/plugins/deye/adapter.py b/hems/plugins/deye/adapter.py
+deleted file mode 100644
+index 3c91bf8..0000000
+--- a/hems/plugins/deye/adapter.py
++++ /dev/null
+@@ -1,192 +0,0 @@
+-"""Deye hybride-omvormeradapter.
+-
+-De adapter leest alleen het modelprofiel. Schrijven is bewust uitgeschakeld;
+-de pluginstructuur blijft beschikbaar voor een latere, aparte implementatie.
+-"""
+-
+-from __future__ import annotations
+-
+-import asyncio
+-import contextlib
+-from datetime import datetime
+-from typing import Any
+-from zoneinfo import ZoneInfo
+-
+-from ...adapters.base import Adapter, AdapterSnapshot
+-from ...core.domain import (
+-    AssetKind,
+-    AssetState,
+-    DeviceHealth,
+-    MeterReading,
+-)
+-from ...core.timeutil import DEFAULT_TZ, UTC
+-from .profiles import DeyeProfile, profile_for
+-from .transports import DeyeTransportError, ModbusTcpTransport, SolarmanV5Transport
+-
+-
+-class DeyeAdapter(Adapter):
+-    type = "deye"
+-    meter_priority = 100
+-
+-    def __init__(self, adapter_config: Any, assets: list[Any], tz: ZoneInfo = DEFAULT_TZ) -> None:
+-        super().__init__(adapter_config.id, adapter_config, assets, tz)
+-        opts = self.options
+-        self.host = str(opts.get("host", "")).strip()
+-        self.transport_name = str(opts.get("transport", "solarman_v5")).strip()
+-        self.port = self._option_int(opts, "port", 8899 if self.transport_name == "solarman_v5" else 502)
+-        self.unit_id = self._option_int(opts, "unit_id", 1)
+-        self.serial = self._option_int(opts, "logger_serial", 0)
+-        self.ct_as_grid_meter = self._option_bool(opts, "ct_as_grid_meter", False)
+-        self.interval_s = max(1.0 if self.ct_as_grid_meter else 2.0, self._option_float(opts, "interval_s", 1.0 if self.ct_as_grid_meter else 5.0))
+-        self.timeout_s = max(2.0, self._option_float(opts, "timeout_s", 10.0))
+-        self.stale_after_s = max(self.interval_s * 2, self._option_float(opts, "stale_after_s", 3.0 if self.ct_as_grid_meter else 30.0))
+-
+-        profile = profile_for(str(opts.get("profile", ""))) or profile_for("deye-sun-12k-sg05lp3-eu-sm2")
+-        if profile is None:
+-            raise ValueError("Geen Deye-modelprofiel gevonden")
+-        self.profile: DeyeProfile = profile
+-        self.rated_power_w = max(1, int(profile.rated_power_w or 12000))
+-
+-        # Net- en loadlimieten blijven gescheiden van de providerzekering.
+-        self.inverter_grid_fuse_a = max(0.1, self._option_float(opts, "inverter_grid_fuse_a", self._option_float(opts, "grid_fuse_a", 16.0)))
+-        self.inverter_grid_limit_a = max(0.1, min(self.inverter_grid_fuse_a, self._option_float(opts, "inverter_grid_limit_a", self.inverter_grid_fuse_a)))
+-        self.inverter_load_fuse_a = max(0.1, self._option_float(opts, "inverter_load_fuse_a", self._option_float(opts, "load_fuse_a", 16.0)))
+-        self.inverter_load_limit_a = max(0.1, min(self.inverter_load_fuse_a, self._option_float(opts, "inverter_load_limit_a", self.inverter_load_fuse_a)))
+-        self.inverter_load_phases = max(1, min(3, self._option_int(opts, "inverter_load_phases", self._option_int(opts, "load_phases", 3))))
+-
+-        self.pv_assets = [asset for asset in assets if asset.kind is AssetKind.PV_INVERTER]
+-        self.battery_assets = [asset for asset in assets if asset.kind is AssetKind.BATTERY]
+-        self.grid_assets = [asset for asset in assets if asset.kind is AssetKind.GRID_METER]
+-
+-        self._transport = self._build_transport()
+-        self._task: asyncio.Task[None] | None = None
+-        self._stop = asyncio.Event()
+-        self._values: dict[str, float] = {}
+-        self._raw_values: dict[str, list[int]] = {}
+-        self._last_ok: datetime | None = None
+-        self._last_warnings: list[str] = []
+-        self._io_lock = asyncio.Lock()
+-
+-    def _build_transport(self) -> Any:
+-        if self.transport_name == "modbus_tcp":
+-            return ModbusTcpTransport(self.host, self.port, self.unit_id, min(self.timeout_s, 5.0))
+-        return SolarmanV5Transport(self.host, self.port, self.serial, self.unit_id, self.timeout_s)
+-
+-    async def start(self) -> None:
+-        if not self.host:
+-            self._set_health(DeviceHealth.OFFLINE, "Deye-host ontbreekt")
+-            self._warning("Deye: host ontbreekt")
+-            return
+-        try:
+-            await self._transport.start()
+-        except (DeyeTransportError, OSError) as exc:
+-            self._set_health(DeviceHealth.OFFLINE, str(exc))
+-            self._warning(f"Deye: {exc}")
+-            return
+-        self._stop.clear()
+-        self._task = asyncio.create_task(self._poll_loop(), name=f"deye-{self.adapter_id}")
+-        self._set_health(DeviceHealth.UNKNOWN, "wacht op eerste meting")
+-
+-    async def stop(self) -> None:
+-        self._stop.set()
+-        if self._task is not None:
+-            self._task.cancel()
+-            with contextlib.suppress(asyncio.CancelledError, Exception):
+-                await self._task
+-            self._task = None
+-        await self._transport.close()
+-        self._set_health(DeviceHealth.OFFLINE, "gestopt")
+-
+-    async def _poll_loop(self) -> None:
+-        while not self._stop.is_set():
+-            try:
+-                values: dict[str, float] = {}
+-                raw_values: dict[str, list[int]] = {}
+-                async with self._io_lock:
+-                    for point in self.profile.points:
+-                        registers = await self._transport.read_holding(point.address, point.count)
+-                        raw_values[point.key] = list(registers)
+-                        values[point.key] = self.profile.decode(point.key, registers)
+-                for index in (1, 2, 3):
+-                    power = values.get(f"load_l{index}_power")
+-                    voltage = values.get(f"load_l{index}_voltage")
+-                    if power is not None and voltage and voltage > 1:
+-                        values[f"load_l{index}_current"] = abs(power) / voltage
+-                self._values = values
+-                self._raw_values = raw_values
+-                self._last_ok = datetime.now(UTC)
+-                self._last_warnings = []
+-                self._set_health(DeviceHealth.ONLINE, f"Deye {self.profile.model} online")
+-            except (DeyeTransportError, ValueError, KeyError) as exc:
+-                self._last_warnings = [f"Deye: {exc}"]
+-                self._set_health(DeviceHealth.OFFLINE, str(exc))
+-            with contextlib.suppress(TimeoutError):
+-                await asyncio.wait_for(self._stop.wait(), timeout=self.interval_s)
+-
+-    async def read(self) -> AdapterSnapshot:
+-        now = datetime.now(UTC)
+-        if self._last_ok is None or (now - self._last_ok).total_seconds() > self.stale_after_s:
+-            return self._states(now, online=False, warnings=["nog geen Deye-meting" if self._last_ok is None else "Deye-meting is verouderd"])
+-        return self._states(now, online=True, warnings=self._last_warnings)
+-
+-    def _states(self, now: datetime, *, online: bool, warnings: list[str]) -> AdapterSnapshot:
+-        pv_power = self._values.get("pv1_power", 0.0) + self._values.get("pv2_power", 0.0)
+-        battery_power = self._values.get("battery_power", 0.0)
+-        soc = self._values.get("battery_soc")
+-        voltage = self._values.get("battery_voltage")
+-        current = self._values.get("battery_current")
+-        temperature = self._values.get("inverter_temperature")
+-        states: list[AssetState] = []
+-        for asset in self.pv_assets:
+-            states.append(AssetState(asset_id=asset.id, kind=AssetKind.PV_INVERTER, ts=now, online=online, power_w=pv_power if online else 0.0, health=DeviceHealth.ONLINE if online else DeviceHealth.OFFLINE, detail=f"Deye {self.profile.model}", extra={"values": dict(self._values), "profile": self.profile.id}))
+-        meter = self._grid_meter(now) if online and self.ct_as_grid_meter else None
+-        if meter is not None:
+-            for asset in self.grid_assets:
+-                states.append(AssetState(asset_id=asset.id, kind=AssetKind.GRID_METER, ts=now, online=True, power_w=meter.net_power_w, current_a=meter.max_current_a, phases=3, health=DeviceHealth.ONLINE, detail=f"Deye CT {self.profile.model}", extra={"values": dict(self._values), "profile": self.profile.id}))
+-        for asset in self.battery_assets:
+-            states.append(AssetState(asset_id=asset.id, kind=AssetKind.BATTERY, ts=now, online=online, power_w=battery_power if online else 0.0, soc_pct=soc if online else None, temperature_c=temperature if online else None, current_a=current if online else None, health=DeviceHealth.ONLINE if online else DeviceHealth.OFFLINE, detail=f"Deye {self.profile.model}", extra={"voltage_v": voltage, "values": dict(self._values), "profile": self.profile.id, "read_only": self.profile.read_only}))
+-        return AdapterSnapshot(states=states, meter=meter, warnings=warnings)
+-
+-    def _grid_meter(self, now: datetime) -> MeterReading | None:
+-        total = self._values.get("grid_power")
+-        phase_powers = [self._values.get(f"grid_l{i}_power") for i in (1, 2, 3)]
+-        available = [value for value in phase_powers if value is not None]
+-        if total is None and available:
+-            total = sum(available)
+-        if total is None:
+-            return None
+-        voltages = [self._values.get(f"grid_l{i}_voltage") or 230.0 for i in (1, 2, 3)]
+-        currents = [abs(power) / max(voltage, 1.0) if power is not None else abs(total) / 3.0 / max(voltage, 1.0) for power, voltage in zip(phase_powers, voltages, strict=True)]
+-        return MeterReading(ts=now, power_import_w=max(0.0, total), power_export_w=max(0.0, -total), current_l1_a=currents[0], current_l2_a=currents[1], current_l3_a=currents[2], voltage_l1_v=voltages[0], voltage_l2_v=voltages[1], voltage_l3_v=voltages[2], phases=3, source="deye_ct", extra={"profile": self.profile.id, "values": dict(self._values)})
+-
+-    async def read_register_block(self, address: int, count: int) -> list[int]:
+-        if not 0 <= address <= 65535 or not 1 <= count <= 125:
+-            raise ValueError("ongeldig registerbereik")
+-        async with self._io_lock:
+-            return await self._transport.read_holding(address, count)
+-
+-    def diagnostics(self) -> dict[str, Any]:
+-        data = super().diagnostics()
+-        data.update({
+-            "plugin": "deye",
+-            "profile": self.profile.id,
+-            "model": self.profile.model,
+-            "transport": self.transport_name,
+-            "host": self.host,
+-            "port": self.port,
+-            "last_read_at": self._last_ok.isoformat() if self._last_ok else None,
+-            "read_only": self.profile.read_only,
+-            "inverter_limits": {
+-                "grid_fuse_a": self.inverter_grid_fuse_a,
+-                "grid_limit_a": self.inverter_grid_limit_a,
+-                "load_fuse_a": self.inverter_load_fuse_a,
+-                "load_limit_a": self.inverter_load_limit_a,
+-                "load_phases": self.inverter_load_phases,
+-            },
+-            "decoded": dict(self._values),
+-            "points": [
+-                {"key": point.key, "address": point.address, "count": point.count, "data_type": point.data_type, "scale": point.scale, "unit": point.unit, "role": point.role, "raw": self._raw_values.get(point.key, []), "value": self._values.get(point.key)}
+-                for point in self.profile.points
+-            ],
+-        })
+-        return data
+diff --git a/hems/plugins/deye/plugin.py b/hems/plugins/deye/plugin.py
+deleted file mode 100644
+index befea7b..0000000
+--- a/hems/plugins/deye/plugin.py
++++ /dev/null
+@@ -1,131 +0,0 @@
+-"""Deye hybride-omvormerplugin met declaratieve modelprofielen."""
+-
+-from __future__ import annotations
+-
+-from typing import Any
+-from zoneinfo import ZoneInfo
+-
+-from ...adapters.base import Adapter
+-from ...core.domain import AssetConfig, AssetKind, AssetLimits, Capability
+-from ...core.timeutil import DEFAULT_TZ
+-from ..contract import DeviceCategory, DevicePlugin, PluginManifest
+-from .adapter import DeyeAdapter
+-from .profiles import profile_models
+-
+-
+-class DeyePlugin(DevicePlugin):
+-    manifest = PluginManifest(
+-        id="deye",
+-        name="Deye hybride omvormers",
+-        vendor="Deye",
+-        version="1.1.0",
+-        description="Deye hybride omvormers via Solarman V5-dongle of Modbus TCP/RS485-gateway.",
+-        kinds=(AssetKind.PV_INVERTER, AssetKind.BATTERY),
+-        categories=(DeviceCategory.HYBRID_INVERTER,),
+-        models=profile_models(),
+-        transports=[
+-            {"id": "solarman_v5", "label": "Solarman Wi-Fi/LAN-dongle", "default_port": 8899},
+-            {"id": "modbus_tcp", "label": "Modbus TCP / RS485-gateway", "default_port": 502},
+-        ],
+-        capabilities=(
+-            Capability.MEASURE_POWER,
+-            Capability.MEASURE_ENERGY,
+-            Capability.READ_SOC,
+-            Capability.READ_TEMPERATURE,
+-        ),
+-        discovery=False,
+-        docs_url="https://github.com/boronz/KD-Energy-Control/blob/main/docs/PLUGINS.md",
+-        option_schema={
+-            "host": {"type": "string", "required": True},
+-            "transport": {"type": "string", "enum": ["solarman_v5", "modbus_tcp"]},
+-            "port": {"type": "integer"},
+-            "unit_id": {"type": "integer", "default": 1},
+-            "logger_serial": {"type": "integer", "description": "Serienummer op de Solarman-dongle"},
+-            "profile": {"type": "string"},
+-            "ct_as_grid_meter": {"type": "boolean", "default": False},
+-            "inverter_grid_fuse_a": {"type": "number", "default": 16.0, "description": "Zekering inverter netingang per fase (A)"},
+-            "inverter_grid_limit_a": {"type": "number", "default": 16.0, "description": "Toegestane netstroom inverter per fase (A)"},
+-            "inverter_load_fuse_a": {"type": "number", "default": 16.0, "description": "Zekering inverter loaduitgang per fase (A)"},
+-            "inverter_load_limit_a": {"type": "number", "default": 16.0, "description": "Toegestane loadstroom inverter per fase (A)"},
+-            "inverter_load_phases": {"type": "integer", "default": 3},
+-        },
+-    )
+-
+-    async def preview(self, options: dict[str, Any]) -> dict[str, Any]:
+-        from .profiles import PROFILES, profile_for
+-        from .transports import DeyeTransportError, ModbusTcpTransport, SolarmanV5Transport
+-
+-        profile = profile_for(str(options.get("profile", ""))) or (
+-            PROFILES[0] if PROFILES else None
+-        )
+-        if profile is None:
+-            return {"ok": False, "message": "Geen Deye-profiel gevonden"}
+-        transport_name = str(options.get("transport", profile.transport))
+-        port = int(options.get("port", 8899 if transport_name == "solarman_v5" else 502))
+-        unit_id = int(options.get("unit_id", profile.unit_id))
+-        host = str(options.get("host", "")).strip()
+-        transport = (
+-            ModbusTcpTransport(host, port, unit_id)
+-            if transport_name == "modbus_tcp"
+-            else SolarmanV5Transport(host, port, int(options.get("logger_serial", 0) or 0), unit_id)
+-        )
+-        try:
+-            await transport.start()
+-            values: dict[str, float] = {}
+-            for point in profile.points:
+-                values[point.key] = profile.decode(point.key, await transport.read_holding(point.address, point.count))
+-            for index in (1, 2, 3):
+-                power = values.get(f"load_l{index}_power")
+-                voltage = values.get(f"load_l{index}_voltage")
+-                if power is not None and voltage and voltage > 1:
+-                    values[f"load_l{index}_current"] = abs(power) / voltage
+-            return {
+-                "ok": True,
+-                "model": profile.model,
+-                "profile": profile.id,
+-                "read_only": profile.read_only,
+-                "ct_available": all(
+-                    key in values
+-                    for key in ("grid_power", "grid_l1_power", "grid_l2_power", "grid_l3_power")
+-                ),
+-                "values": values,
+-            }
+-        except (DeyeTransportError, ValueError, OSError) as exc:
+-            return {"ok": False, "message": str(exc)}
+-        finally:
+-            await transport.close()
+-
+-    def build_adapter(
+-        self,
+-        adapter_config: Any,
+-        assets: list[AssetConfig],
+-        tz: ZoneInfo = DEFAULT_TZ,
+-    ) -> Adapter:
+-        return DeyeAdapter(adapter_config, assets, tz)
+-
+-    def default_assets(self, device: Any) -> list[AssetConfig]:
+-        return [
+-            AssetConfig(
+-                id="pv",
+-                name="Deye PV",
+-                kind=AssetKind.PV_INVERTER,
+-                adapter="deye",
+-                capabilities=[Capability.MEASURE_POWER],
+-                limits=AssetLimits(phases=3),
+-                brand="Deye",
+-                model=self.manifest.models[0]["model"] if self.manifest.models else "",
+-            ),
+-            AssetConfig(
+-                id="battery",
+-                name="Deye batterij",
+-                kind=AssetKind.BATTERY,
+-                adapter="deye",
+-                capabilities=[Capability.MEASURE_POWER, Capability.READ_SOC, Capability.READ_TEMPERATURE],
+-                limits=AssetLimits(phases=1),
+-                brand="Deye",
+-                model=self.manifest.models[0]["model"] if self.manifest.models else "",
+-            ),
+-        ]
+-
+-
+-PLUGIN = DeyePlugin()
+diff --git a/hems/plugins/deye/profiles.py b/hems/plugins/deye/profiles.py
+deleted file mode 100644
+index bddd545..0000000
+--- a/hems/plugins/deye/profiles.py
++++ /dev/null
+@@ -1,109 +0,0 @@
+-"""Declaratieve Deye-modelprofielen.
+-
+-Een profiel is data, geen model-specifieke Python. Nieuwe Deye-modellen kunnen
+-daardoor als YAML-bestand worden toegevoegd zonder de adapter te wijzigen.
+-"""
+-
+-from __future__ import annotations
+-
+-from pathlib import Path
+-from typing import Any
+-
+-import yaml
+-from pydantic import BaseModel, ConfigDict, Field
+-
+-from ...adapters.modbus import ModbusDecodeError, decode_registers
+-
+-PROFILE_DIR = Path(__file__).with_name("profiles")
+-
+-
+-class ProfilePoint(BaseModel):
+-    model_config = ConfigDict(extra="forbid")
+-
+-    key: str
+-    address: int
+-    count: int = 1
+-    data_type: str = "uint16"
+-    scale: float = 1.0
+-    sign: float = 1.0
+-    unit: str = ""
+-    role: str = ""
+-    kind: str = ""
+-    word_order: str = "big"
+-
+-
+-class DeyeProfile(BaseModel):
+-    model_config = ConfigDict(extra="forbid")
+-
+-    id: str
+-    brand: str = "Deye"
+-    model: str
+-    display_name: str = ""
+-    model_patterns: list[str] = Field(default_factory=list)
+-    transport: str = "solarman_v5"
+-    port: int = 8899
+-    unit_id: int = 1
+-    read_only: bool = True
+-    verified: bool = False
+-    rated_power_w: int = 0
+-    battery_power_sign: float = 1.0
+-    description: str = ""
+-    points: list[ProfilePoint] = Field(default_factory=list)
+-
+-    def point(self, key: str) -> ProfilePoint | None:
+-        return next((point for point in self.points if point.key == key), None)
+-
+-    def decode(self, key: str, registers: list[int]) -> float:
+-        point = self.point(key)
+-        if point is None:
+-            raise KeyError(key)
+-        try:
+-            value = decode_registers(
+-                registers,
+-                point.data_type,
+-                scale=point.scale,
+-                word_order=point.word_order,
+-            )
+-        except ModbusDecodeError as exc:
+-            raise ValueError(f"{key}: {exc}") from exc
+-        value *= point.sign
+-        if key == "battery_power":
+-            value *= self.battery_power_sign
+-        return value
+-
+-
+-def load_profiles(directory: Path = PROFILE_DIR) -> list[DeyeProfile]:
+-    profiles: list[DeyeProfile] = []
+-    if not directory.exists():
+-        return profiles
+-    for path in sorted(directory.glob("*.yaml")):
+-        try:
+-            raw: Any = yaml.safe_load(path.read_text(encoding="utf-8"))
+-            if isinstance(raw, dict):
+-                profiles.append(DeyeProfile.model_validate(raw))
+-        except Exception:
+-            continue
+-    return profiles
+-
+-
+-PROFILES: list[DeyeProfile] = load_profiles()
+-
+-
+-def profile_for(profile_id: str) -> DeyeProfile | None:
+-    return next((profile for profile in PROFILES if profile.id == profile_id), None)
+-
+-
+-def profile_models() -> list[dict[str, Any]]:
+-    return [
+-        {
+-            "id": profile.id,
+-            "name": profile.display_name or profile.model,
+-            "model": profile.model,
+-            "transport": profile.transport,
+-            "port": profile.port,
+-            "verified": profile.verified,
+-            "read_only": profile.read_only,
+-            "description": profile.description,
+-        }
+-        for profile in PROFILES
+-    ]
+diff --git a/hems/plugins/deye/profiles/deye-sun-12k-sg05lp3-eu-sm2.yaml b/hems/plugins/deye/profiles/deye-sun-12k-sg05lp3-eu-sm2.yaml
+deleted file mode 100644
+index d49d543..0000000
+--- a/hems/plugins/deye/profiles/deye-sun-12k-sg05lp3-eu-sm2.yaml
++++ /dev/null
+@@ -1,41 +0,0 @@
+-id: deye-sun-12k-sg05lp3-eu-sm2
+-brand: Deye
+-model: SUN-12K-SG05LP3-EU-SM2
+-display_name: Deye SUN-12K-SG05LP3-EU-SM2
+-model_patterns:
+-  - SUN-12K-SG05LP3
+-  - SG05LP3
+-transport: solarman_v5
+-port: 8899
+-unit_id: 1
+-read_only: true
+-verified: false
+-rated_power_w: 12000
+-battery_power_sign: -1.0
+-description: >
+-  Deye 12 kW drie-fase hybride omvormer, low-voltage batterij, via Solarman
+-  V5-dongle of Modbus TCP/RS485-gateway. Read-only profiel; controleer de
+-  waarden tegen de omvormer voordat schrijven wordt ingeschakeld.
+-points:
+-  - {key: pv1_power, address: 672, data_type: uint16, unit: W, role: pv, kind: power}
+-  - {key: pv2_power, address: 673, data_type: uint16, unit: W, role: pv, kind: power}
+-  - {key: grid_power, address: 625, data_type: int16, unit: W, role: grid, kind: power}
+-  - {key: grid_l1_power, address: 622, data_type: int16, unit: W, role: grid, kind: power}
+-  - {key: grid_l2_power, address: 623, data_type: int16, unit: W, role: grid, kind: power}
+-  - {key: grid_l3_power, address: 624, data_type: int16, unit: W, role: grid, kind: power}
+-  - {key: grid_l1_voltage, address: 598, data_type: uint16, scale: 0.1, unit: V, role: grid, kind: voltage}
+-  - {key: grid_l2_voltage, address: 599, data_type: uint16, scale: 0.1, unit: V, role: grid, kind: voltage}
+-  - {key: grid_l3_voltage, address: 600, data_type: uint16, scale: 0.1, unit: V, role: grid, kind: voltage}
+-  - {key: load_power, address: 653, data_type: int16, unit: W, role: load, kind: power}
+-  - {key: load_l1_power, address: 650, data_type: int16, unit: W, role: load, kind: power}
+-  - {key: load_l2_power, address: 651, data_type: int16, unit: W, role: load, kind: power}
+-  - {key: load_l3_power, address: 652, data_type: int16, unit: W, role: load, kind: power}
+-  - {key: load_l1_voltage, address: 644, data_type: uint16, scale: 0.1, unit: V, role: load, kind: voltage}
+-  - {key: load_l2_voltage, address: 645, data_type: uint16, scale: 0.1, unit: V, role: load, kind: voltage}
+-  - {key: load_l3_voltage, address: 646, data_type: uint16, scale: 0.1, unit: V, role: load, kind: voltage}
+-  - {key: output_power, address: 636, data_type: int16, unit: W, role: inverter, kind: power}
+-  - {key: battery_soc, address: 588, data_type: uint16, unit: '%', role: battery, kind: soc}
+-  - {key: battery_power, address: 590, data_type: int16, unit: W, role: battery, kind: power}
+-  - {key: battery_voltage, address: 587, data_type: uint16, scale: 0.01, unit: V, role: battery, kind: voltage}
+-  - {key: battery_current, address: 591, data_type: int16, scale: 0.01, unit: A, role: battery, kind: current}
+-  - {key: inverter_temperature, address: 540, data_type: int16, scale: 0.1, unit: '°C', role: inverter, kind: temperature}
+diff --git a/hems/plugins/deye/transport/__init__.py b/hems/plugins/deye/transport/__init__.py
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/hems/plugins/deye/transports.py b/hems/plugins/deye/transports.py
+deleted file mode 100644
+index 85dfa62..0000000
+--- a/hems/plugins/deye/transports.py
++++ /dev/null
+@@ -1,154 +0,0 @@
+-"""Transporten voor Deye: Solarman V5-dongle en Modbus TCP/RS485-gateway."""
+-
+-from __future__ import annotations
+-
+-import asyncio
+-import contextlib
+-from abc import ABC, abstractmethod
+-from typing import Any
+-
+-
+-def encode_register(value: int) -> int:
+-    """Codeer een signed register als unsigned two's-complement."""
+-    return int(value) & 0xFFFF
+-
+-
+-class DeyeTransportError(RuntimeError):
+-    pass
+-
+-
+-class DeyeTransport(ABC):
+-    @abstractmethod
+-    async def start(self) -> None: ...
+-
+-    @abstractmethod
+-    async def read_holding(self, address: int, count: int = 1) -> list[int]: ...
+-
+-    @abstractmethod
+-    async def write_holding(self, address: int, value: int) -> None: ...
+-
+-    @abstractmethod
+-    async def close(self) -> None: ...
+-
+-
+-class SolarmanV5Transport(DeyeTransport):
+-    def __init__(
+-        self,
+-        host: str,
+-        port: int = 8899,
+-        serial: int = 0,
+-        unit_id: int = 1,
+-        timeout_s: float = 10.0,
+-    ) -> None:
+-        self.host = host
+-        self.port = port
+-        self.serial = serial
+-        self.unit_id = unit_id
+-        self.timeout_s = timeout_s
+-        self._client: Any = None
+-
+-    async def start(self) -> None:
+-        if not self.serial:
+-            raise DeyeTransportError(
+-                "Solarman V5 vereist het serienummer van de logger (staat op de dongle)"
+-            )
+-        try:
+-            from pysolarmanv5 import PySolarmanV5
+-        except ImportError as exc:
+-            raise DeyeTransportError("pysolarmanv5 is niet geïnstalleerd") from exc
+-        self._client = PySolarmanV5(
+-            self.host,
+-            self.serial,
+-            port=self.port,
+-            mb_slave_id=self.unit_id,
+-            socket_timeout=self.timeout_s,
+-            auto_reconnect=True,
+-        )
+-
+-    async def read_holding(self, address: int, count: int = 1) -> list[int]:
+-        if self._client is None:
+-            raise DeyeTransportError("Solarman-transport is niet gestart")
+-        try:
+-            values = await asyncio.to_thread(self._client.read_holding_registers, address, count)
+-        except Exception as exc:
+-            raise DeyeTransportError(f"Solarman lezen mislukt: {exc}") from exc
+-        return [int(value) for value in values]
+-
+-    async def write_holding(self, address: int, value: int) -> None:
+-        if self._client is None:
+-            raise DeyeTransportError("Solarman-transport is niet gestart")
+-        errors: list[str] = []
+-        # Deye accepteert op sommige firmware alleen FC16 voor deze registers;
+-        # andere firmware alleen FC6. Probeer daarom beide, maar alleen als de
+-        # eerste echt geweigerd is.
+-        raw = encode_register(value)
+-        for label, method in (
+-            ("FC16", self._client.write_multiple_holding_registers),
+-            ("FC6", self._client.write_holding_register),
+-        ):
+-            try:
+-                if label == "FC16":
+-                    await asyncio.to_thread(method, address, [raw])
+-                else:
+-                    await asyncio.to_thread(method, address, raw)
+-                return
+-            except Exception as exc:
+-                errors.append(f"{label}: {exc}")
+-        raise DeyeTransportError(f"Solarman schrijven van register {address} mislukt: {'; '.join(errors)}")
+-
+-    async def close(self) -> None:
+-        if self._client is not None:
+-            with contextlib.suppress(Exception):
+-                await asyncio.to_thread(self._client.disconnect)
+-            self._client = None
+-
+-
+-class ModbusTcpTransport(DeyeTransport):
+-    def __init__(
+-        self,
+-        host: str,
+-        port: int = 502,
+-        unit_id: int = 1,
+-        timeout_s: float = 5.0,
+-    ) -> None:
+-        self.host = host
+-        self.port = port
+-        self.unit_id = unit_id
+-        self.timeout_s = timeout_s
+-        self._client: Any = None
+-
+-    async def start(self) -> None:
+-        from pymodbus.client import AsyncModbusTcpClient
+-
+-        client = AsyncModbusTcpClient(self.host, port=self.port, timeout=self.timeout_s)
+-        if not await client.connect():
+-            raise DeyeTransportError(f"Modbus TCP-verbinding met {self.host}:{self.port} mislukt")
+-        self._client = client
+-
+-    async def read_holding(self, address: int, count: int = 1) -> list[int]:
+-        if self._client is None:
+-            raise DeyeTransportError("Modbus-transport is niet gestart")
+-        result = await self._client.read_holding_registers(address, count=count, device_id=self.unit_id)
+-        if result.isError():
+-            raise DeyeTransportError(f"Modbus lezen mislukt: {result}")
+-        return [int(value) for value in result.registers]
+-
+-    async def write_holding(self, address: int, value: int) -> None:
+-        if self._client is None:
+-            raise DeyeTransportError("Modbus-transport is niet gestart")
+-        errors: list[str] = []
+-        raw = encode_register(value)
+-        for label, call in (
+-            ("FC16", lambda: self._client.write_registers(address, [raw], device_id=self.unit_id)),
+-            ("FC6", lambda: self._client.write_register(address, raw, device_id=self.unit_id)),
+-        ):
+-            result = await call()
+-            if not result.isError():
+-                return
+-            errors.append(f"{label}: {result}")
+-        raise DeyeTransportError(f"Modbus schrijven van register {address} mislukt: {'; '.join(errors)}")
+-
+-    async def close(self) -> None:
+-        if self._client is not None:
+-            self._client.close()
+-            self._client = None
+diff --git a/hems/runtime/engine.py b/hems/runtime/engine.py
+index 30517ec..0632cc4 100644
+--- a/hems/runtime/engine.py
++++ b/hems/runtime/engine.py
+@@ -44,7 +44,6 @@ from ..core.domain import (
+ from ..core.forecasting.baseload import default_profile_w
+ from ..core.forecasting.service import ForecastBundle, ForecastService
+ from ..core.ledger import LedgerRecorder, LedgerStore
+-from ..core.limits import inverter_grid_limit_w
+ from ..core.pricing.engine import PriceService, TariffEngine
+ from ..core.pricing.providers import MarketPrice
+ from ..core.timeutil import DEFAULT_TZ, UTC, ensure_utc, floor_to, slot_grid
+@@ -498,7 +497,6 @@ class HemsRuntime:
+             grid_phases=cfg.grid.phases,
+             grid_voltage_v=cfg.grid.voltage_v,
+             grid_safety_margin_a=cfg.grid.safety_margin_a,
+-            inverter_grid_limit_w=inverter_grid_limit_w(cfg),
+             max_grid_import_w=cfg.grid.max_import_w,
+             max_grid_export_w=cfg.grid.max_export_w,
+             allow_export=True,
+diff --git a/hems/runtime/safety.py b/hems/runtime/safety.py
+index f05f74c..471e072 100644
+--- a/hems/runtime/safety.py
++++ b/hems/runtime/safety.py
+@@ -26,7 +26,7 @@ from ..core.domain import (
+     PlanSlot,
+     SafetyStatus,
+ )
+-from ..core.limits import effective_grid_limit_a, inverter_grid_limit_a
++from ..core.limits import effective_grid_limit_a
+ from ..core.timeutil import UTC, ensure_utc
+ 
+ logger = logging.getLogger(__name__)
+@@ -44,10 +44,6 @@ class SafetyController:
+     def fuse_limit_a(self) -> float:
+         return max(1.0, self.config.grid.fuse_a - self.config.safety.fuse_margin_a)
+ 
+-    @property
+-    def inverter_limit_a(self) -> float | None:
+-        return inverter_grid_limit_a(self.config)
+-
+     @property
+     def effective_limit_a(self) -> float:
+         return effective_grid_limit_a(self.config)
+@@ -71,7 +67,6 @@ class SafetyController:
+                 SafetyStatus(
+                     last_check=now,
+                     fuse_limit_a=self.fuse_limit_a,
+-                    inverter_limit_a=self.inverter_limit_a,
+                     effective_limit_a=limit,
+                     watchdog_ok=True,
+                     last_action=self._last_action,
+@@ -211,7 +206,6 @@ class SafetyController:
+         status = SafetyStatus(
+             last_check=now,
+             fuse_limit_a=self.fuse_limit_a,
+-            inverter_limit_a=self.inverter_limit_a,
+             effective_limit_a=limit,
+             phase_currents_a=[round(value, 2) for value in currents],
+             max_current_a=round(max_current, 2),
+diff --git a/pyproject.toml b/pyproject.toml
+index ca92585..47d8cb7 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
+ 
+ [project]
+ name = "kd-energy-control"
+-version = "1.27.0"
++version = "1.28.0"
+ description = "KD Energy Control - modulair Nederlands Home Energy Management System (MPC/MILP)"
+ readme = "README.md"
+ requires-python = ">=3.12,<3.14"
+@@ -28,7 +28,6 @@ dependencies = [
+   "paho-mqtt>=2.1",
+   "aiohttp>=3.10",
+   "zeroconf>=0.132",
+-  "pysolarmanv5>=3.0",
+   "pyyaml>=6.0",
+   "psycopg[binary]>=3.2",
+   "fpdf2>=2.8",
+@@ -64,7 +63,7 @@ filterwarnings = [
+ [tool.ruff]
+ line-length = 110
+ target-version = "py312"
+-extend-exclude = [".venv", "data", "ha-app/src"]
++extend-exclude = [".venv", "data", "ha-app/src", "_Removed"]
+ 
+ [tool.ruff.lint]
+ select = ["E", "F", "I", "UP", "B", "ASYNC", "C4", "SIM", "RUF"]
+@@ -77,7 +76,7 @@ ignore_missing_imports = true
+ check_untyped_defs = true
+ disallow_any_generics = false
+ follow_imports = "silent"
+-exclude = ["tests", "ha-app"]
++exclude = ["tests", "ha-app", "_Removed"]
+ 
+ [tool.coverage.run]
+ source = ["hems"]
+diff --git a/tests/test_plugins.py b/tests/test_plugins.py
+index 098e414..ca849ee 100644
+--- a/tests/test_plugins.py
++++ b/tests/test_plugins.py
+@@ -18,8 +18,6 @@ from hems.core.domain import (
+ from hems.core.ledger import LedgerStore
+ from hems.core.timeutil import UTC
+ from hems.plugins.alfen.adapter import AlfenAdapter
+-from hems.plugins.deye.adapter import DeyeAdapter
+-from hems.plugins.deye.profiles import profile_for
+ from hems.plugins.homewizard_p1.adapter import HomeWizardP1Adapter
+ from hems.plugins.homewizard_p1.discovery import _device_from_props
+ from hems.plugins.homewizard_p1.models import normalize_v1_measurement, parse_measurement
+@@ -32,7 +30,6 @@ from hems.storage.database import Database
+ def test_plugin_registry_contains_all_builtins() -> None:
+     plugins = get_plugins()
+     assert set(plugins) == {
+-        "deye",
+         "alfen",
+         "homewizard_p1",
+         "raedian",
+@@ -349,41 +346,6 @@ def test_adapter_warnings_clear_after_recovery(tmp_path) -> None:
+     runtime._adapter_warnings = []
+     assert "nog geen HomeWizard-meting" not in runtime.status().warnings
+ 
+-
+-def test_deye_profile_and_read_only_states() -> None:
+-    profile = profile_for("deye-sun-12k-sg05lp3-eu-sm2")
+-    assert profile is not None
+-    assert profile.decode("battery_soc", [87]) == 87
+-    assert profile.decode("battery_voltage", [5120]) == 51.2
+-    assert profile.decode("battery_power", [0xFFFF]) == 1
+-
+-    adapter_config = AdapterConfig(
+-        id="deye", type="deye", enabled=True,
+-        options={"host": "192.0.2.10", "profile": profile.id, "transport": "solarman_v5"},
+-    )
+-    pv = AssetConfig(id="pv", name="PV", kind=AssetKind.PV_INVERTER, adapter="deye", limits=AssetLimits(phases=3))
+-    battery = AssetConfig(id="battery", name="Battery", kind=AssetKind.BATTERY, adapter="deye", limits=AssetLimits(phases=1))
+-    adapter = DeyeAdapter(adapter_config, [pv, battery])
+-    adapter._values = {"pv1_power": 1000, "pv2_power": 500, "battery_power": 800, "battery_soc": 76, "battery_voltage": 51.2}
+-    adapter._raw_values = {"battery_soc": [76], "pv1_power": [1000]}
+-    import asyncio
+-    from datetime import datetime
+-
+-    from hems.core.timeutil import UTC
+-
+-    adapter._last_ok = datetime.now(UTC)
+-    snapshot = asyncio.run(adapter.read())
+-    assert snapshot.meter is None
+-    pv_state = next(state for state in snapshot.states if state.kind is AssetKind.PV_INVERTER)
+-    battery_state = next(state for state in snapshot.states if state.kind is AssetKind.BATTERY)
+-    assert pv_state.power_w == 1500
+-    assert battery_state.power_w == 800
+-    assert battery_state.soc_pct == 76
+-    diagnostics = adapter.diagnostics()
+-    assert diagnostics["plugin"] == "deye"
+-    assert any(point["raw"] == [76] for point in diagnostics["points"])
+-
+-
+ def test_setup_categories_and_models(tmp_path) -> None:
+     settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'setup.db'}")
+     store = LedgerStore(Database(settings.resolved_database_url))
+@@ -391,112 +353,11 @@ def test_setup_categories_and_models(tmp_path) -> None:
+     client = TestClient(create_app(runtime, settings, store, start_runtime=False))
+     with client:
+         categories = client.get("/api/setup/categories").json()["categories"]
+-        assert any(item["id"] == "hybrid_inverter" for item in categories)
+-        plugins = client.get("/api/setup/plugins?category=hybrid_inverter").json()["plugins"]
+-        assert [item["id"] for item in plugins] == ["deye"]
+-        models = client.get("/api/setup/plugins/deye/models").json()
+-        assert models["models"][0]["id"] == "deye-sun-12k-sg05lp3-eu-sm2"
+-
+-
+-def test_setup_complete_deye_creates_pv_and_battery(tmp_path) -> None:
+-    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'deye-setup.db'}")
+-    store = LedgerStore(Database(settings.resolved_database_url))
+-    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
+-    config.setup_completed = True
+-    runtime = HemsRuntime(settings, config, store)
+-    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
+-    with client:
+-        response = client.post(
+-            "/api/setup/complete",
+-            json={
+-                "plugin_id": "deye",
+-                "model": "deye-sun-12k-sg05lp3-eu-sm2",
+-                "profile": "deye-sun-12k-sg05lp3-eu-sm2",
+-                "transport": "modbus_tcp",
+-                "host": "127.0.0.1",
+-                "port": 1,
+-                "unit_id": 1,
+-                "inverter_grid_fuse_a": 16,
+-                "inverter_grid_limit_a": 15,
+-                "inverter_load_fuse_a": 20,
+-                "inverter_load_limit_a": 18,
+-                "inverter_load_phases": 3,
+-            },
+-        )
+-        assert response.status_code == 200
+-        data = response.json()
+-        assert data["ok"] is True
+-        assert set(data["assets"]) == {"pv", "battery"}
+-        assert runtime.config.battery.enabled is True
+-        adapter = next(item for item in runtime.config.adapters if item.id == data["adapter_id"])
+-        assert adapter.type == "deye"
+-        assert adapter.options["profile"] == "deye-sun-12k-sg05lp3-eu-sm2"
+-        assert adapter.options["inverter_grid_limit_a"] == 15
+-        assert adapter.options["inverter_load_fuse_a"] == 20
+-
+-
+-def test_deye_ct_meter_uses_three_phase_values() -> None:
+-    profile = profile_for("deye-sun-12k-sg05lp3-eu-sm2")
+-    assert profile is not None
+-    config = AdapterConfig(
+-        id="deye", type="deye", enabled=True,
+-        options={"host": "192.0.2.10", "profile": profile.id, "transport": "modbus_tcp", "ct_as_grid_meter": True},
+-    )
+-    grid = AssetConfig(id="grid_deye", name="Deye CT", kind=AssetKind.GRID_METER, adapter="deye", limits=AssetLimits(phases=3))
+-    adapter = DeyeAdapter(config, [grid])
+-    adapter._values = {
+-        "grid_power": 1500,
+-        "grid_l1_power": 500, "grid_l2_power": 600, "grid_l3_power": 400,
+-        "grid_l1_voltage": 230.0, "grid_l2_voltage": 231.0, "grid_l3_voltage": 229.0,
+-    }
+-    import asyncio
+-    from datetime import datetime
+-
+-    from hems.core.timeutil import UTC
+-
+-    adapter._last_ok = datetime.now(UTC)
+-    snapshot = asyncio.run(adapter.read())
+-    assert snapshot.meter is not None
+-    assert snapshot.meter.power_import_w == 1500
+-    assert snapshot.meter.phases == 3
+-    assert snapshot.meter.current_l1_a > 2
+-    assert any(state.kind is AssetKind.GRID_METER for state in snapshot.states)
+-
+-
+-def test_setup_complete_deye_ct_adds_grid_asset(tmp_path) -> None:
+-    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'deye-ct.db'}")
+-    store = LedgerStore(Database(settings.resolved_database_url))
+-    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
+-    config.setup_completed = True
+-    runtime = HemsRuntime(settings, config, store)
+-    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
+-    with client:
+-        response = client.post(
+-            "/api/setup/complete",
+-            json={
+-                "plugin_id": "deye",
+-                "model": "deye-sun-12k-sg05lp3-eu-sm2",
+-                "profile": "deye-sun-12k-sg05lp3-eu-sm2",
+-                "transport": "modbus_tcp",
+-                "host": "127.0.0.1",
+-                "port": 1,
+-                "ct_as_grid_meter": True,
+-            },
+-        )
+-        assert response.status_code == 200
+-        data = response.json()
+-        assert "grid_deye" in data["assets"]
+-        adapter = next(item for item in runtime.config.adapters if item.id == data["adapter_id"])
+-        assert adapter.options["ct_as_grid_meter"] is True
+-        assert runtime.config.asset("grid_deye") is not None
+-
+-
+-def test_deye_ct_has_priority_over_p1() -> None:
+-    from hems.plugins.homewizard_p1.adapter import HomeWizardP1Adapter
+-
+-    assert DeyeAdapter.meter_priority > HomeWizardP1Adapter.meter_priority
+-    assert HomeWizardP1Adapter.meter_priority > 0
+-
++        assert any(item["id"] == "grid_meter" for item in categories)
++        plugins = client.get("/api/setup/plugins?category=grid_meter").json()["plugins"]
++        assert [item["id"] for item in plugins] == ["homewizard_p1"]
++        models = client.get("/api/setup/plugins/homewizard_p1/models").json()
++        assert models["models"]
+ 
+ def test_homewizard_diagnostics_redacts_token() -> None:
+     adapter_config = AdapterConfig(
+@@ -522,47 +383,6 @@ def test_diagnostics_api_redacts_and_returns_404(tmp_path) -> None:
+         assert response.json()["adapters"] == {}
+         assert client.get("/api/diagnostics/onbekend").status_code == 404
+ 
+-
+-def test_setup_update_changes_ip_and_ct(tmp_path) -> None:
+-    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'deye-update.db'}")
+-    store = LedgerStore(Database(settings.resolved_database_url))
+-    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
+-    config.setup_completed = True
+-    runtime = HemsRuntime(settings, config, store)
+-    client = TestClient(create_app(runtime, settings, store, start_runtime=False))
+-    with client:
+-        added = client.post(
+-            "/api/setup/complete",
+-            json={
+-                "plugin_id": "deye",
+-                "model": "deye-sun-12k-sg05lp3-eu-sm2",
+-                "profile": "deye-sun-12k-sg05lp3-eu-sm2",
+-                "transport": "modbus_tcp",
+-                "host": "127.0.0.1",
+-                "port": 1,
+-                "ct_as_grid_meter": True,
+-            },
+-        ).json()
+-        adapter_id = added["adapter_id"]
+-        updated = client.put(
+-            f"/api/setup/devices/{adapter_id}",
+-            json={
+-                "plugin_id": "deye",
+-                "model": "deye-sun-12k-sg05lp3-eu-sm2",
+-                "profile": "deye-sun-12k-sg05lp3-eu-sm2",
+-                "transport": "modbus_tcp",
+-                "host": "192.0.2.20",
+-                "port": 502,
+-                "ct_as_grid_meter": False,
+-            },
+-        )
+-        assert updated.status_code == 200
+-        adapter = next(item for item in runtime.config.adapters if item.id == adapter_id)
+-        assert adapter.options["host"] == "192.0.2.20"
+-        assert adapter.options["ct_as_grid_meter"] is False
+-        assert not any(asset.adapter == adapter_id and asset.kind is AssetKind.GRID_METER for asset in runtime.config.assets)
+-
+-
+ def test_raedian_state_mapping() -> None:
+     config = AdapterConfig(
+         id="ev", type="raedian", enabled=True,
+@@ -699,60 +519,3 @@ def test_alfen_state_mapping() -> None:
+     assert state.extra["charging"] is True
+     assert state.phases == 3
+ 
+-
+-def test_deye_register_block_read() -> None:
+-    config = AdapterConfig(
+-        id="deye", type="deye", enabled=True,
+-        options={"host": "192.0.2.10", "profile": "deye-sun-12k-sg05lp3-eu-sm2", "transport": "modbus_tcp"},
+-    )
+-    adapter = DeyeAdapter(config, [])
+-    class FakeTransport:
+-        async def read_holding(self, address: int, count: int) -> list[int]:
+-            assert address == 1100
+-            assert count == 4
+-            return [1, 2, 3, 4]
+-    adapter._transport = FakeTransport()
+-    import asyncio
+-    assert asyncio.run(adapter.read_register_block(1100, 4)) == [1, 2, 3, 4]
+-
+-
+-
+-
+-
+-def test_deye_inverter_limits_in_diagnostics() -> None:
+-    config = AdapterConfig(
+-        id="deye", type="deye", enabled=True,
+-        options={
+-            "profile": "deye-sun-12k-sg05lp3-eu-sm2",
+-            "inverter_grid_fuse_a": 16,
+-            "inverter_grid_limit_a": 15,
+-            "inverter_load_fuse_a": 20,
+-            "inverter_load_limit_a": 18,
+-            "inverter_load_phases": 3,
+-        },
+-    )
+-    adapter = DeyeAdapter(config, [])
+-    limits = adapter.diagnostics()["inverter_limits"]
+-    assert limits["grid_limit_a"] == 15
+-    assert limits["load_limit_a"] == 18
+-    assert limits["grid_fuse_a"] == 16
+-    assert limits["load_fuse_a"] == 20
+-
+-
+-def test_deye_load_phase_registers_in_profile() -> None:
+-    profile = profile_for("deye-sun-12k-sg05lp3-eu-sm2")
+-    assert profile is not None
+-    expected = {
+-        "load_l1_power": 650,
+-        "load_l2_power": 651,
+-        "load_l3_power": 652,
+-        "load_l1_voltage": 644,
+-        "load_l2_voltage": 645,
+-        "load_l3_voltage": 646,
+-    }
+-    for key, address in expected.items():
+-        point = profile.point(key)
+-        assert point is not None
+-        assert point.address == address
+-
+-
+diff --git a/tests/test_runtime.py b/tests/test_runtime.py
+index b2807af..a1bc7d7 100644
+--- a/tests/test_runtime.py
++++ b/tests/test_runtime.py
+@@ -111,73 +111,24 @@ async def test_optimizer_is_blocked_until_setup_completed(tmp_path) -> None:
+     assert runtime.status().setup_required is True
+ 
+ 
+-def test_effective_grid_limit_uses_inverter_limit() -> None:
+-    from types import SimpleNamespace
+-
+-    from hems.config import AdapterConfig
+-    from hems.core.limits import (
+-        effective_grid_limit_a,
+-        inverter_grid_limit_a,
+-        inverter_grid_limit_w,
+-    )
+-    from hems.core.optimizer.milp import _limits
+-
+-    config = DEFAULT_CONFIG.model_copy(deep=True)
+-    config.grid.fuse_a = 25
+-    config.grid.safety_margin_a = 1
+-    config.adapters = [
+-        AdapterConfig(
+-            id="deye", type="deye", enabled=True,
+-            options={
+-                "inverter_grid_fuse_a": 16,
+-                "inverter_grid_limit_a": 15,
+-                "inverter_load_fuse_a": 20,
+-                "inverter_load_limit_a": 18,
+-                "inverter_load_phases": 3,
+-            },
+-        )
+-    ]
+-    assert inverter_grid_limit_a(config) == 15
+-    assert effective_grid_limit_a(config) == 15
+-    assert inverter_grid_limit_w(config) == 15 * 3 * 230
+-    limits = _limits(
+-        SimpleNamespace(
+-            grid_phases=3,
+-            grid_voltage_v=230,
+-            grid_fuse_a=25,
+-            grid_safety_margin_a=1,
+-            inverter_grid_limit_w=15 * 3 * 230,
+-            max_grid_import_w=None,
+-            max_grid_export_w=None,
+-        )
+-    )
+-    assert limits.max_import_w == 15 * 3 * 230
+-    assert limits.max_export_w == 15 * 3 * 230
+-
+-
+-def test_safety_uses_effective_inverter_limit_per_phase() -> None:
+-    from hems.config import AdapterConfig
++def test_effective_grid_limit_uses_provider_fuse() -> None:
++    from hems.core.limits import effective_grid_limit_a
+     from hems.runtime.safety import SafetyController
+ 
+     config = DEFAULT_CONFIG.model_copy(deep=True)
+     config.grid.fuse_a = 25
+     config.grid.safety_margin_a = 1
+-    config.adapters = [
+-        AdapterConfig(
+-            id="deye", type="deye", enabled=True,
+-            options={"inverter_grid_fuse_a": 16, "inverter_grid_limit_a": 15},
+-        )
+-    ]
++    assert effective_grid_limit_a(config) == 24
++
+     controller = SafetyController(config)
+     meter = MeterReading(
+         ts=datetime.now(UTC),
+         power_import_w=5000.0,
+-        current_l1_a=16.0,
++        current_l1_a=23.0,
+         current_l2_a=10.0,
+         current_l3_a=10.0,
+         phases=3,
+     )
+     status, _ = controller.evaluate(meter, None, None, now=meter.ts)
+-    assert status.effective_limit_a == 15
+     assert status.fuse_limit_a == 24
+-    assert status.dlb_active is True
++    assert status.effective_limit_a == 24
+diff --git a/uv.lock b/uv.lock
+index 7f45078..842d4f1 100644
+--- a/uv.lock
++++ b/uv.lock
+@@ -653,7 +653,7 @@ wheels = [
+ 
+ [[package]]
+ name = "kd-energy-control"
+-version = "1.27.0"
++version = "1.28.0"
+ source = { editable = "." }
+ dependencies = [
+     { name = "aiohttp" },
+@@ -670,7 +670,6 @@ dependencies = [
+     { name = "pydantic-settings" },
+     { name = "pymodbus" },
+     { name = "pyserial" },
+-    { name = "pysolarmanv5" },
+     { name = "python-dateutil" },
+     { name = "pyyaml" },
+     { name = "scikit-learn" },
+@@ -711,7 +710,6 @@ requires-dist = [
+     { name = "pydantic-settings", specifier = ">=2.5" },
+     { name = "pymodbus", specifier = ">=3.7" },
+     { name = "pyserial", specifier = ">=3.5" },
+-    { name = "pysolarmanv5", specifier = ">=3.0" },
+     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.3" },
+     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },
+     { name = "python-dateutil", specifier = ">=2.9" },
+@@ -1299,18 +1297,6 @@ wheels = [
+     { url = "https://files.pythonhosted.org/packages/07/bc/587a445451b253b285629263eb51c2d8e9bcea4fc97826266d186f96f558/pyserial-3.5-py2.py3-none-any.whl", hash = "sha256:c4451db6ba391ca6ca299fb3ec7bae67a5c55dde170964c7a14ceefec02f2cf0", size = 90585, upload-time = "2020-11-23T03:59:13.41Z" },
+ ]
+ 
+-[[package]]
+-name = "pysolarmanv5"
+-version = "3.0.6"
+-source = { registry = "https://pypi.org/simple" }
+-dependencies = [
+-    { name = "umodbus" },
+-]
+-sdist = { url = "https://files.pythonhosted.org/packages/84/f6/8140c8e6c3fef744c40039c8ef255ee4ca73c84100abed876e252c4fd5a8/pysolarmanv5-3.0.6.tar.gz", hash = "sha256:ec3c6c03ec47bd0ee811f32ee4da272a28cc53141ab1113b5dbec55834c8afb5", size = 14628, upload-time = "2024-12-11T23:06:24.148Z" }
+-wheels = [
+-    { url = "https://files.pythonhosted.org/packages/b4/b5/53474eb876dfe9af0750ad63cf240439d863404e301ae13a52b0afbb3eb4/pysolarmanv5-3.0.6-py3-none-any.whl", hash = "sha256:9e38e47914c5b8bf44166dd74056040ec041b1d7c44ff2ce94ec192eeae9fc5d", size = 15000, upload-time = "2024-12-11T23:06:21.76Z" },
+-]
+-
+ [[package]]
+ name = "pytest"
+ version = "9.2.0"
+@@ -1641,18 +1627,6 @@ wheels = [
+     { url = "https://files.pythonhosted.org/packages/0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl", hash = "sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec", size = 348210, upload-time = "2026-10-28T09:57:07.276Z" },
+ ]
+ 
+-[[package]]
+-name = "umodbus"
+-version = "1.0.4"
+-source = { registry = "https://pypi.org/simple" }
+-dependencies = [
+-    { name = "pyserial" },
+-]
+-sdist = { url = "https://files.pythonhosted.org/packages/c1/13/5eb635dd6ab67fedcfe5147209135a737d33c1220fdf4ad735a224a8a684/uModbus-1.0.4.tar.gz", hash = "sha256:26bbbeff02d6d8a3e29bb0f9d9044c672d55fc1687afe4297a2f7d68175103a7", size = 19423, upload-time = "2020-08-27T20:21:53.162Z" }
+-wheels = [
+-    { url = "https://files.pythonhosted.org/packages/d1/b9/664b226d34cc5154dfd0f92ccfaa6cb03dd3d2f77951c0d67eedb74ace5b/uModbus-1.0.4-py2.py3-none-any.whl", hash = "sha256:aab3e61488d8bef638466687b360192ddf046a23b61a9ba3734b4f48d31efe16", size = 31500, upload-time = "2020-08-27T20:21:50.207Z" },
+-]
+-
+ [[package]]
+ name = "urllib3"
+ version = "2.8.0"
+diff --git a/web/static/app.js b/web/static/app.js
+index 56ae0d4..cfbf78d 100644
+--- a/web/static/app.js
++++ b/web/static/app.js
+@@ -33,7 +33,6 @@ const state = {
+   ereEditing: false,
+   compensationStep: "model",
+   compensationEditing: false,
+-  diagnosticsRegister: { address: 1100, count: 64, result: "Nog niet uitgelezen." },
+   setup: {
+     categories: [], plugins: [], models: [], step: "category",
+     category: "", plugin: null, model: "", transport: "", values: {}, preview: null,
+@@ -1286,17 +1285,8 @@ function renderDiagnostics(data) {
+   if (data.decoded && typeof data.decoded === "object") {
+     html += `<h4>Gedecodeerd</h4><pre class="diag-json">${esc(JSON.stringify(data.decoded, null, 2))}</pre>`;
+   }
+-  if (data.plugin === "deye") {
+-    const register = state.diagnosticsRegister;
+-    html += `<h4>Registerblok uitlezen</h4><div class="diag-register-read">
+-      <label><span>Startadres</span><input type="number" id="diagRegAddress" value="${esc(register.address)}"></label>
+-      <label><span>Aantal</span><input type="number" id="diagRegCount" value="${esc(register.count)}" min="1" max="125"></label>
+-      <button class="secondary-btn" type="button" id="diagRegRead">Lees registers</button>
+-    </div><pre class="diag-json" id="diagRegResult">${esc(register.result)}</pre>`;
+-  }
+   html += `<details><summary>Volledige diagnostiek</summary><pre class="diag-json">${esc(JSON.stringify(data, null, 2))}</pre></details>`;
+   body.innerHTML = html;
+-  $("#diagRegRead")?.addEventListener("click", readDeyeRegisters);
+   const auto = $("#diagAuto");
+   if (auto) {
+     auto.checked = state.diagnosticsAuto;
+@@ -1307,26 +1297,6 @@ function renderDiagnostics(data) {
+   }
+ }
+ 
+-async function readDeyeRegisters() {
+-  if (!state.diagnosticsAdapter) return;
+-  const address = Number($("#diagRegAddress")?.value || 1100);
+-  const count = Number($("#diagRegCount")?.value || 64);
+-  state.diagnosticsRegister.address = address;
+-  state.diagnosticsRegister.count = count;
+-  const result = $("#diagRegResult");
+-  result.textContent = "Lezen…";
+-  try {
+-    const data = await api(`diagnostics/${encodeURIComponent(state.diagnosticsAdapter)}/registers`, {
+-      method: "POST", body: { address, count },
+-    });
+-    state.diagnosticsRegister.result = JSON.stringify(data, null, 2);
+-    result.textContent = state.diagnosticsRegister.result;
+-  } catch (error) {
+-    state.diagnosticsRegister.result = error.message;
+-    result.textContent = error.message;
+-  }
+-}
+-
+ function startDiagnosticsTimer() {
+   if (diagnosticsTimer) clearInterval(diagnosticsTimer);
+   diagnosticsTimer = null;
+@@ -1346,7 +1316,6 @@ async function refreshDiagnostics() {
+ 
+ async function openDiagnostics(adapterId) {
+   state.diagnosticsAdapter = adapterId;
+-  state.diagnosticsRegister = { address: 1100, count: 64, result: "Nog niet uitgelezen." };
+   $("#diagnosticsModal").classList.remove("hidden");
+   $("#diagTitle").textContent = adapterId;
+   $("#diagBody").innerHTML = `<p class="muted">Laden…</p>`;
+@@ -1565,26 +1534,18 @@ function renderDeviceConnection() {
+   const plugin = setup.plugin;
+   const transports = plugin.transports || [];
+   if (!setup.transport && transports.length) setup.transport = transports[0].id;
+-  const isDeye = plugin.id === "deye";
+   const isHomeWizard = plugin.id === "homewizard_p1";
+   const isRaedian = plugin.id === "raedian";
+   const isAlfen = plugin.id === "alfen";
+   const isSerial = isRaedian && setup.transport === "rs485";
+   const transportOptions = transports.map((item) => `<option value="${esc(item.id)}" ${item.id === setup.transport ? "selected" : ""}>${esc(item.label || item.id)}</option>`).join("");
+-  const port = setup.values.port || (transports.find((item) => item.id === setup.transport)?.default_port ?? (isDeye ? 8899 : 443));
++  const port = setup.values.port || (transports.find((item) => item.id === setup.transport)?.default_port ?? 502);
+   container.innerHTML = `
+     ${!isSerial ? `<label><span>IP-adres / host</span><input type="text" id="deviceHost" value="${esc(setup.values.host || "")}" placeholder="192.168.1.50"></label>` : ""}
+     ${transports.length ? `<label><span>Verbinding</span><select id="deviceTransport">${transportOptions}</select></label>` : ""}
+     ${!isSerial ? `<label><span>Poort</span><input type="number" id="devicePort" value="${esc(port)}"></label>` : ""}
+     ${isSerial ? `<label><span>Seriële poort</span><input type="text" id="deviceSerialPort" value="${esc(setup.values.device || "/dev/ttyUSB0")}" placeholder="/dev/ttyUSB0"></label><label><span>Baudrate</span><input type="number" id="deviceBaudrate" value="${esc(setup.values.baudrate || 9600)}"></label>` : ""}
+-    ${(isDeye || isRaedian || isAlfen) ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>` : ""}
+-    ${isDeye ? `<label><span>Solarman logger-serial</span><input type="number" id="deviceSerial" value="${esc(setup.values.logger_serial || "")}" placeholder="alleen bij Solarman"></label>
+-    <label><span>Inverter netingang zekering/fase (A)</span><input type="number" step="0.1" id="deviceInverterGridFuse" value="${esc(setup.values.inverter_grid_fuse_a ?? 16)}"></label>
+-    <label><span>Inverter netingang limiet/fase (A)</span><input type="number" step="0.1" id="deviceInverterGridLimit" value="${esc(setup.values.inverter_grid_limit_a ?? 16)}"></label>
+-    <label><span>Inverter loaduitgang zekering/fase (A)</span><input type="number" step="0.1" id="deviceInverterLoadFuse" value="${esc(setup.values.inverter_load_fuse_a ?? 16)}"></label>
+-    <label><span>Inverter loaduitgang limiet/fase (A)</span><input type="number" step="0.1" id="deviceInverterLoadLimit" value="${esc(setup.values.inverter_load_limit_a ?? 16)}"></label>
+-    <label><span>Loaduitgang fasen</span><select id="deviceInverterLoadPhases"><option value="1" ${setup.values.inverter_load_phases === 1 ? "selected" : ""}>1-fase</option><option value="3" ${setup.values.inverter_load_phases !== 1 ? "selected" : ""}>3-fase</option></select></label>
+-    ` : ""}
++    ${(isRaedian || isAlfen) ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>` : ""}
+     ${isHomeWizard ? `<label><span>API-versie</span><select id="deviceApiVersion"><option value="1" ${setup.values.api_version === "1" ? "selected" : ""}>v1 · lokaal, geen token</option><option value="2" ${setup.values.api_version !== "1" ? "selected" : ""}>v2 · HTTPS + token</option></select></label>
+     <label><span>API-token (v2)</span><input type="password" id="deviceToken" value="${esc(setup.values.token || "")}"></label>` : ""}
+   `;
+@@ -1609,19 +1570,12 @@ function collectDeviceConnection() {
+     port: Number($("#devicePort")?.value || 0),
+     transport: $("#deviceTransport")?.value || setup.transport || "",
+     unit_id: Number($("#deviceUnit")?.value || 1),
+-    logger_serial: Number($("#deviceSerial")?.value || 0),
+     device: $("#deviceSerialPort")?.value?.trim() || setup.values.device || "",
+     baudrate: Number($("#deviceBaudrate")?.value || setup.values.baudrate || 9600),
+     parity: setup.values.parity || "N",
+     stopbits: setup.values.stopbits || 1,
+     api_version: $("#deviceApiVersion")?.value || setup.values.api_version || "2",
+     token: $("#deviceToken")?.value?.trim() || "",
+-    ct_as_grid_meter: setup.values.ct_as_grid_meter === true,
+-    inverter_grid_fuse_a: Number($("#deviceInverterGridFuse")?.value || setup.values.inverter_grid_fuse_a || 16),
+-    inverter_grid_limit_a: Number($("#deviceInverterGridLimit")?.value || setup.values.inverter_grid_limit_a || 16),
+-    inverter_load_fuse_a: Number($("#deviceInverterLoadFuse")?.value || setup.values.inverter_load_fuse_a || 16),
+-    inverter_load_limit_a: Number($("#deviceInverterLoadLimit")?.value || setup.values.inverter_load_limit_a || 16),
+-    inverter_load_phases: Number($("#deviceInverterLoadPhases")?.value || setup.values.inverter_load_phases || 3),
+     enabled: setup.values.enabled !== false,
+   };
+   return setup.values;
+@@ -1646,13 +1600,6 @@ function renderDeviceReview() {
+     container.insertAdjacentHTML("beforeend", `<label class="check-line"><input type="checkbox" id="deviceEnabled" ${setup.values.enabled !== false ? "checked" : ""}><span>Adapter actief</span></label>`);
+     $("#deviceEnabled")?.addEventListener("change", () => { state.setup.values.enabled = $("#deviceEnabled").checked; });
+   }
+-  if (plugin?.id === "deye") {
+-    container.insertAdjacentHTML("beforeend", `<label class="check-line device-ct-option"><input type="checkbox" id="deviceCt" ${setup.values.ct_as_grid_meter ? "checked" : ""}><span>Externe CT-klemmen zitten direct na de hoofdzekeringen en mogen de P1 als netmeter vervangen.</span></label>
+-      <p class="form-note">Alleen aanvinken als de drie CT-klemmen volgens de Deye-handleiding op L1/L2/L3 na de hoofdzekeringen zijn geplaatst. De P1 blijft als fallback beschikbaar als de CT tijdelijk wegvalt.</p>`);
+-    $("#deviceCt")?.addEventListener("change", () => {
+-      state.setup.values.ct_as_grid_meter = $("#deviceCt").checked;
+-    });
+-  }
+ }
+ 
+ async function loadDeviceBrands() {
+@@ -1673,7 +1620,7 @@ async function selectDevicePlugin(plugin) {
+   state.setup.models = plugin.models || [];
+   state.setup.model = state.setup.models[0]?.id || "";
+   state.setup.transport = plugin.transports?.[0]?.id || "";
+-  state.setup.values = { port: plugin.transports?.[0]?.default_port || (plugin.id === "deye" ? 8899 : 443), api_version: "1" };
++  state.setup.values = { port: plugin.transports?.[0]?.default_port || 502, api_version: "1" };
+   state.setup.step = "model";
+   renderDeviceWizard();
+ }
+@@ -1687,7 +1634,7 @@ async function openDeviceEdit(adapterId) {
+     if (!plugin) { toast("Geen plugin voor deze adapter.", "err"); return; }
+     const options = adapter.options || {};
+     const models = plugin.models || [];
+-    const model = options.profile || models[0]?.id || "";
++    const model = models[0]?.id || "";
+     const transports = plugin.transports || [];
+     const transport = adapter.type === "homewizard_p1"
+       ? (options.api_version === "1" ? "v1" : "v2")
+@@ -1701,21 +1648,14 @@ async function openDeviceEdit(adapterId) {
+     state.setup.transport = transport;
+     state.setup.values = {
+       host: options.host || "",
+-      port: options.port || (adapter.type === "homewizard_p1" ? (options.api_version === "1" ? 80 : 443) : (options.transport === "modbus_tcp" ? 502 : 8899)),
++      port: options.port || (adapter.type === "homewizard_p1" ? (options.api_version === "1" ? 80 : 443) : 502),
+       unit_id: options.unit_id || 1,
+-      logger_serial: options.logger_serial || 0,
+       device: options.device || "",
+       baudrate: options.baudrate || 9600,
+       parity: options.parity || "N",
+       stopbits: options.stopbits || 1,
+       token: options.token || "",
+       api_version: options.api_version || "2",
+-      ct_as_grid_meter: options.ct_as_grid_meter === true,
+-      inverter_grid_fuse_a: options.inverter_grid_fuse_a || options.grid_fuse_a || 16,
+-      inverter_grid_limit_a: options.inverter_grid_limit_a || options.grid_limit_a || 16,
+-      inverter_load_fuse_a: options.inverter_load_fuse_a || options.load_fuse_a || 16,
+-      inverter_load_limit_a: options.inverter_load_limit_a || options.load_limit_a || 16,
+-      inverter_load_phases: options.inverter_load_phases || options.load_phases || 3,
+       enabled: adapter.enabled !== false,
+     };
+     state.setup.assetNames = Object.fromEntries(assets.map((asset) => [asset.id, asset.name]));
+@@ -1740,7 +1680,6 @@ async function previewDevice() {
+         host: values.host,
+         port: values.port,
+         unit_id: values.unit_id,
+-        logger_serial: values.logger_serial,
+         device: values.device,
+         baudrate: values.baudrate,
+         parity: values.parity,
+@@ -1756,12 +1695,7 @@ async function previewDevice() {
+     const valuesHtml = Object.entries(result.values || {}).map(([key, value]) =>
+       `<div><strong>${esc(num(value, 2))}</strong><span>${esc(key)}</span></div>`
+     ).join("");
+-    const ctText = setup.plugin.id === "deye"
+-      ? (result.ct_available
+-        ? `<p class="muted">CT-registers gevonden; je kunt de CT-netmeter optie aanvinken.</p>`
+-        : `<p class="muted">Geen volledige CT-registers gevonden; de P1 blijft de netmeter.</p>`)
+-      : "";
+-    box.innerHTML = `<strong>Verbinding OK · ${esc(result.model || setup.model)}</strong><div class="preview-values">${valuesHtml}</div>${ctText}`;
++    box.innerHTML = `<strong>Verbinding OK · ${esc(result.model || setup.model)}</strong><div class="preview-values">${valuesHtml}</div>`;
+   } catch (error) { box.innerHTML = `<p class="muted">${esc(error.message)}</p>`; }
+ }
+ 
+@@ -1782,24 +1716,16 @@ async function saveDevice() {
+       body: {
+         plugin_id: setup.plugin.id,
+         model: setup.model,
+-        profile: setup.model,
+         transport: values.transport,
+         host: values.host,
+         port: values.port,
+         unit_id: values.unit_id,
+-        logger_serial: values.logger_serial,
+         device: values.device,
+         baudrate: values.baudrate,
+         parity: values.parity,
+         stopbits: values.stopbits,
+         token: values.token,
+         api_version: values.api_version,
+-        ct_as_grid_meter: Boolean(values.ct_as_grid_meter),
+-        inverter_grid_fuse_a: values.inverter_grid_fuse_a,
+-        inverter_grid_limit_a: values.inverter_grid_limit_a,
+-        inverter_load_fuse_a: values.inverter_load_fuse_a,
+-        inverter_load_limit_a: values.inverter_load_limit_a,
+-        inverter_load_phases: values.inverter_load_phases,
+         enabled: values.enabled !== false,
+         asset_names: state.setup.assetNames || {},
+       },
+diff --git a/web/static/styles.css b/web/static/styles.css
+index 97abb11..e2686e0 100644
+--- a/web/static/styles.css
++++ b/web/static/styles.css
+@@ -577,9 +577,6 @@ canvas { width: 100%; display: block; }
+ .diag-table th { color: var(--muted-2); font-size: 9px; text-transform: uppercase; letter-spacing: 1px; }
+ .diag-json { max-height: 340px; overflow: auto; background: #07101e; border: 1px solid var(--line); border-radius: 10px; padding: 11px; font-size: 10.5px; line-height: 1.45; white-space: pre-wrap; }
+ @media (max-width: 760px) { .diag-summary { grid-template-columns: 1fr; } }
+-.diag-register-read { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+-.diag-register-read label { display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--muted); }
+-.diag-register-read input { width: 110px; padding: 7px 8px; font-size: 11px; }
+ .wizard-actions > span { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+ #ereWizard .wizard-panel h3 { margin-bottom: 6px; }
+ .compensation-preview {

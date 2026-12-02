@@ -190,10 +190,6 @@ class Adapter(ABC):
     def warnings(self) -> list[str]:
         return list(self._warnings)
 
-    async def read_register_block(self, address: int, count: int) -> list[int]:
-        """Lees een registerblok voor diagnostiek; niet elke adapter heeft dit."""
-        raise NotImplementedError
-
     def diagnostics(self) -> dict[str, Any]:
         """Veilige technische momentopname voor de UI.
 

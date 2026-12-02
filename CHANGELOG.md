@@ -3,6 +3,28 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.28.0] — 2026-12-02
+
+### Verwijderd (breaking)
+
+- De volledige Deye-integratie is verwijderd: plugin, modelprofielen,
+  Solarman/Modbus-transports, de CT-netmeter-rol, de Deye-velden in de
+  setupwizard, de Deye-limieten in de veiligheidslaag en de Deye-tests. Sinds
+  1.27.0 was de plugin al read-only; nu is ook de leesintegratie weg.
+- API: `POST /api/diagnostics/{adapter_id}/registers` en de Deye-specifieke
+  setupvelden (`logger_serial`, `profile`, `ct_as_grid_meter`, `inverter_*`)
+  bestaan niet meer.
+- Dependency `pysolarmanv5` verwijderd.
+
+### Belangrijk
+
+- Een bestaande `config.json` met een adapter van het type `deye` start niet
+  meer: de registry slaat onbekende plugintypes over met een waarschuwing.
+  Verwijder zulke adapters en hun assets via **Instellingen → Apparaten &
+  adapters**.
+- De verwijderde bestanden staan als backup in `_Removed/`, inclusief README en
+  de volledige diff. De git-historie bevat ze ook.
+
 ## [1.27.0] — 2026-12-01
 
 ### Verwijderd

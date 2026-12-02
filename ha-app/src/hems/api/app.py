@@ -120,11 +120,6 @@ class PairRequest(BaseModel):
     api_version: str = "2"
 
 
-class RegisterReadRequest(BaseModel):
-    address: int = Field(ge=0, le=65535)
-    count: int = Field(default=64, ge=1, le=125)
-
-
 class SetupPreviewRequest(BaseModel):
     plugin_id: str
     model: str = ""
@@ -132,24 +127,16 @@ class SetupPreviewRequest(BaseModel):
     host: str = ""
     port: int = 0
     unit_id: int = 1
-    logger_serial: int = 0
     device: str = ""
     baudrate: int = 9600
     parity: str = "N"
     stopbits: int = 1
     token: str = ""
     api_version: str = "2"
-    inverter_grid_fuse_a: float = Field(default=16.0, gt=0, le=200)
-    inverter_grid_limit_a: float = Field(default=16.0, gt=0, le=200)
-    inverter_load_fuse_a: float = Field(default=16.0, gt=0, le=200)
-    inverter_load_limit_a: float = Field(default=16.0, gt=0, le=200)
-    inverter_load_phases: int = Field(default=3, ge=1, le=3)
 
 
 class SetupCompleteRequest(SetupPreviewRequest):
     name: str = ""
-    profile: str = ""
-    ct_as_grid_meter: bool = False
     asset_names: dict[str, str] = {}
 
 
@@ -769,8 +756,6 @@ def create_app(
         plugin = plugin_for(body.plugin_id)
         if plugin is None:
             raise HTTPException(status_code=404, detail="Onbekende plugin")
-        if body.inverter_grid_limit_a > body.inverter_grid_fuse_a or body.inverter_load_limit_a > body.inverter_load_fuse_a:
-            raise HTTPException(status_code=400, detail="De ingestelde limiet mag niet boven de zekering liggen")
         config = runtime.config.model_copy(deep=True)
         adapter = next((item for item in config.adapters if item.id == adapter_id), None)
         if adapter is None:
@@ -780,23 +765,15 @@ def create_app(
         options = {
             **existing,
             "host": body.host,
-            "port": body.port or existing.get("port") or (8899 if body.transport == "solarman_v5" else 502),
+            "port": body.port or existing.get("port") or 502,
             "transport": body.transport or existing.get("transport", ""),
             "unit_id": body.unit_id,
-            "logger_serial": body.logger_serial,
             "device": body.device,
             "baudrate": body.baudrate,
             "parity": body.parity,
             "stopbits": body.stopbits,
-            "profile": body.profile or body.model or existing.get("profile", ""),
             "token": body.token or existing_token,
             "api_version": body.api_version,
-            "ct_as_grid_meter": body.ct_as_grid_meter,
-            "inverter_grid_fuse_a": body.inverter_grid_fuse_a,
-            "inverter_grid_limit_a": body.inverter_grid_limit_a,
-            "inverter_load_fuse_a": body.inverter_load_fuse_a,
-            "inverter_load_limit_a": body.inverter_load_limit_a,
-            "inverter_load_phases": body.inverter_load_phases,
         }
         adapter.options = options
         adapter.enabled = body.enabled
@@ -804,26 +781,6 @@ def create_app(
         for asset in own_assets:
             if asset.id in body.asset_names and body.asset_names[asset.id].strip():
                 asset.name = body.asset_names[asset.id].strip()
-        if body.plugin_id == "deye":
-            grid_assets = [asset for asset in own_assets if asset.kind is AssetKind.GRID_METER]
-            if body.ct_as_grid_meter and not grid_assets:
-                config.assets.append(
-                    AssetConfig(
-                        id="grid_deye",
-                        name=body.asset_names.get("grid_deye", "Deye CT netmeter"),
-                        kind=AssetKind.GRID_METER,
-                        adapter=adapter_id,
-                        capabilities=[Capability.MEASURE_POWER, Capability.MEASURE_PHASES],
-                        limits=AssetLimits(phases=3, max_current_a=25.0),
-                        brand="Deye",
-                        model=body.model,
-                    )
-                )
-            elif not body.ct_as_grid_meter:
-                config.assets = [
-                    asset for asset in config.assets
-                    if not (asset.adapter == adapter_id and asset.kind is AssetKind.GRID_METER)
-                ]
         if AssetKind.BATTERY in {asset.kind for asset in config.assets}:
             config.battery.enabled = True
         try:
@@ -847,25 +804,6 @@ def create_app(
         if data is None:
             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
         return data
-
-    @app.post("/api/diagnostics/{adapter_id}/registers")
-    async def read_registers(adapter_id: str, body: RegisterReadRequest) -> dict[str, Any]:
-        adapter = runtime.adapters.adapters.get(adapter_id)
-        if adapter is None:
-            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
-        try:
-            values = await adapter.read_register_block(body.address, body.count)
-        except NotImplementedError as exc:
-            raise HTTPException(status_code=400, detail="Deze adapter ondersteunt geen registeruitlezing") from exc
-        except Exception as exc:
-            raise HTTPException(status_code=502, detail=f"Registers lezen mislukt: {exc}") from exc
-        return {
-            "adapter_id": adapter_id,
-            "address": body.address,
-            "count": len(values),
-            "registers": values,
-            "hex": [f"0x{value:04X}" for value in values],
-        }
 
     # ------------------------------------------------------------------
     # Generieke device-setupwizard
@@ -920,17 +858,15 @@ def create_app(
             raise HTTPException(status_code=404, detail="Onbekende plugin")
         options = {
             "host": body.host,
-            "port": body.port or (8899 if body.transport == "solarman_v5" else 502),
+            "port": body.port or 502,
             "transport": body.transport,
             "unit_id": body.unit_id,
-            "logger_serial": body.logger_serial,
             "device": body.device,
             "baudrate": body.baudrate,
             "parity": body.parity,
             "stopbits": body.stopbits,
             "token": body.token,
             "api_version": body.api_version,
-            "profile": body.model,
         }
         return await plugin.preview(options)
 
@@ -941,10 +877,8 @@ def create_app(
             raise HTTPException(status_code=404, detail="Onbekende plugin")
         if not body.host and not body.device:
             raise HTTPException(status_code=400, detail="Host/IP of seriële poort ontbreekt")
-        if body.inverter_grid_limit_a > body.inverter_grid_fuse_a or body.inverter_load_limit_a > body.inverter_load_fuse_a:
-            raise HTTPException(status_code=400, detail="De ingestelde limiet mag niet boven de zekering liggen")
         config = runtime.config.model_copy(deep=True)
-        identifier = str(body.logger_serial) if body.logger_serial else (body.host or body.device)
+        identifier = body.host or body.device
         suffix = "".join(ch for ch in identifier.lower() if ch.isalnum())[-8:] or "device"
         adapter_id = f"{body.plugin_id.split('_')[0]}_{suffix}"
         index = 2
@@ -953,40 +887,19 @@ def create_app(
             index += 1
         options = {
             "host": body.host,
-            "port": body.port or (8899 if body.transport == "solarman_v5" else 502),
+            "port": body.port or 502,
             "transport": body.transport,
             "unit_id": body.unit_id,
-            "logger_serial": body.logger_serial,
             "device": body.device,
             "baudrate": body.baudrate,
             "parity": body.parity,
             "stopbits": body.stopbits,
-            "profile": body.profile or body.model,
             "token": body.token,
             "api_version": body.api_version,
-            "ct_as_grid_meter": body.ct_as_grid_meter,
-            "inverter_grid_fuse_a": body.inverter_grid_fuse_a,
-            "inverter_grid_limit_a": body.inverter_grid_limit_a,
-            "inverter_load_fuse_a": body.inverter_load_fuse_a,
-            "inverter_load_limit_a": body.inverter_load_limit_a,
-            "inverter_load_phases": body.inverter_load_phases,
         }
         config.adapters.append(AdapterConfig(id=adapter_id, type=body.plugin_id, enabled=True, options=options))
         device = DiscoveredDevice(plugin_id=body.plugin_id, device_id=suffix, host=body.host, port=body.port)
         assets = plugin.default_assets(device)
-        if body.ct_as_grid_meter and body.plugin_id == "deye":
-            assets.append(
-                AssetConfig(
-                    id="grid_deye",
-                    name="Deye CT netmeter",
-                    kind=AssetKind.GRID_METER,
-                    adapter="deye",
-                    capabilities=[Capability.MEASURE_POWER, Capability.MEASURE_PHASES],
-                    limits=AssetLimits(phases=3, max_current_a=25.0),
-                    brand="Deye",
-                    model=body.model,
-                )
-            )
         created: list[str] = []
         for asset in assets:
             asset_id = asset.id

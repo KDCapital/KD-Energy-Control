@@ -90,31 +90,6 @@ Daarom biedt de UI drie routes:
 3. **Subnet-scan** — expliciet, maximaal een `/24`, alleen voor apparaten met een
    HomeWizard P1-certificaat op poort 443.
 
-## Deye hybride omvormers
-
-De Deye-plugin is profielgestuurd. Python bevat geen model-specifieke registers;
-een model of familie staat in `hems/plugins/deye/profiles/*.yaml`.
-
-Ondersteunde transporten:
-
-| Transport | Gebruik |
-|---|---|
-| `solarman_v5` | Solarman Wi-Fi/LAN-dongle, TCP 8899 |
-| `modbus_tcp` | RS485-naar-TCP-gateway, TCP 502 |
-
-Het eerste profiel is **SUN-12K-SG05LP3-EU-SM2**. Het is read-only en
-experimenteel tot de waarden tegen de omvormer zijn gecontroleerd. De plugin
-maakt PV- en batterij-assets aan.
-
-Met de optie **externe CT-klemmen** (alleen na bevestiging dat ze direct na de
-hoofdzekeringen op L1/L2/L3 zijn geplaatst) levert Deye ook een netmeter met
-totaal- en fasewaarden. Die krijgt voorrang boven de HomeWizard P1 en voedt ook de veiligheidslaag. De
-P1 blijft als fallback als de CT tijdelijk wegvalt. Zonder CT blijft de P1 de
-netmeter.
-
-Een nieuw Deye-model toevoegen is een YAML-profiel toevoegen, niet de adapter
-aanpassen. De wizard toont de beschikbare profielen en de transportkeuze.
-
 ## RAEDIAN NEO/NEX
 
 De RAEDIAN-plugin volgt het lokale Modbus-protocol dat evcc gebruikt. Drie
@@ -221,7 +196,7 @@ wizard:
 1. apparaattype
 2. merk/plugin
 3. model/profiel
-4. verbinding (Solarman V5, Modbus TCP of HomeWizard v1/v2)
+4. verbinding (Modbus TCP/RTU, seriële poort of HomeWizard v1/v2)
 5. controleren en toevoegen
 
 De wizard gebruikt dezelfde pluginmetadata als de discovery. Na opslaan wordt de
