@@ -54,10 +54,10 @@ volledige broncode. Zo werkt “repository toevoegen → zoeken → installeren�
 ### Installeren via de Add-on Store
 
 1. Zorg dat de repository **publiek** op GitHub staat:
-   <https://github.com/boronz/KD-Energy-Control>.
+   <https://github.com/KDCapital/KD-Energy-Control>.
 2. Open Home Assistant → **Instellingen → Add-ons → Add-on Store**.
 3. Klik rechtsboven op **⋮ → Repositories**.
-4. Voeg toe: `https://github.com/boronz/KD-Energy-Control`.
+4. Voeg toe: `https://github.com/KDCapital/KD-Energy-Control`.
 5. Sluit het venster en zoek in de store naar **KD Energy Control**.
 6. Klik **Installeren**. Supervisor bouwt de image lokaal; de eerste build duurt
    doorgaans 5–15 minuten (CVXPY, SciPy, scikit-learn, PVLib).

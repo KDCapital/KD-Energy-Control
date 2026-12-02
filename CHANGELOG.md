@@ -16,6 +16,12 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
   bestaan niet meer.
 - Dependency `pysolarmanv5` verwijderd.
 
+### Verplaatst
+
+- Het project staat vanaf nu op `https://github.com/KDCapital/KD-Energy-Control`.
+  De oude repository blijft voorlopig bestaan, maar nieuwe installaties en
+  updates gebruiken de nieuwe URL.
+
 ### Belangrijk
 
 - Een bestaande `config.json` met een adapter van het type `deye` start niet

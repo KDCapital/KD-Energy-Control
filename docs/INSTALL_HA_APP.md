@@ -8,7 +8,7 @@ Daardoor werkt installeren via **repository toevoegen → zoeken → installeren
 
 * Home Assistant OS of Home Assistant Supervised.
 * De GitHub-repository moet **publiek** zijn:
-  <https://github.com/boronz/KD-Energy-Control>. Een private repository kan Supervisor
+  <https://github.com/KDCapital/KD-Energy-Control>. Een private repository kan Supervisor
   niet zonder extra credentials klonen.
 * Architectuur `amd64` of `aarch64`.
 * Internet tijdens de eerste build (PyPI, GitHub Container Registry voor het uv-image).
@@ -24,7 +24,7 @@ Daardoor werkt installeren via **repository toevoegen → zoeken → installeren
 4. Plak de URL en klik **Toevoegen**:
 
    ```
-   https://github.com/boronz/KD-Energy-Control
+   https://github.com/KDCapital/KD-Energy-Control
    ```
 
 5. Sluit het venster. Ververs de Add-on Store indien nodig
@@ -89,7 +89,7 @@ De Supervisor-opties zijn een startpunt en worden bij wijziging toegepast.
 Als de repository privé is of je wilt ontwikkelen zonder te pushen:
 
 ```bash
-git clone https://github.com/boronz/KD-Energy-Control.git /tmp/kd-energy-control
+git clone https://github.com/KDCapital/KD-Energy-Control.git /tmp/kd-energy-control
 cd /tmp/kd-energy-control
 scripts/stage_ha_app.sh /addons/kd_energy_control
 ```

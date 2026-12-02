@@ -6,7 +6,7 @@ lokaal uit `src/`; er is geen registry-image nodig.
 ## Installeren via de repository
 
 1. **Instellingen → Add-ons → Add-on Store → ⋮ → Repositories**.
-2. Voeg toe: `https://github.com/boronz/KD-Energy-Control`.
+2. Voeg toe: `https://github.com/KDCapital/KD-Energy-Control`.
 3. Zoek **KD Energy Control** en kies **Installeren**.
 4. Start de App en open hem via het zijpaneel (Ingress).
 
