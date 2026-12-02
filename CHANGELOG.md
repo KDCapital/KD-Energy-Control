@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.29.1] — 2026-12-02
+
+### Opgelost
+
+- Deye: gateways die elk 16-bit register byte-swappen (device type `0x0005`
+  in plaats van `0x0500`) worden automatisch gedetecteerd en gecorrigeerd.
+  De plugin controleert het nominale vermogen voordat zij de transportlaag
+  omzet; wijkt alleen het device type af, dan wordt alleen de familie hersteld.
+  Hierdoor wordt de SUN-12K-SG05LP3 ook via zo'n gateway als 3-fase LV
+  herkend.
+
 ## [1.29.0] — 2026-12-02
 
 ### Toegevoegd
