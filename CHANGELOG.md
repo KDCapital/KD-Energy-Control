@@ -12,6 +12,12 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
   `(raw / 10) - 100`, zodat 1250 als 25,0 °C en 1190 als 19,0 °C verschijnt in
   plaats van 125 °C en 119 °C.
 
+### Toegevoegd
+
+- Deye-probe: `--set-allow-remote` zet register 228 bits 14-15 gecontroleerd op
+  `11` en leest terug; `--cycle` doet een laad- en ontlaadtest achter elkaar.
+  Met `--force` kan een test zonder de 228-controle worden gedaan.
+
 ## [1.29.2] — 2026-12-02
 
 ### Opgelost

@@ -44,6 +44,21 @@ Controleer:
 
 **Stop** als de waarden niet kloppen of `allow_remote` niet `11` is.
 
+## Allow_Remote aanzetten (alleen als 228 leesbaar is)
+
+`1100` is de Remote-Mode-activatie; `228` bits 14-15 is de aparte
+`Allow_Remote`-toestemming. Staat 228 leesbaar op `10`, dan kun je hem met
+deze eenmalige, persistente write op `11` zetten:
+
+```bash
+.venv/bin/python scripts/deye_probe.py --host 10.10.200 --confirm --set-allow-remote
+```
+
+Het script leest 228, behoudt de lagere bits, schrijft
+`(oud & 0x3FFF) | 0xC000` en leest terug. Als 228 niet leesbaar is, schrijft
+het script **niet** blind. Gebruik dan `--force` voor een test, of zet
+`Allow_Remote` in het omvormermenu.
+
 ## 2. Hold
 
 ```bash
@@ -81,6 +96,29 @@ teruglevering stijgt, afhankelijk van de lokale werkmodus.
 Het script activeert Remote Mode, stopt daarna de heartbeat en wacht. Na de
 watchdogperiode moet register 1100 `0` zijn en de omvormer terugvallen op zijn
 lokale regeling. Dit is de belangrijkste veiligheidstest.
+
+## 6. Cyclustest: laden en ontladen
+
+De snelste complete test:
+
+```bash
+.venv/bin/python scripts/deye_probe.py --host 10.10.200 --confirm --cycle \
+  --test-power-w 300 --cycle-duration 20
+```
+
+Het script doet achtereenvolgens hold, laden, hold, ontladen en hold. Het
+rapporteert per stap het gevraagde en gemeten batterijvermogen. Een slag is
+geslaagd als laden > +50 W en ontladen < −50 W meet.
+
+Werkt 1100 wel maar staat 228 op `10`, dan kun je de test zonder de
+persistente 228-write doen:
+
+```bash
+.venv/bin/python scripts/deye_probe.py --host 10.10.200 --confirm --force --cycle
+```
+
+`--force` negeert alleen de 228-controle voor deze test; het is geen
+productie-instelling. Gebruik het alleen als Remote Mode eerder werkte.
 
 ## Resultaat vastleggen
 
