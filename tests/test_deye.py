@@ -531,3 +531,13 @@ async def test_read_only_adapter_handles_byte_swapped_gateway() -> None:
         assert transport.writes == []
     finally:
         await adapter.stop()
+
+
+def test_temperature_registers_use_1000_offset() -> None:
+    profile = profile_for_device_type(0x0500)
+    assert profile is not None
+    inverter = next(point for point in profile.points if point.key == "inverter_temperature")
+    battery = next(point for point in profile.points if point.key == "battery_temperature")
+    assert decode_point(inverter, {540: 1250}) == 25.0
+    assert decode_point(battery, {586: 1190}) == 19.0
+    assert decode_point(battery, {586: 950}) == -5.0

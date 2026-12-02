@@ -220,7 +220,7 @@ Dit voorkomt warnings en denkbeeldige batterij-energie in het grootboek.
 | battery_current | 591 | int16 | 0,01 A | |
 | battery_temperature | 586 | int16 | 0,1 °C | |
 | battery2_soc/power/voltage/current | 589, 595, 593, 594 | | | alleen bij 2 batterijen |
-| inverter_temperature | 540 | int16 | 0,1 °C | DC-transformator |
+| inverter_temperature | 540 | int16 | 0,1 °C, offset −100 | DC-transformator |
 | grid_relay | 552 | uint16 | bit2 | 1 = netrelais dicht |
 | allow_remote | 228 | uint16 | bits 14–15 | 11 = enable |
 

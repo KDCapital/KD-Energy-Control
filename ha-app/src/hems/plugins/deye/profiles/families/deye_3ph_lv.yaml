@@ -35,12 +35,12 @@ points:
   - {key: battery_power, address: 590, data_type: int16, sign: -1.0, unit: W, role: battery, kind: power}
   - {key: battery_voltage, address: 587, data_type: uint16, scale: 0.01, unit: V, role: battery, kind: voltage}
   - {key: battery_current, address: 591, data_type: int16, scale: 0.01, unit: A, role: battery, kind: current}
-  - {key: battery_temperature, address: 586, data_type: int16, scale: 0.1, unit: '°C', role: battery, kind: temperature}
+  - {key: battery_temperature, address: 586, data_type: int16, scale: 0.1, offset: -100.0, unit: '°C', role: battery, kind: temperature}
   - {key: battery2_soc, address: 589, data_type: uint16, unit: '%', role: battery, kind: soc, requires: {battery_inputs_min: 2}}
   - {key: battery2_power, address: 595, data_type: int16, sign: -1.0, unit: W, role: battery, kind: power, requires: {battery_inputs_min: 2}}
   - {key: battery2_voltage, address: 593, data_type: uint16, scale: 0.01, unit: V, role: battery, kind: voltage, requires: {battery_inputs_min: 2}}
   - {key: battery2_current, address: 594, data_type: int16, scale: 0.01, unit: A, role: battery, kind: current, requires: {battery_inputs_min: 2}}
-  - {key: inverter_temperature, address: 540, data_type: int16, scale: 0.1, unit: '°C', role: inverter, kind: temperature}
+  - {key: inverter_temperature, address: 540, data_type: int16, scale: 0.1, offset: -100.0, unit: '°C', role: inverter, kind: temperature}
   - {key: energy_mode, address: 141, data_type: uint16, role: system, kind: status}
   - {key: limit_control, address: 142, data_type: uint16, role: system, kind: status}
   - {key: solar_sell, address: 145, data_type: uint16, role: system, kind: status}

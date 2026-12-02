@@ -36,6 +36,7 @@ class ProfilePoint(BaseModel):
     count: int = 1
     data_type: str = "uint16"
     scale: float = 1.0
+    offset: float = 0.0
     sign: float = 1.0
     unit: str = ""
     role: str = ""
@@ -221,7 +222,7 @@ def decode_point(point: ProfilePoint, raw: dict[int, int]) -> float:
             )
     except (KeyError, ModbusDecodeError) as exc:
         raise ProfileError(f"{point.key}: {exc}") from exc
-    return value * point.sign
+    return value * point.sign + point.offset
 
 
 def decode_points(

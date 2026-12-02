@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.29.3] — 2026-12-02
+
+### Opgelost
+
+- Deye: de temperatuurregisters 540 (DC-transformator/omvormer) en 586
+  (batterij) gebruiken een offset van 1000. De plugin decodeert nu
+  `(raw / 10) - 100`, zodat 1250 als 25,0 °C en 1190 als 19,0 °C verschijnt in
+  plaats van 125 °C en 119 °C.
+
 ## [1.29.2] — 2026-12-02
 
 ### Opgelost
