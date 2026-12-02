@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.29.2] — 2026-12-02
+
+### Opgelost
+
+- Deye: `Allow_Remote` (register 228) is nu een voorwaarde, geen harde
+  blokkade wanneer het register niet leesbaar is. Is 228 leesbaar en staat het
+  op `10`, dan weigert de plugin nog steeds. Is 228 niet leesbaar, dan probeert
+  de plugin `1100` alsnog en bewaakt de effectiviteitsmonitor het resultaat.
+  Hiermee werkt Remote Mode ook op firmware/gateways waar 228 niet uitleesbaar
+  is. `1100` blijft de daadwerkelijke Remote-Mode-activatie.
+
 ## [1.29.1] — 2026-12-02
 
 ### Opgelost

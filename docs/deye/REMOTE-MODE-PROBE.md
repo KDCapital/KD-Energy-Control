@@ -10,7 +10,9 @@ transport-, profiel- en controllerlaag als de plugin, maar schrijft alleen na
 - Batterij-SOC tussen 15% en 85%, batterij bij voorkeur idle.
 - Omvormer aan het net; niet in off-grid/eilandbedrijf.
 - `Allow_Remote` staat aan (register 228, bits 14-15 = `11`). Zet dit in het
-  omvormermenu; de plugin doet dat niet automatisch.
+  omvormermenu; de plugin doet dat niet automatisch. Is 228 niet leesbaar, dan
+  probeert de plugin Remote Mode alsnog; controleer in dat geval extra goed of
+  1100 actief wordt en of de batterij het setpoint volgt.
 - Eén Modbus-master. Zet de Solarman-cloud uit of gebruik een aparte
   RS485-gateway. Bij de bekabelde Modbus TCP-route de WiFi-dongle verwijderen.
 - Geen EV die tegelijk laadt, geen grote lastwisselingen.

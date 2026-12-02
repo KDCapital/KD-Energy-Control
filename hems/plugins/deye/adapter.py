@@ -544,8 +544,10 @@ class DeyeAdapter(Adapter):
             return "control_enabled staat uit (read-only)"
         if self._identity is None:
             return "identiteit nog niet gelezen"
-        if self._identity.allow_remote is not True:
+        if self._identity.allow_remote is False:
             return "Allow_Remote staat uit (register 228, bits 14-15)"
+        if self._identity.allow_remote is None:
+            return "Allow_Remote (228) is niet leesbaar; Remote Mode wordt geprobeerd"
         if self._identity.grid_relay_closed is not True:
             return "netrelais open of onbekend (off-grid)"
         if self._profile is None:

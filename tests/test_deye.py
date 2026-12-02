@@ -207,7 +207,7 @@ def test_hv_profile_uses_10w_battery_scale() -> None:
 
 def _controller(
     *,
-    allow_remote: bool = True,
+    allow_remote: bool | None = True,
     grid_relay: bool = True,
     control_enabled: bool = True,
 ) -> tuple[DeyeRemoteController, FakeTransport, dict[str, float]]:
@@ -282,6 +282,34 @@ async def test_controller_hold_and_discharge() -> None:
     assert transport.written(1105)[-1] == 2
     await controller._set_discharge(-2400, "test")
     assert transport.written_signed(1109)[-1] == 200
+
+
+def test_control_ready_when_allow_remote_is_unreadable() -> None:
+    identity = DeyeIdentity(
+        device_type=0x0500,
+        protocol_version=0x0504,
+        serial="AH12345678",
+        rated_power_w=12000,
+        mppt_count=2,
+        phases=3,
+        battery_inputs=1,
+        generation=5,
+        family=FAMILY_3PH_LV,
+        model_label="SUN-12K-SG05LP3",
+        allow_remote=None,
+        grid_relay_closed=True,
+    )
+    assert identity.control_ready is True
+
+
+@pytest.mark.asyncio
+async def test_controller_allows_unknown_allow_remote() -> None:
+    controller, transport, _ = _controller(allow_remote=None)
+    await controller.start()
+    outcome = await controller.set_power(0)
+    assert outcome.ok is True
+    assert transport.written(1100)[-1] == 1
+    await controller.release()
 
 
 @pytest.mark.asyncio

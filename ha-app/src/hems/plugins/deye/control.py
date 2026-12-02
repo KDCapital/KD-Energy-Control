@@ -381,8 +381,10 @@ class DeyeRemoteController:
             return "Deye-besturing staat uit (control_enabled=false)"
         if self.profile.control is None:
             return "Dit profiel ondersteunt geen Remote Mode"
-        if self.identity.allow_remote is not True:
+        if self.identity.allow_remote is False:
             return "Allow_Remote staat uit (register 228, bits 14-15); zet Remote Control aan in het omvormermenu"
+        if self.identity.allow_remote is None:
+            return "Allow_Remote (228) is niet leesbaar; Remote Mode wordt geprobeerd"
         if self.identity.grid_relay_closed is not True:
             return "Netrelais open (off-grid) of onbekend; Remote Mode is niet beschikbaar"
         if self.rated_power_w <= 1:

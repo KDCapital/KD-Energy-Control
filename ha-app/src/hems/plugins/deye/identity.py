@@ -134,10 +134,16 @@ class DeyeIdentity:
 
     @property
     def control_ready(self) -> bool:
-        """Remote Mode mag alleen als de hardware dit expliciet toestaat."""
+        """Remote Mode mag als de hardware het toestaat of niet te lezen is.
+
+        ``Allow_Remote`` (228) is een aparte toestemmingsbit. Op sommige
+        firmware/gateways is 228 niet leesbaar; dan blokkeren we Remote Mode
+        niet vooraf, maar proberen we 1100 en bewaakt de effectiviteitsmonitor
+        het resultaat. Is 228 wél leesbaar en uit, dan weigeren we.
+        """
         return (
             self.supports_remote
-            and self.allow_remote is True
+            and self.allow_remote is not False
             and self.grid_relay_closed is True
         )
 

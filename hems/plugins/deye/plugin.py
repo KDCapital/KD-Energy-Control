@@ -196,12 +196,17 @@ class DeyePlugin(DevicePlugin):
                 decoded["grid_relay"] = float(raw[GRID_RELAY_REGISTER])
             control_ready = bool(identity.control_ready and profile.control is not None)
             message = ""
+            if identity.allow_remote is None:
+                message = (
+                    "Allow_Remote (register 228) is niet leesbaar; "
+                    "Remote Mode wordt geprobeerd en via de effectiviteitsmonitor bewaakt."
+                )
             if not control_ready:
-                if identity.allow_remote is not True:
+                if identity.allow_remote is False:
                     message = "Allow_Remote staat uit (register 228); Remote Mode is niet beschikbaar."
                 elif identity.grid_relay_closed is not True:
                     message = "Netrelais open of onbekend; Remote Mode is niet beschikbaar."
-                else:
+                elif identity.allow_remote is not None:
                     message = "Dit profiel ondersteunt geen Remote Mode."
             return {
                 "ok": True,
