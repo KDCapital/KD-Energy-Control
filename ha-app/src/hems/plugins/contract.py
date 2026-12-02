@@ -142,6 +142,20 @@ class DevicePlugin(ABC):
         """Standaard assets voor een gevonden apparaat (leeg = geen voorstel)."""
         return []
 
+    def configure_config(
+        self,
+        config: Any,
+        options: dict[str, Any],
+        adapter_id: str,
+    ) -> None:
+        """Werk configuratie en assets bij na de setupwizard.
+
+        Plugins die specifieke setupvelden hebben (batterijspecs, CT-rol,
+        capabilities) overschrijven dit. De standaard doet niets, zodat
+        bestaande plugins ongewijzigd blijven.
+        """
+        return None
+
     def options_for(self, device: DiscoveredDevice) -> dict[str, Any]:
         """Adapter-opties die uit een discovery-resultaat volgen."""
         return {"host": device.host, "port": device.port}

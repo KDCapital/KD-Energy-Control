@@ -6,6 +6,8 @@ import pytest
 
 from hems.config import DEFAULT_CONFIG, Settings
 from hems.core.domain import (
+    AssetKind,
+    Capability,
     ForecastPoint,
     ForecastSeries,
     MeterReading,
@@ -132,3 +134,25 @@ def test_effective_grid_limit_uses_provider_fuse() -> None:
     status, _ = controller.evaluate(meter, None, None, now=meter.ts)
     assert status.fuse_limit_a == 24
     assert status.effective_limit_a == 24
+
+
+@pytest.mark.asyncio
+async def test_read_only_battery_is_not_planned(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'gate-battery.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    config = DEFAULT_CONFIG.model_copy(deep=True)
+    config.setup_completed = True
+    battery_asset = next(asset for asset in config.assets if asset.kind is AssetKind.BATTERY)
+    battery_asset.capabilities = [Capability.MEASURE_POWER, Capability.READ_SOC]
+    runtime = HemsRuntime(settings, config, store)
+    await runtime.adapters.start_all()
+    try:
+        await runtime.refresh_house(force=True)
+        assert runtime.house.battery is not None
+        params = runtime._optimizer_params(runtime.house.ev)
+        assert params.battery_enabled is False
+        runtime.house.battery = runtime.house.battery.model_copy(update={"online": False})
+        params = runtime._optimizer_params(runtime.house.ev)
+        assert params.battery_enabled is False
+    finally:
+        await runtime.adapters.stop_all()

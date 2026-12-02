@@ -591,3 +591,14 @@ canvas { width: 100%; display: block; }
 }
 .compensation-preview strong { font-size: 24px; letter-spacing: -0.5px; color: var(--accent); }
 .compensation-preview .muted { font-size: 12px; }
+
+/* Deye setupwizard: batterijspecs in een compact raster. */
+.device-deye-specs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+.muted.small {
+  font-size: 0.85rem;
+  line-height: 1.4;
+}

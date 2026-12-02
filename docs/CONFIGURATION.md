@@ -84,6 +84,52 @@ btw is beschikbaar via `energy_tax_override_eur_kwh_incl_vat` en `vat_override_p
 De top-level instelling `setup_completed` blokkeert de optimizer tot de wizard is
 afgerond.
 
+### Deye (`deye`)
+
+Eén adapter voor de 3-fase LV/HV-families. De plugin leest de identiteit en het
+familieprofiel zelf; `profile` mag op `auto` blijven. Beide transporten worden
+ondersteund.
+
+```json
+{
+  "id": "deye_192_168_1_50",
+  "type": "deye",
+  "enabled": true,
+  "options": {
+    "host": "192.168.1.50",
+    "transport": "modbus_tcp",
+    "port": 502,
+    "unit_id": 1,
+    "profile": "auto",
+    "ct_as_grid_meter": false,
+    "battery_capacity_kwh": 10.0,
+    "battery_max_charge_w": 5000,
+    "battery_max_discharge_w": 5000,
+    "battery_min_soc_pct": 10,
+    "battery_max_soc_pct": 100,
+    "battery_reserve_soc_pct": 10,
+    "control_enabled": false,
+    "interval_s": 5,
+    "timeout_s": 5,
+    "watchdog_s": 120
+  }
+}
+```
+
+| Optie | Betekenis |
+|---|---|
+| `transport` | `modbus_tcp` (RS485-gateway, 502) of `solarman_v5` (dongle, 8899). |
+| `logger_serial` | Verplicht bij Solarman V5; staat op de dongle. |
+| `profile` | `auto`, `deye_3ph_lv` of `deye_3ph_hv`. |
+| `ct_as_grid_meter` | Alleen aanzetten als de CT op de hoofdvoeding zit. |
+| `battery_*` | Verplicht voor besturing; gebruikt voor `AssetLimits` en alle clamps. |
+| `control_enabled` | Standaard `false`. Vereist `Allow_Remote` in het omvormermenu. |
+| `watchdog_s` | Remote-Mode-watchdog; standaard 120 s. |
+
+De plugin schrijft geen TOU- of configuratieregisters en doet in deze versie
+geen netladen. Zie [`PLUGINS.md`](PLUGINS.md) voor de transport- en
+WiFi-loggerkeuze.
+
 ### Apparaatplugins
 
 Adaptertypen worden niet meer centraal in de configuratie geregistreerd. Zie

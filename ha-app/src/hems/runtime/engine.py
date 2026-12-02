@@ -26,6 +26,7 @@ from ..core.domain import (
     AssetKind,
     AssetState,
     BatteryState,
+    Capability,
     CommandAction,
     ControlCommand,
     ControlSource,
@@ -467,18 +468,61 @@ class HemsRuntime:
 
         return optimize(data)
 
+    def _asset_capabilities(self, asset_id: str) -> set[Capability]:
+        """Capabilities die de adapter nu echt kan (niet alleen de config)."""
+        adapter = self.adapters.adapter_for_asset(asset_id)
+        if adapter is not None:
+            try:
+                return adapter.capabilities(asset_id)
+            except Exception:
+                logger.debug("capabilities van %s lezen mislukt", asset_id, exc_info=True)
+        asset = next((item for item in self.config.assets if item.id == asset_id), None)
+        return set(asset.capabilities) if asset is not None else set()
+
+    def _command_supported(self, command: ControlCommand) -> bool:
+        mapping = {
+            CommandAction.SET_POWER: Capability.SET_POWER,
+            CommandAction.SET_CURRENT: Capability.SET_CURRENT,
+            CommandAction.SET_ON_OFF: Capability.SET_ON_OFF,
+            CommandAction.SET_CHARGING_PROFILE: Capability.SET_CHARGING_PROFILE,
+            CommandAction.SET_SOC_TARGET: Capability.SET_SOC_TARGET,
+            CommandAction.SET_PHASE_MODE: Capability.SET_PHASE_MODE,
+            CommandAction.CURTAIL: Capability.CURTAIL,
+            CommandAction.SG_READY: Capability.SG_READY,
+        }
+        capability = mapping.get(command.action)
+        return capability is None or capability in self._asset_capabilities(command.asset_id)
+
     def _optimizer_params(self, ev: EvState | None) -> OptimizationParams:
         cfg = self.config
+        battery_caps = self._asset_capabilities(cfg.battery.asset_id)
+        battery_online = bool(self.house.battery is not None and self.house.battery.online)
+        ev_caps = self._asset_capabilities(cfg.ev.asset_id)
+        hp_caps = self._asset_capabilities(cfg.heat_pump.asset_id)
+        pv_curtail = any(
+            Capability.CURTAIL in self._asset_capabilities(asset.id)
+            for asset in cfg.assets
+            if asset.kind is AssetKind.PV_INVERTER
+        )
         return OptimizationParams(
             strategy=cfg.optimizer.strategy,
-            battery_enabled=cfg.battery.enabled and self.house.battery is not None,
+            battery_enabled=(
+                cfg.battery.enabled
+                and battery_online
+                and Capability.SET_POWER in battery_caps
+            ),
             battery_min_soc_pct=cfg.battery.min_soc_pct,
             battery_max_soc_pct=cfg.battery.max_soc_pct,
             battery_reserve_soc_pct=cfg.battery.reserve_soc_pct,
             battery_degradation_eur_kwh=cfg.battery.degradation_cost_eur_kwh,
             battery_allow_grid_charge=cfg.battery.allow_grid_charge,
             battery_grid_charge_tax_ack=cfg.battery.grid_charge_tax_ack,
-            ev_enabled=cfg.ev.enabled and ev is not None and ev.connected,
+            ev_enabled=(
+                cfg.ev.enabled
+                and ev is not None
+                and ev.connected
+                and Capability.SET_CURRENT in ev_caps
+            ),
             ev_min_current_a=cfg.ev.min_current_a,
             ev_max_current_a=cfg.ev.max_current_a,
             ev_phases=cfg.ev.phases,
@@ -488,7 +532,11 @@ class HemsRuntime:
             ev_deadline_hard=cfg.ev.deadline_hard,
             ev_battery_capacity_kwh=cfg.ev.battery_capacity_kwh,
             ev_charge_efficiency=cfg.ev.charge_efficiency,
-            heat_pump_enabled=cfg.heat_pump.enabled and self.house.thermal is not None,
+            heat_pump_enabled=(
+                cfg.heat_pump.enabled
+                and self.house.thermal is not None
+                and Capability.SET_ON_OFF in hp_caps
+            ),
             heat_pump_max_w=cfg.heat_pump.max_power_w,
             heat_pump_min_w=cfg.heat_pump.min_power_w,
             heat_pump_min_run_slots=cfg.heat_pump.min_run_slots,
@@ -500,7 +548,7 @@ class HemsRuntime:
             max_grid_import_w=cfg.grid.max_import_w,
             max_grid_export_w=cfg.grid.max_export_w,
             allow_export=True,
-            allow_curtailment=cfg.optimizer.allow_curtailment,
+            allow_curtailment=cfg.optimizer.allow_curtailment and pv_curtail,
             self_consumption_weight_eur_kwh=cfg.optimizer.self_consumption_weight_eur_kwh,
             peak_penalty_eur_kw=cfg.optimizer.peak_penalty_eur_kw,
             comfort_band_c=cfg.heat_pump.comfort_band_c,
@@ -528,7 +576,11 @@ class HemsRuntime:
                     valid_until=slot.end,
                 )
             )
-        if self.config.battery.enabled and self.house.battery:
+        if (
+            self.config.battery.enabled
+            and self.house.battery
+            and self.house.battery.online
+        ):
             commands.append(
                 ControlCommand(
                     asset_id=self.config.battery.asset_id,
@@ -565,6 +617,8 @@ class HemsRuntime:
                 )
             )
         for command in commands:
+            if not self._command_supported(command):
+                continue
             if not self.gate.allow(command.asset_id, command.action.value, float(command.value or 0.0), now):
                 continue
             result = await self.adapters.apply(command)
@@ -589,6 +643,8 @@ class HemsRuntime:
                     self.house.meter, ev, self.plan, self.house.assets, now
                 )
                 for command in commands:
+                    if not self._command_supported(command):
+                        continue
                     urgent = command.reason.startswith(("DLB: hoofdzekering", "DLB: niet-kritieke", "DLB: batterij"))
                     if not urgent and not self.gate.allow(
                         command.asset_id,

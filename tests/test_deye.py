@@ -1,0 +1,436 @@
+"""Tests voor de Deye-plugin — geen echte hardware.
+
+De transporten zijn vervangen door een in-memory fake. Zo testen we de
+identiteit, profielselectie, 32-bit-decodering, Remote Mode-volgorde,
+watchdog, zero-export-limiter en de read-only grens.
+"""
+
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+
+from hems.config import AdapterConfig, HemsConfig
+from hems.core.domain import (
+    AssetConfig,
+    AssetKind,
+    AssetLimits,
+    Capability,
+    CommandAction,
+    ControlCommand,
+    ControlSource,
+)
+from hems.plugins.deye.adapter import DeyeAdapter
+from hems.plugins.deye.control import DeyeRemoteController
+from hems.plugins.deye.identity import (
+    FAMILY_3PH_LV,
+    DeyeIdentity,
+    read_identity,
+)
+from hems.plugins.deye.plugin import PLUGIN
+from hems.plugins.deye.profiles import (
+    ProfilePoint,
+    build_read_blocks,
+    decode_point,
+    filtered_points,
+    profile_for_device_type,
+    profile_for_id,
+)
+from hems.plugins.deye.transports import DeyeTransport, DeyeTransportError
+
+
+class FakeTransport(DeyeTransport):
+    def __init__(self, registers: dict[int, int] | None = None) -> None:
+        self.registers = dict(registers or {})
+        self.writes: list[tuple[int, list[int]]] = []
+        self.fail_writes = False
+        self.fail_read_addresses: set[int] = set()
+        self.started = False
+
+    async def start(self) -> None:
+        self.started = True
+
+    async def close(self) -> None:
+        self.started = False
+
+    async def read_holding(self, address: int, count: int = 1) -> list[int]:
+        if address in self.fail_read_addresses:
+            raise DeyeTransportError(f"fake read failure at {address}")
+        return [self.registers.get(address + offset, 0) for offset in range(count)]
+
+    async def write_registers(self, address: int, values: list[int]) -> None:
+        if self.fail_writes:
+            raise DeyeTransportError("fake write failure")
+        encoded = [value & 0xFFFF for value in values]
+        for offset, value in enumerate(encoded):
+            self.registers[address + offset] = value
+        self.writes.append((address, encoded))
+
+    def written(self, address: int) -> list[int]:
+        return [values[0] for start, values in self.writes if start == address]
+
+    def written_signed(self, address: int) -> list[int]:
+        return [
+            value - 0x10000 if value >= 0x8000 else value
+            for value in self.written(address)
+        ]
+
+
+def base_registers(*, device_type: int = 0x0500, generation: int = 5) -> dict[int, int]:
+    registers = {
+        0: device_type,
+        2: 0x0504,
+        3: 0x4148,  # AH
+        4: 0x3132,  # 12
+        5: 0x3334,  # 34
+        6: 0x3536,  # 56
+        7: 0x3738,  # 78
+        20: 120000 & 0xFFFF,
+        21: 120000 >> 16,
+        22: 0x0203,  # 2 MPPT, 3 phases
+        24: 1,
+        26: 0,
+        28: generation,
+        29: 0,
+        228: 0xC000,  # Allow_Remote = 11
+        552: 0x04,  # grid relay closed
+        540: 350,
+        586: 250,
+        587: 4800,
+        588: 50,
+        590: 0,
+        591: 0,
+        598: 2300,
+        599: 2300,
+        600: 2300,
+        622: 0, 687: 0,
+        623: 0, 688: 0,
+        624: 0, 689: 0,
+        625: 0, 690: 0,
+        636: 0, 694: 0,
+        644: 2300, 645: 2300, 646: 2300,
+        650: 0, 696: 0,
+        651: 0, 697: 0,
+        652: 0, 698: 0,
+        653: 0, 699: 0,
+        672: 0, 673: 0,
+    }
+    return registers
+
+
+@pytest.mark.asyncio
+async def test_identity_reads_model_and_firmware_from_registers() -> None:
+    transport = FakeTransport(base_registers())
+    identity = await read_identity(transport)
+    assert identity.device_type == 0x0500
+    assert identity.family == FAMILY_3PH_LV
+    assert identity.rated_power_w == 12000.0
+    assert identity.mppt_count == 2
+    assert identity.phases == 3
+    assert identity.generation == 5
+    assert identity.serial == "AH12345678"
+    assert identity.allow_remote is True
+    assert identity.grid_relay_closed is True
+    assert identity.control_ready is True
+    assert "SUN-12K-SG05LP3" in identity.model_label
+    assert identity.firmware["15"] == 0
+
+
+def test_profile_filters_pv3_and_battery2() -> None:
+    profile = profile_for_device_type(0x0500)
+    assert profile is not None
+    identity = DeyeIdentity(
+        device_type=0x0500,
+        protocol_version=0x0504,
+        serial="AH12345678",
+        rated_power_w=12000,
+        mppt_count=2,
+        phases=3,
+        battery_inputs=1,
+        generation=5,
+        family=FAMILY_3PH_LV,
+        model_label="SUN-12K-SG05LP3",
+    )
+    keys = {point.key for point in filtered_points(profile, identity)}
+    assert "pv1_power" in keys and "pv2_power" in keys
+    assert "pv3_power" not in keys
+    assert "battery2_soc" not in keys
+    blocks = build_read_blocks(filtered_points(profile, identity))
+    assert max(block.count for block in blocks) <= 16
+
+
+def test_32bit_grid_power_and_battery_sign() -> None:
+    grid = ProfilePoint(
+        key="grid_power",
+        address=625,
+        high_address=690,
+        data_type="int32",
+    )
+    raw = {625: 0xFC18, 690: 0xFFFF}  # -1000 W als 32-bit little word order
+    assert decode_point(grid, raw) == -1000.0
+    # Oudere firmware zonder high word: low word als 16-bit fallback.
+    assert decode_point(grid, {625: 0xFC18}) == -1000.0
+    profile = profile_for_device_type(0x0500)
+    assert profile is not None
+    battery = next(point for point in profile.points if point.key == "battery_power")
+    raw = {590: 0xF448}  # -3000 W Deye = +3000 W EMS (laden)
+    assert decode_point(battery, raw) == 3000.0
+
+
+def test_hv_profile_uses_10w_battery_scale() -> None:
+    profile = profile_for_device_type(0x0600)
+    assert profile is not None
+    identity = DeyeIdentity(
+        device_type=0x0600,
+        protocol_version=0x0504,
+        serial="",
+        rated_power_w=50000,
+        mppt_count=4,
+        phases=3,
+        battery_inputs=2,
+        generation=1,
+        family="deye_3ph_hv",
+        model_label="SUN-50K-SG01HP3",
+    )
+    keys = {point.key for point in filtered_points(profile, identity)}
+    assert "pv4_power" in keys and "battery2_soc" in keys
+    point = next(point for point in profile.points if point.key == "battery_power")
+    assert decode_point(point, {590: 100}) == -1000.0  # 100 x 10 W, ontladen
+
+
+def _controller(
+    *,
+    allow_remote: bool = True,
+    grid_relay: bool = True,
+    control_enabled: bool = True,
+) -> tuple[DeyeRemoteController, FakeTransport, dict[str, float]]:
+    identity = DeyeIdentity(
+        device_type=0x0500,
+        protocol_version=0x0504,
+        serial="AH12345678",
+        rated_power_w=12000,
+        mppt_count=2,
+        phases=3,
+        battery_inputs=1,
+        generation=5,
+        family=FAMILY_3PH_LV,
+        model_label="SUN-12K-SG05LP3",
+        allow_remote=allow_remote,
+        grid_relay_closed=grid_relay,
+    )
+    profile = profile_for_id(FAMILY_3PH_LV)
+    assert profile is not None
+    transport = FakeTransport({1100: 0, 1101: 0, 1104: 0, 1105: 0, 1109: 0, 1110: 0})
+    values = {
+        "battery_soc": 50.0,
+        "battery_power": 0.0,
+        "grid_power": 0.0,
+        "grid_relay": 4.0,
+        "remote_mode_raw": 1.0,
+    }
+    controller = DeyeRemoteController(
+        transport=transport,
+        lock=asyncio.Lock(),
+        identity=identity,
+        profile=profile,
+        options={
+            "battery_capacity_kwh": 10.0,
+            "battery_max_charge_w": 5000.0,
+            "battery_max_discharge_w": 5000.0,
+            "battery_min_soc_pct": 10.0,
+            "battery_max_soc_pct": 100.0,
+            "battery_reserve_soc_pct": 10.0,
+        },
+        values=lambda: values,
+        control_enabled=control_enabled,
+    )
+    return controller, transport, values
+
+
+@pytest.mark.asyncio
+async def test_controller_arm_and_charge_mapping() -> None:
+    controller, transport, _ = _controller()
+    await controller.start()
+    outcome = await controller.set_power(3600, source=ControlSource.OPTIMIZER, reason="test")
+    assert outcome.ok is True
+    assert transport.written(1101) == [120]
+    assert transport.written(1104) == [1]
+    assert 1105 in [start for start, _ in transport.writes]
+    assert 1110 in [start for start, _ in transport.writes]
+    # Eerste laadstap is conservatief 300 W: -25 (0,1% van 12 kW).
+    assert transport.written_signed(1109)[-1] == -25
+    await controller.stop(release=True)
+    assert transport.written(1109)[-1] == 0
+    assert transport.written(1100)[-1] == 0
+
+
+@pytest.mark.asyncio
+async def test_controller_hold_and_discharge() -> None:
+    controller, transport, _ = _controller()
+    await controller.start()
+    await controller._set_charge(3600, "test")  # directe mapping zonder limiter
+    assert transport.written_signed(1109)[-1] == -300
+    await controller._set_hold("test")
+    assert transport.written(1109)[-1] == 0
+    assert transport.written(1105)[-1] == 2
+    await controller._set_discharge(-2400, "test")
+    assert transport.written_signed(1109)[-1] == 200
+
+
+@pytest.mark.asyncio
+async def test_controller_refuses_without_allow_remote() -> None:
+    controller, transport, _ = _controller(allow_remote=False)
+    await controller.start()
+    outcome = await controller.set_power(1000)
+    assert outcome.ok is False
+    assert transport.writes == []
+
+
+@pytest.mark.asyncio
+async def test_controller_soc_limit_holds() -> None:
+    controller, transport, values = _controller()
+    await controller.start()
+    values["battery_soc"] = 99.5
+    outcome = await controller.set_power(1000)
+    assert outcome.ok is True
+    assert transport.written(1109)[-1] == 0
+
+
+@pytest.mark.asyncio
+async def test_zero_export_limiter_reduces_on_import() -> None:
+    controller, transport, values = _controller()
+    await controller.start()
+    await controller.set_power(3600)
+    values["grid_power"] = 500.0
+    values["remote_mode_raw"] = 1.0
+    await controller.observe(values)
+    await controller.observe(values)
+    assert controller.status()["charge_limit_w"] == 0.0
+    assert transport.written(1109)[-1] == 0
+
+
+@pytest.mark.asyncio
+async def test_read_only_adapter_does_not_write() -> None:
+    registers = base_registers()
+    registers.update({588: 55, 590: 0x0000, 672: 1200, 625: 0, 690: 0})
+    transport = FakeTransport(registers)
+    adapter_config = AdapterConfig(
+        id="deye",
+        type="deye",
+        enabled=True,
+        options={
+            "host": "192.0.2.10",
+            "transport": "modbus_tcp",
+            "port": 502,
+            "control_enabled": False,
+        },
+    )
+    assets = PLUGIN.default_assets(type("Device", (), {"product": "SUN-12K-SG05LP3"})())
+    adapter = DeyeAdapter(adapter_config, assets)
+    adapter._transport = transport
+    adapter._transport_started = True
+    await adapter.start()
+    try:
+        for _ in range(20):
+            if adapter._last_ok is not None:
+                break
+            await asyncio.sleep(0.05)
+        snapshot = await adapter.read()
+        assert snapshot.states
+        battery = next(state for state in snapshot.states if state.kind is AssetKind.BATTERY)
+        assert battery.soc_pct == 55
+        assert transport.writes == []
+        result = await adapter.apply(
+            ControlCommand(
+                asset_id=battery.asset_id,
+                action=CommandAction.SET_POWER,
+                value=1000,
+            )
+        )
+        assert result.ok is False
+        assert transport.writes == []
+    finally:
+        await adapter.stop()
+
+
+@pytest.mark.asyncio
+async def test_adapter_apply_requires_controller_ready() -> None:
+    registers = base_registers()
+    transport = FakeTransport(registers)
+    adapter_config = AdapterConfig(
+        id="deye",
+        type="deye",
+        enabled=True,
+        options={
+            "host": "192.0.2.10",
+            "transport": "modbus_tcp",
+            "port": 502,
+            "control_enabled": True,
+            "battery_capacity_kwh": 10,
+            "battery_max_charge_w": 5000,
+            "battery_max_discharge_w": 5000,
+            "battery_min_soc_pct": 10,
+            "battery_max_soc_pct": 100,
+            "battery_reserve_soc_pct": 10,
+        },
+    )
+    assets = PLUGIN.default_assets(type("Device", (), {"product": "SUN-12K-SG05LP3"})())
+    adapter = DeyeAdapter(adapter_config, assets)
+    adapter._transport = transport
+    adapter._transport_started = True
+    adapter.control_enabled = True
+    await adapter.start()
+    try:
+        for _ in range(20):
+            if adapter._controller is not None:
+                break
+            await asyncio.sleep(0.05)
+        assert adapter._controller is not None
+        result = await adapter.apply(
+            ControlCommand(
+                asset_id="battery",
+                action=CommandAction.SET_POWER,
+                value=600,
+            )
+        )
+        assert result.ok is True
+        assert transport.written(1100)[-1] == 1
+    finally:
+        await adapter.stop()
+
+
+def test_plugin_configure_config_sets_battery_and_ct() -> None:
+    config = HemsConfig(
+        adapters=[AdapterConfig(id="deye", type="deye", enabled=True, options={})],
+        assets=[
+            AssetConfig(
+                id="battery",
+                name="Batterij",
+                kind=AssetKind.BATTERY,
+                adapter="deye",
+                limits=AssetLimits(),
+            )
+        ],
+    )
+    options = {
+        "battery_capacity_kwh": 20,
+        "battery_max_charge_w": 6000,
+        "battery_max_discharge_w": 6000,
+        "battery_min_soc_pct": 15,
+        "battery_max_soc_pct": 95,
+        "battery_reserve_soc_pct": 20,
+        "control_enabled": True,
+        "ct_as_grid_meter": True,
+    }
+    PLUGIN.configure_config(config, options, "deye")
+    battery = next(asset for asset in config.assets if asset.kind is AssetKind.BATTERY)
+    assert battery.limits.capacity_kwh == 20
+    assert Capability.SET_POWER in battery.capabilities
+    assert config.battery.capacity_kwh == 20
+    assert config.battery.max_charge_w == 6000
+    assert config.battery.min_soc_pct == 15
+    grid = next(asset for asset in config.assets if asset.kind is AssetKind.GRID_METER)
+    assert grid.id == "grid_deye"
+    PLUGIN.configure_config(config, {**options, "ct_as_grid_meter": False}, "deye")
+    assert not any(asset.kind is AssetKind.GRID_METER for asset in config.assets)

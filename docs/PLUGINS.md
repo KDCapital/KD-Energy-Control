@@ -111,6 +111,60 @@ De plugin leest status, vermogen, energie, stromen en spanningen en kan
 laadstroom en 1P/3P-fasekeuze schrijven. Er is een heartbeat van 25 seconden,
 zoals Alfen vereist. Zie `hems/plugins/alfen/`.
 
+## Deye hybride omvormers
+
+Eén plugin voor de 3-fase LV- en HV-families. De plugin leest bij het starten de
+identiteit uit de registers 000-059 (device type, protocolversie, serienummer,
+firmware, rated power, MPPT/fases, batterij-ingangen en generatie) en kiest
+daarna het juiste familieprofiel. Daardoor is er geen aparte plugin of YAML per
+model nodig.
+
+| Transport | Gebruik |
+|---|---|
+| `modbus_tcp` | RS485-naar-TCP-gateway, poort 502. Aanbevolen productieroute. |
+| `solarman_v5` | Solarman Wi-Fi/LAN-dongle, poort 8899. |
+
+De plugin leest PV, net, load, batterij, SOC, spanning, stroom, temperaturen,
+werkmodus en de remote-control-registers. De Deye-CT kan optioneel als
+netmeter worden gebruikt; standaard blijft de P1 de netmeter. De CT-optie mag
+alleen aan als de CT direct na de hoofdzekering op L1/L2/L3 zit.
+
+### Setupwizard
+
+De wizard vraagt om:
+
+- host, transport en poort;
+- de Solarman-loggerserie (alleen bij Solarman V5);
+- batterijcapaciteit, max. laad-/ontlaadvermogen en min./max./reserve-SOC;
+- of de Deye-CT als netmeter wordt gebruikt;
+- of batterijbesturing via Remote Mode aan staat (standaard uit).
+
+### Besturing
+
+Batterijbesturing is opt-in en gebruikt Remote Mode (1100-1110), niet de
+TOU-registers. De plugin schrijft uitsluitend 1100, 1101, 1104, 1105, 1109 en
+1110 en zet de watchdog vóór het activeren. `Allow_Remote` (register 228, bits
+14-15) moet in het omvormermenu aan staan; anders weigert de plugin te sturen.
+
+De standaardwerkmodus is zero export. De plugin laat 141/142/145/146 ongemoeid
+en gebruikt een gesloten laadlimiter op het gemeten netvermogen om netladen te
+voorkomen. Netladen is in deze versie niet ondersteund. Bij een storing of
+procescrash valt de omvormer via de watchdog terug op zijn lokale regeling.
+
+### WiFi-logger
+
+Voor de bekabelde Modbus TCP-route moet de WiFi-dongle verwijderd worden; de
+dongle en de gateway kunnen anders om dezelfde RS485-bus of cloud concurreren.
+Bij Solarman V5 is de dongle juist de transportlaag; zet dan de Solarman-cloud
+uit, want de logger accepteert meestal maar één master.
+
+### Diagnostiek
+
+De adapterkaart toont het gedecodeerde profiel, de identiteit, de ruwe waarden
+en de control-status. Met **Ruwe data** en
+`POST /api/diagnostics/{adapter_id}/registers` kunnen registerblokken worden
+uitgelezen. Er is geen schrijf-API voor ruwe registers.
+
 ## HomeWizard P1-plugin
 
 De plugin ondersteunt beide lokale HomeWizard-API's:

@@ -3,6 +3,39 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.29.0] — 2026-12-02
+
+### Toegevoegd
+
+- Deye-plugin voor 3-fase LV- en HV-hybride omvormers. De plugin leest de
+  identiteit uit registers 000-059 (device type, protocolversie, serienummer,
+  firmware, rated power, MPPT/fases, batterij-ingangen en generatie) en kiest
+  automatisch het familieprofiel. Eén plugin dekt daarmee meerdere modellen en
+  firmwareversies.
+- Beide transporten: Modbus TCP (RS485-gateway, 502) en Solarman V5 (dongle,
+  8899).
+- Setupwizardvelden voor batterijcapaciteit, max. laad-/ontlaadvermogen,
+  SOC-grenzen, reserve-SOC, Deye-CT als netmeter en optionele
+  batterijbesturing.
+- Read-only diagnostiek met registerblokken via
+  `POST /api/diagnostics/{adapter_id}/registers`.
+- Remote-Mode-controller (opt-in) met watchdog, heartbeat, write-whitelist,
+  SOC-/vermogensclamps, zero-export-laadlimiter en effectiviteitsmonitor.
+- Generieke capability-gating in de runtime: de optimizer plant alleen
+  batterij/EV/warmtepomp/PV-curtailment als de adapter dat nu echt kan.
+- Een offline batterij wordt niet meer in de optimalisatie gebruikt.
+
+### Belangrijk
+
+- Deye-besturing staat standaard uit. Zet `Allow_Remote` (register 228, bits
+  14-15) in het omvormermenu aan voordat je `control_enabled` inschakelt.
+- De plugin schrijft geen TOU- of configuratieregisters en doet in deze versie
+  geen netladen.
+- Voor de bekabelde Modbus TCP-route moet de WiFi-dongle verwijderd worden.
+  Bij Solarman V5 is de dongle de transportlaag; zet dan de cloud uit.
+- De Deye-CT mag alleen als netmeter worden gebruikt als hij op de hoofdvoeding
+  zit; anders blijft de P1 de netmeter.
+
 ## [1.28.0] — 2026-12-02
 
 ### Verwijderd (breaking)

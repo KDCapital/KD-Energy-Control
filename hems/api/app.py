@@ -133,11 +133,17 @@ class SetupPreviewRequest(BaseModel):
     stopbits: int = 1
     token: str = ""
     api_version: str = "2"
+    options: dict[str, Any] = Field(default_factory=dict)
 
 
 class SetupCompleteRequest(SetupPreviewRequest):
     name: str = ""
     asset_names: dict[str, str] = {}
+
+
+class RegisterReadRequest(BaseModel):
+    address: int = Field(ge=0, le=65535)
+    count: int = Field(default=64, ge=1, le=125)
 
 
 class SetupUpdateRequest(SetupCompleteRequest):
@@ -764,6 +770,7 @@ def create_app(
         existing_token = str(existing.get("token", ""))
         options = {
             **existing,
+            **body.options,
             "host": body.host,
             "port": body.port or existing.get("port") or 502,
             "transport": body.transport or existing.get("transport", ""),
@@ -781,6 +788,7 @@ def create_app(
         for asset in own_assets:
             if asset.id in body.asset_names and body.asset_names[asset.id].strip():
                 asset.name = body.asset_names[asset.id].strip()
+        plugin.configure_config(config, options, adapter_id)
         if AssetKind.BATTERY in {asset.kind for asset in config.assets}:
             config.battery.enabled = True
         try:
@@ -804,6 +812,28 @@ def create_app(
         if data is None:
             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
         return data
+
+    @app.post("/api/diagnostics/{adapter_id}/registers")
+    async def read_registers(adapter_id: str, body: RegisterReadRequest) -> dict[str, Any]:
+        adapter = runtime.adapters.adapters.get(adapter_id)
+        if adapter is None:
+            raise HTTPException(status_code=404, detail="Adapter niet gevonden")
+        try:
+            values = await adapter.read_register_block(body.address, body.count)
+        except NotImplementedError as exc:
+            raise HTTPException(
+                status_code=400,
+                detail="Deze adapter ondersteunt geen registeruitlezing",
+            ) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Registers lezen mislukt: {exc}") from exc
+        return {
+            "adapter_id": adapter_id,
+            "address": body.address,
+            "count": len(values),
+            "registers": values,
+            "hex": [f"0x{value:04X}" for value in values],
+        }
 
     # ------------------------------------------------------------------
     # Generieke device-setupwizard
@@ -857,8 +887,10 @@ def create_app(
         if plugin is None:
             raise HTTPException(status_code=404, detail="Onbekende plugin")
         options = {
+            **body.options,
             "host": body.host,
-            "port": body.port or 502,
+            "port": body.port
+            or (8899 if body.transport.startswith("solarman") else 502),
             "transport": body.transport,
             "unit_id": body.unit_id,
             "device": body.device,
@@ -886,8 +918,10 @@ def create_app(
             adapter_id = f"{body.plugin_id.split('_')[0]}_{suffix}_{index}"
             index += 1
         options = {
+            **body.options,
             "host": body.host,
-            "port": body.port or 502,
+            "port": body.port
+            or (8899 if body.transport.startswith("solarman") else 502),
             "transport": body.transport,
             "unit_id": body.unit_id,
             "device": body.device,
@@ -914,6 +948,8 @@ def create_app(
                 clone.name = body.name
             config.assets.append(clone)
             created.append(asset_id)
+        plugin.configure_config(config, options, adapter_id)
+        created = [asset.id for asset in config.assets if asset.adapter == adapter_id]
         kinds = {asset.kind for asset in config.assets}
         if AssetKind.BATTERY in kinds:
             config.battery.enabled = True

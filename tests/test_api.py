@@ -92,3 +92,24 @@ def test_web_dir_resolution_and_env_override(tmp_path, monkeypatch) -> None:
     (tmp_path / "index.html").write_text("<html>custom</html>", encoding="utf-8")
     monkeypatch.setenv("HEMS_WEB_DIR", str(tmp_path))
     assert _resolve_web_dir() == tmp_path
+
+
+def test_deye_plugin_visible_in_setup(tmp_path) -> None:
+    client, _, _ = make_client(tmp_path)
+    with client:
+        plugins = client.get("/api/setup/plugins").json()["plugins"]
+        deye = next(plugin for plugin in plugins if plugin["id"] == "deye")
+        assert deye["categories"] == ["hybrid_inverter"]
+        assert {model["id"] for model in deye["models"]} >= {"auto", "deye_3ph_lv"}
+        models = client.get("/api/setup/plugins/deye/models").json()
+        assert len(models["transports"]) == 2
+
+
+def test_register_read_endpoint_rejects_unsupported_adapter(tmp_path) -> None:
+    client, _, _ = make_client(tmp_path)
+    with client:
+        response = client.post(
+            "/api/diagnostics/sim/registers",
+            json={"address": 0, "count": 4},
+        )
+        assert response.status_code == 400

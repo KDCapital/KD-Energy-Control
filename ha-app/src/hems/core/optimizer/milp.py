@@ -302,7 +302,7 @@ def solve_milp(data: OptimizationInput, strategy: Strategy) -> DispatchResult:
 
     # --- accu -----------------------------------------------------------
     battery = data.battery
-    use_battery = battery is not None and params.battery_enabled
+    use_battery = battery is not None and params.battery_enabled and battery.online
     soc_kwh: cp.Variable | None = None
     if use_battery and battery is not None:
         capacity = max(0.1, float(battery.capacity_kwh))

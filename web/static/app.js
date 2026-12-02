@@ -1537,6 +1537,8 @@ function renderDeviceConnection() {
   const isHomeWizard = plugin.id === "homewizard_p1";
   const isRaedian = plugin.id === "raedian";
   const isAlfen = plugin.id === "alfen";
+  const isDeye = plugin.id === "deye";
+  const isSolarman = isDeye && setup.transport === "solarman_v5";
   const isSerial = isRaedian && setup.transport === "rs485";
   const transportOptions = transports.map((item) => `<option value="${esc(item.id)}" ${item.id === setup.transport ? "selected" : ""}>${esc(item.label || item.id)}</option>`).join("");
   const port = setup.values.port || (transports.find((item) => item.id === setup.transport)?.default_port ?? 502);
@@ -1545,9 +1547,23 @@ function renderDeviceConnection() {
     ${transports.length ? `<label><span>Verbinding</span><select id="deviceTransport">${transportOptions}</select></label>` : ""}
     ${!isSerial ? `<label><span>Poort</span><input type="number" id="devicePort" value="${esc(port)}"></label>` : ""}
     ${isSerial ? `<label><span>Seriële poort</span><input type="text" id="deviceSerialPort" value="${esc(setup.values.device || "/dev/ttyUSB0")}" placeholder="/dev/ttyUSB0"></label><label><span>Baudrate</span><input type="number" id="deviceBaudrate" value="${esc(setup.values.baudrate || 9600)}"></label>` : ""}
-    ${(isRaedian || isAlfen) ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>` : ""}
+    ${(isRaedian || isAlfen || isDeye) ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>` : ""}
     ${isHomeWizard ? `<label><span>API-versie</span><select id="deviceApiVersion"><option value="1" ${setup.values.api_version === "1" ? "selected" : ""}>v1 · lokaal, geen token</option><option value="2" ${setup.values.api_version !== "1" ? "selected" : ""}>v2 · HTTPS + token</option></select></label>
     <label><span>API-token (v2)</span><input type="password" id="deviceToken" value="${esc(setup.values.token || "")}"></label>` : ""}
+    ${isDeye ? `
+      ${isSolarman ? `<label><span>Solarman loggerserie</span><input type="number" id="deviceLoggerSerial" value="${esc(setup.values.logger_serial || 0)}" placeholder="Staat op de dongle"></label>` : ""}
+      <div class="device-deye-specs">
+        <label><span>Batterijcapaciteit (kWh)</span><input type="number" step="0.1" id="deviceBatteryKwh" value="${esc(setup.values.battery_capacity_kwh ?? "")}" placeholder="Bijv. 10"></label>
+        <label><span>Max. laadvermogen (W)</span><input type="number" step="100" id="deviceBatteryChargeW" value="${esc(setup.values.battery_max_charge_w ?? "")}" placeholder="Bijv. 5000"></label>
+        <label><span>Max. ontlaadvermogen (W)</span><input type="number" step="100" id="deviceBatteryDischargeW" value="${esc(setup.values.battery_max_discharge_w ?? "")}" placeholder="Bijv. 5000"></label>
+        <label><span>Min. SOC (%)</span><input type="number" step="1" id="deviceBatteryMinSoc" value="${esc(setup.values.battery_min_soc_pct ?? "")}" placeholder="Bijv. 10"></label>
+        <label><span>Max. SOC (%)</span><input type="number" step="1" id="deviceBatteryMaxSoc" value="${esc(setup.values.battery_max_soc_pct ?? "")}" placeholder="Bijv. 100"></label>
+        <label><span>Reserve-SOC (%)</span><input type="number" step="1" id="deviceBatteryReserveSoc" value="${esc(setup.values.battery_reserve_soc_pct ?? "")}" placeholder="Bijv. 10"></label>
+      </div>
+      <label class="check-line"><input type="checkbox" id="deviceDeyeCt" ${setup.values.ct_as_grid_meter ? "checked" : ""}><span>Deye-CT als netmeter (alleen als de CT op de hoofdvoeding zit)</span></label>
+      <label class="check-line"><input type="checkbox" id="deviceDeyeControl" ${setup.values.control_enabled ? "checked" : ""}><span>Batterijbesturing via Remote Mode (standaard uit)</span></label>
+      <p class="muted small">Verwijder de WiFi-dongle wanneer je de bekabelde Modbus TCP-route gebruikt. Bij Solarman V5 is de dongle de transportlaag; zet dan de cloud uit.</p>
+    ` : ""}
   `;
   $("#deviceTransport")?.addEventListener("change", () => {
     setup.transport = $("#deviceTransport").value;
@@ -1560,6 +1576,13 @@ function renderDeviceConnection() {
     setup.values.port = setup.values.api_version === "1" ? 80 : 443;
     renderDeviceConnection();
   });
+}
+
+function optionalDeviceNumber(selector) {
+  const raw = $(selector)?.value;
+  if (raw === undefined || raw === "") return null;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
 }
 
 function collectDeviceConnection() {
@@ -1578,7 +1601,36 @@ function collectDeviceConnection() {
     token: $("#deviceToken")?.value?.trim() || "",
     enabled: setup.values.enabled !== false,
   };
+  if (setup.plugin?.id === "deye") {
+    setup.values.logger_serial = Number($("#deviceLoggerSerial")?.value || 0);
+    setup.values.ct_as_grid_meter = Boolean($("#deviceDeyeCt")?.checked);
+    setup.values.control_enabled = Boolean($("#deviceDeyeControl")?.checked);
+    setup.values.battery_capacity_kwh = optionalDeviceNumber("#deviceBatteryKwh");
+    setup.values.battery_max_charge_w = optionalDeviceNumber("#deviceBatteryChargeW");
+    setup.values.battery_max_discharge_w = optionalDeviceNumber("#deviceBatteryDischargeW");
+    setup.values.battery_min_soc_pct = optionalDeviceNumber("#deviceBatteryMinSoc");
+    setup.values.battery_max_soc_pct = optionalDeviceNumber("#deviceBatteryMaxSoc");
+    setup.values.battery_reserve_soc_pct = optionalDeviceNumber("#deviceBatteryReserveSoc");
+  }
   return setup.values;
+}
+
+function deyeSetupOptions(setup, values) {
+  if (setup.plugin?.id !== "deye") return {};
+  return {
+    profile: setup.model || "auto",
+    logger_serial: Number(values.logger_serial || 0),
+    ct_as_grid_meter: Boolean(values.ct_as_grid_meter),
+    battery_capacity_kwh: values.battery_capacity_kwh,
+    battery_max_charge_w: values.battery_max_charge_w,
+    battery_max_discharge_w: values.battery_max_discharge_w,
+    battery_min_soc_pct: values.battery_min_soc_pct,
+    battery_max_soc_pct: values.battery_max_soc_pct,
+    battery_reserve_soc_pct: values.battery_reserve_soc_pct,
+    control_enabled: Boolean(values.control_enabled),
+    watchdog_s: 120,
+    interval_s: 5,
+  };
 }
 
 function renderDeviceReview() {
@@ -1595,6 +1647,11 @@ function renderDeviceReview() {
     <div><span>Verbinding</span><strong>${esc(setup.transport || "—")}</strong></div>
     <div><span>Host</span><strong>${esc(setup.values.host || "—")}</strong></div>
     <div><span>Modus</span><strong>${model?.read_only ? "Alleen lezen" : "Standaard"}</strong></div>
+    ${plugin?.id === "deye" ? `
+      <div><span>Batterij</span><strong>${setup.values.battery_capacity_kwh ? `${esc(setup.values.battery_capacity_kwh)} kWh` : "—"}</strong></div>
+      <div><span>Netmeter</span><strong>${setup.values.ct_as_grid_meter ? "Deye CT" : "P1"}</strong></div>
+      <div><span>Besturing</span><strong>${setup.values.control_enabled ? "Remote Mode (beperkt)" : "Alleen lezen"}</strong></div>
+    ` : ""}
   `;
   if (setup.editingAdapterId) {
     container.insertAdjacentHTML("beforeend", `<label class="check-line"><input type="checkbox" id="deviceEnabled" ${setup.values.enabled !== false ? "checked" : ""}><span>Adapter actief</span></label>`);
@@ -1620,7 +1677,22 @@ async function selectDevicePlugin(plugin) {
   state.setup.models = plugin.models || [];
   state.setup.model = state.setup.models[0]?.id || "";
   state.setup.transport = plugin.transports?.[0]?.id || "";
-  state.setup.values = { port: plugin.transports?.[0]?.default_port || 502, api_version: "1" };
+  state.setup.values = {
+    port: plugin.transports?.[0]?.default_port || 502,
+    api_version: "1",
+    ...(plugin.id === "deye" ? {
+      unit_id: 1,
+      logger_serial: 0,
+      ct_as_grid_meter: false,
+      control_enabled: false,
+      battery_capacity_kwh: "",
+      battery_max_charge_w: "",
+      battery_max_discharge_w: "",
+      battery_min_soc_pct: "",
+      battery_max_soc_pct: "",
+      battery_reserve_soc_pct: "",
+    } : {}),
+  };
   state.setup.step = "model";
   renderDeviceWizard();
 }
@@ -1634,11 +1706,16 @@ async function openDeviceEdit(adapterId) {
     if (!plugin) { toast("Geen plugin voor deze adapter.", "err"); return; }
     const options = adapter.options || {};
     const models = plugin.models || [];
-    const model = models[0]?.id || "";
+    const model = adapter.type === "deye"
+      ? (options.profile || "auto")
+      : (models[0]?.id || "");
     const transports = plugin.transports || [];
     const transport = adapter.type === "homewizard_p1"
       ? (options.api_version === "1" ? "v1" : "v2")
       : (options.transport || transports[0]?.id || "");
+    const defaultPort = adapter.type === "deye"
+      ? (transport === "solarman_v5" ? 8899 : 502)
+      : (adapter.type === "homewizard_p1" ? (options.api_version === "1" ? 80 : 443) : 502);
     const assets = (state.config.assets || []).filter((asset) => asset.adapter === adapterId);
     state.setup.editingAdapterId = adapterId;
     state.setup.plugin = plugin;
@@ -1648,7 +1725,7 @@ async function openDeviceEdit(adapterId) {
     state.setup.transport = transport;
     state.setup.values = {
       host: options.host || "",
-      port: options.port || (adapter.type === "homewizard_p1" ? (options.api_version === "1" ? 80 : 443) : 502),
+      port: options.port || defaultPort,
       unit_id: options.unit_id || 1,
       device: options.device || "",
       baudrate: options.baudrate || 9600,
@@ -1657,6 +1734,17 @@ async function openDeviceEdit(adapterId) {
       token: options.token || "",
       api_version: options.api_version || "2",
       enabled: adapter.enabled !== false,
+      ...(adapter.type === "deye" ? {
+        logger_serial: options.logger_serial || 0,
+        ct_as_grid_meter: Boolean(options.ct_as_grid_meter),
+        control_enabled: Boolean(options.control_enabled),
+        battery_capacity_kwh: options.battery_capacity_kwh ?? "",
+        battery_max_charge_w: options.battery_max_charge_w ?? "",
+        battery_max_discharge_w: options.battery_max_discharge_w ?? "",
+        battery_min_soc_pct: options.battery_min_soc_pct ?? "",
+        battery_max_soc_pct: options.battery_max_soc_pct ?? "",
+        battery_reserve_soc_pct: options.battery_reserve_soc_pct ?? "",
+      } : {}),
     };
     state.setup.assetNames = Object.fromEntries(assets.map((asset) => [asset.id, asset.name]));
     state.setup.step = "connection";
@@ -1686,6 +1774,7 @@ async function previewDevice() {
         stopbits: values.stopbits,
         token: values.token,
         api_version: values.api_version,
+        options: deyeSetupOptions(setup, values),
       },
     });
     if (!result.ok) {
@@ -1695,7 +1784,8 @@ async function previewDevice() {
     const valuesHtml = Object.entries(result.values || {}).map(([key, value]) =>
       `<div><strong>${esc(num(value, 2))}</strong><span>${esc(key)}</span></div>`
     ).join("");
-    box.innerHTML = `<strong>Verbinding OK · ${esc(result.model || setup.model)}</strong><div class="preview-values">${valuesHtml}</div>`;
+    const note = result.message ? `<p class="muted small">${esc(result.message)}</p>` : "";
+    box.innerHTML = `<strong>Verbinding OK · ${esc(result.model || setup.model)}</strong>${note}<div class="preview-values">${valuesHtml}</div>`;
   } catch (error) { box.innerHTML = `<p class="muted">${esc(error.message)}</p>`; }
 }
 
@@ -1705,6 +1795,36 @@ async function saveDevice() {
   if (values.transport === "rs485" ? !values.device : !values.host) {
     toast(values.transport === "rs485" ? "Vul een seriële poort in." : "Vul een IP-adres of host in.", "err");
     return;
+  }
+  if (setup.plugin?.id === "deye") {
+    if (values.transport === "solarman_v5" && !values.logger_serial) {
+      toast("Vul het serienummer van de Solarman-logger in.", "err");
+      return;
+    }
+    const batteryFields = [
+      "battery_capacity_kwh",
+      "battery_max_charge_w",
+      "battery_max_discharge_w",
+      "battery_min_soc_pct",
+      "battery_max_soc_pct",
+      "battery_reserve_soc_pct",
+    ];
+    if (batteryFields.some((key) => values[key] === null || values[key] === undefined)) {
+      toast("Vul alle batterijspecificaties in.", "err", 7000);
+      return;
+    }
+    if (values.battery_capacity_kwh <= 0 || values.battery_max_charge_w <= 0 || values.battery_max_discharge_w <= 0) {
+      toast("Capaciteit en laad-/ontlaadvermogen moeten groter dan 0 zijn.", "err", 7000);
+      return;
+    }
+    if (!(values.battery_min_soc_pct < values.battery_max_soc_pct)) {
+      toast("Min. SOC moet lager zijn dan max. SOC.", "err", 7000);
+      return;
+    }
+    if (values.battery_reserve_soc_pct < values.battery_min_soc_pct || values.battery_reserve_soc_pct > values.battery_max_soc_pct) {
+      toast("Reserve-SOC moet tussen min. en max. SOC liggen.", "err", 7000);
+      return;
+    }
   }
   const button = $("#deviceSaveBtn");
   if (button) button.disabled = true;
@@ -1728,6 +1848,7 @@ async function saveDevice() {
         api_version: values.api_version,
         enabled: values.enabled !== false,
         asset_names: state.setup.assetNames || {},
+        options: deyeSetupOptions(setup, values),
       },
     });
     toast(editing ? "Apparaat bijgewerkt; de adapter start direct." : `Apparaat toegevoegd als ${result.adapter_id}; de adapter start direct.`, "ok", 7000);

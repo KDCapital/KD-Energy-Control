@@ -17,6 +17,7 @@ from ..config import HemsConfig
 from ..core.domain import (
     AssetKind,
     AssetState,
+    Capability,
     CommandAction,
     ControlCommand,
     ControlSource,
@@ -147,7 +148,16 @@ class SafetyController:
             # Laatste redmiddel: batterij ontladen om de netafname te verlagen.
             if remaining_excess > 0.05:
                 battery_state = next((state for state in states if state.kind is AssetKind.BATTERY), None)
-                if battery_state is not None and (battery_state.soc_pct or 0) > self.config.battery.reserve_soc_pct:
+                battery_asset = (
+                    self.config.asset(battery_state.asset_id) if battery_state is not None else None
+                )
+                if (
+                    battery_state is not None
+                    and battery_state.online
+                    and battery_asset is not None
+                    and Capability.SET_POWER in battery_asset.capabilities
+                    and (battery_state.soc_pct or 0) > self.config.battery.reserve_soc_pct
+                ):
                     discharge_w = min(
                         self.config.battery.max_discharge_w,
                         remaining_excess * phases * voltage,

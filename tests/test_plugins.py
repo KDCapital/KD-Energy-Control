@@ -39,6 +39,7 @@ def test_plugin_registry_contains_all_builtins() -> None:
         "modbus",
         "ha_bridge",
         "sg_ready",
+        "deye",
     }
     manifests = {manifest.id: manifest for manifest in plugin_manifests()}
     assert manifests["homewizard_p1"].discovery is True

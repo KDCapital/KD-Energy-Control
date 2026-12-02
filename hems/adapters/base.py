@@ -131,6 +131,10 @@ class Adapter(ABC):
             message=f"adapter {self.adapter_id!r} ondersteunt geen schrijfcommando's",
         )
 
+    async def read_register_block(self, address: int, count: int) -> list[int]:
+        """Lees een registerblok voor diagnostiek; niet elke adapter heeft dit."""
+        raise NotImplementedError
+
     # ------------------------------------------------------------------
     # Toestand, gezondheid en events
     # ------------------------------------------------------------------

@@ -1,0 +1,74 @@
+id: deye_3ph_hv
+name: Deye 3-fase hoogspanning (HV)
+model: Deye 3-fase HV
+description: >
+  Drie-fase hybride omvormer met hoogspanningsbatterij (device type 0x0600 of
+  0x0601). Dezelfde registerfamilie als LV, maar met andere batterijschalen.
+  Experimenteel: nog niet op HV-hardware gevalideerd.
+device_types: [1536, 1537]
+phases: 3
+battery_inputs: [1, 2]
+high_words_required: true
+verified: false
+points:
+  - {key: rated_power_w, address: 20, count: 2, data_type: uint32, word_order: little, scale: 0.1, unit: W, role: system, kind: power}
+  - {key: pv1_power, address: 672, data_type: uint16, unit: W, role: pv, kind: power}
+  - {key: pv2_power, address: 673, data_type: uint16, unit: W, role: pv, kind: power}
+  - {key: pv3_power, address: 674, data_type: uint16, unit: W, role: pv, kind: power, requires: {mppt_min: 3}}
+  - {key: pv4_power, address: 675, data_type: uint16, unit: W, role: pv, kind: power, requires: {mppt_min: 4}}
+  - {key: grid_power, address: 625, high_address: 690, data_type: int32, unit: W, role: grid, kind: power}
+  - {key: grid_l1_power, address: 622, high_address: 687, data_type: int32, unit: W, role: grid, kind: power}
+  - {key: grid_l2_power, address: 623, high_address: 688, data_type: int32, unit: W, role: grid, kind: power}
+  - {key: grid_l3_power, address: 624, high_address: 689, data_type: int32, unit: W, role: grid, kind: power}
+  - {key: grid_l1_voltage, address: 598, data_type: uint16, scale: 0.1, unit: V, role: grid, kind: voltage}
+  - {key: grid_l2_voltage, address: 599, data_type: uint16, scale: 0.1, unit: V, role: grid, kind: voltage}
+  - {key: grid_l3_voltage, address: 600, data_type: uint16, scale: 0.1, unit: V, role: grid, kind: voltage}
+  - {key: load_power, address: 653, high_address: 699, data_type: int32, unit: W, role: load, kind: power}
+  - {key: load_l1_power, address: 650, high_address: 696, data_type: int32, unit: W, role: load, kind: power}
+  - {key: load_l2_power, address: 651, high_address: 697, data_type: int32, unit: W, role: load, kind: power}
+  - {key: load_l3_power, address: 652, high_address: 698, data_type: int32, unit: W, role: load, kind: power}
+  - {key: load_l1_voltage, address: 644, data_type: uint16, scale: 0.1, unit: V, role: load, kind: voltage}
+  - {key: load_l2_voltage, address: 645, data_type: uint16, scale: 0.1, unit: V, role: load, kind: voltage}
+  - {key: load_l3_voltage, address: 646, data_type: uint16, scale: 0.1, unit: V, role: load, kind: voltage}
+  - {key: output_power, address: 636, high_address: 694, data_type: int32, unit: W, role: inverter, kind: power}
+  - {key: battery_soc, address: 588, data_type: uint16, unit: '%', role: battery, kind: soc}
+  - {key: battery_power, address: 590, data_type: int16, scale: 10.0, sign: -1.0, unit: W, role: battery, kind: power}
+  - {key: battery_voltage, address: 587, data_type: uint16, scale: 0.1, unit: V, role: battery, kind: voltage}
+  - {key: battery_current, address: 591, data_type: int16, scale: 0.01, unit: A, role: battery, kind: current}
+  - {key: battery_temperature, address: 586, data_type: int16, scale: 0.1, unit: '°C', role: battery, kind: temperature}
+  - {key: battery2_soc, address: 589, data_type: uint16, unit: '%', role: battery, kind: soc, requires: {battery_inputs_min: 2}}
+  - {key: battery2_power, address: 595, data_type: int16, scale: 10.0, sign: -1.0, unit: W, role: battery, kind: power, requires: {battery_inputs_min: 2}}
+  - {key: battery2_voltage, address: 593, data_type: uint16, scale: 0.1, unit: V, role: battery, kind: voltage, requires: {battery_inputs_min: 2}}
+  - {key: battery2_current, address: 594, data_type: int16, scale: 0.01, unit: A, role: battery, kind: current, requires: {battery_inputs_min: 2}}
+  - {key: inverter_temperature, address: 540, data_type: int16, scale: 0.1, unit: '°C', role: inverter, kind: temperature}
+  - {key: energy_mode, address: 141, data_type: uint16, role: system, kind: status}
+  - {key: limit_control, address: 142, data_type: uint16, role: system, kind: status}
+  - {key: solar_sell, address: 145, data_type: uint16, role: system, kind: status}
+  - {key: tou_enabled, address: 146, data_type: uint16, role: system, kind: status}
+  - {key: max_charge_current, address: 108, data_type: uint16, unit: A, role: battery, kind: current}
+  - {key: max_discharge_current, address: 109, data_type: uint16, unit: A, role: battery, kind: current}
+  - {key: charge_current_limit, address: 212, data_type: uint16, unit: A, role: battery, kind: current}
+  - {key: discharge_current_limit, address: 213, data_type: uint16, unit: A, role: battery, kind: current}
+control:
+  enabled_register: 1100
+  remote_mode_value: 1
+  watchdog_register: 1101
+  side_register: 1104
+  strategy_register: 1105
+  power_register: 1109
+  soc_register: 1110
+  side_battery: 1
+  strategy_power: 2
+  strategy_power_soc: 5
+  watchdog_s: 120
+  heartbeat_s: 30
+  power_full_scale: 1000
+  soc_scale: 10
+  allow_remote_register: 228
+  grid_relay_register: 552
+  verified: false
+limits:
+  charge_current: 212
+  discharge_current: 213
+  max_charge_current: 108
+  max_discharge_current: 109
