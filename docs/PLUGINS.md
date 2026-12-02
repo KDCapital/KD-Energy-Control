@@ -119,6 +119,11 @@ firmware, rated power, MPPT/fases, batterij-ingangen en generatie) en kiest
 daarna het juiste familieprofiel. Daardoor is er geen aparte plugin of YAML per
 model nodig.
 
+Sommige RS485-naar-TCP-gateways wisselen de bytes van elk 16-bit register. Dan
+leest device type `0x0005` in plaats van `0x0500`. De plugin detecteert dat,
+corrigeert alle registers en werkt daarna normaal. Wijkt alleen het device type
+af, dan herstelt de plugin alleen de familie en laat de rest ongemoeid.
+
 | Transport | Gebruik |
 |---|---|
 | `modbus_tcp` | RS485-naar-TCP-gateway, poort 502. Aanbevolen productieroute. |

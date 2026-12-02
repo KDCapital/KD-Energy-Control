@@ -27,6 +27,7 @@ from hems.plugins.deye.identity import (
     FAMILY_3PH_LV,
     DeyeIdentity,
     read_identity,
+    read_identity_auto,
 )
 from hems.plugins.deye.plugin import PLUGIN
 from hems.plugins.deye.profiles import (
@@ -37,7 +38,12 @@ from hems.plugins.deye.profiles import (
     profile_for_device_type,
     profile_for_id,
 )
-from hems.plugins.deye.transports import DeyeTransport, DeyeTransportError
+from hems.plugins.deye.transports import (
+    ByteSwapTransport,
+    DeyeTransport,
+    DeyeTransportError,
+    swap_word,
+)
 
 
 class FakeTransport(DeyeTransport):
@@ -434,3 +440,66 @@ def test_plugin_configure_config_sets_battery_and_ct() -> None:
     assert grid.id == "grid_deye"
     PLUGIN.configure_config(config, {**options, "ct_as_grid_meter": False}, "deye")
     assert not any(asset.kind is AssetKind.GRID_METER for asset in config.assets)
+
+
+def _byte_swapped(registers: dict[int, int]) -> dict[int, int]:
+    return {address: swap_word(value) for address, value in registers.items()}
+
+
+@pytest.mark.asyncio
+async def test_identity_auto_detects_byte_swapping_gateway() -> None:
+    transport = FakeTransport(_byte_swapped(base_registers()))
+    identity = await read_identity_auto(transport)
+    assert identity.family == FAMILY_3PH_LV
+    assert identity.byte_swap is True
+    assert identity.rated_power_w == 12000.0
+    assert identity.allow_remote is True
+    assert identity.grid_relay_closed is True
+    wrapped = ByteSwapTransport(transport)
+    assert (await wrapped.read_holding(0, 1))[0] == 0x0500
+
+
+@pytest.mark.asyncio
+async def test_identity_auto_fixes_only_device_type_when_rest_is_normal() -> None:
+    registers = base_registers()
+    registers[0] = 0x0005  # alleen device type byte-swapped
+    identity = await read_identity_auto(FakeTransport(registers))
+    assert identity.family == FAMILY_3PH_LV
+    assert identity.byte_swap is False
+    assert identity.rated_power_w == 12000.0
+    assert "SUN-12K-SG05LP3" in identity.model_label
+
+
+@pytest.mark.asyncio
+async def test_read_only_adapter_handles_byte_swapped_gateway() -> None:
+    registers = base_registers()
+    registers.update({588: 55, 590: 0, 672: 1200})
+    transport = FakeTransport(_byte_swapped(registers))
+    adapter_config = AdapterConfig(
+        id="deye",
+        type="deye",
+        enabled=True,
+        options={
+            "host": "192.0.2.10",
+            "transport": "modbus_tcp",
+            "port": 502,
+            "control_enabled": False,
+        },
+    )
+    assets = PLUGIN.default_assets(type("Device", (), {"product": "SUN-12K-SG05LP3"})())
+    adapter = DeyeAdapter(adapter_config, assets)
+    adapter._transport = transport
+    adapter._transport_started = True
+    await adapter.start()
+    try:
+        for _ in range(30):
+            if adapter._last_ok is not None:
+                break
+            await asyncio.sleep(0.05)
+        snapshot = await adapter.read()
+        battery = next(state for state in snapshot.states if state.kind is AssetKind.BATTERY)
+        assert battery.soc_pct == 55
+        assert adapter._byte_swap is True
+        assert transport.writes == []
+    finally:
+        await adapter.stop()

@@ -100,6 +100,12 @@ batterij-ingangen`. Voorbeeld: `0x0500`, generatie 5, 12 000 W, 2 MPPT,
 `Deye 3-fase LV 12 kW (SG04/SG05)` en gebruikt hij het familieprofiel. Dat is
 voor de besturing voldoende; de registers zijn familiegebonden, niet SKU-gebonden.
 
+Sommige RS485-naar-TCP-gateways byte-swappen elk 16-bit register; dan leest
+device type `0x0005` in plaats van `0x0500`. De plugin probeert beide
+interpretaties, controleert het nominale vermogen en corrigeert alle registers
+als de gateway inderdaad byte-swapt. Wijkt alleen het device type af, dan wordt
+alleen de familie hersteld.
+
 ### 2.2 Familieprofielen
 
 ```

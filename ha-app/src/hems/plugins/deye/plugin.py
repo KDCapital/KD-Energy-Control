@@ -21,7 +21,7 @@ from .adapter import DeyeAdapter
 from .identity import (
     ALLOW_REMOTE_REGISTER,
     GRID_RELAY_REGISTER,
-    read_identity,
+    read_identity_auto,
 )
 from .profiles import (
     build_read_blocks,
@@ -32,7 +32,7 @@ from .profiles import (
     profile_for_id,
     profile_models,
 )
-from .transports import ModbusTcpTransport, SolarmanV5Transport
+from .transports import ByteSwapTransport, ModbusTcpTransport, SolarmanV5Transport
 
 logger = logging.getLogger(__name__)
 
@@ -163,7 +163,9 @@ class DeyePlugin(DevicePlugin):
         transport = _transport(options)
         try:
             await transport.start()
-            identity = await read_identity(transport)
+            identity = await read_identity_auto(transport)
+            if identity.byte_swap:
+                transport = ByteSwapTransport(transport)
             profile = _select_profile(options, identity)
             if profile is None:
                 return {

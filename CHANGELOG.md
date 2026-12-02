@@ -12,6 +12,8 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
   firmware, rated power, MPPT/fases, batterij-ingangen en generatie) en kiest
   automatisch het familieprofiel. Eén plugin dekt daarmee meerdere modellen en
   firmwareversies.
+- Byte-swap-detectie: gateways die elk 16-bit register byte-swappen (device type
+  `0x0005` in plaats van `0x0500`) worden automatisch gecorrigeerd.
 - Beide transporten: Modbus TCP (RS485-gateway, 502) en Solarman V5 (dongle,
   8899).
 - Setupwizardvelden voor batterijcapaciteit, max. laad-/ontlaadvermogen,

@@ -31,7 +31,10 @@ Of via Solarman V5:
 
 Controleer:
 
-- device type (`0x0500` = 3-fase LV, `0x0600/0601` = 3-fase HV);
+- device type (`0x0500` = 3-fase LV, `0x0600/0601` = 3-fase HV). Leest de
+  gateway `0x0005`, dan byte-swapt hij; de plugin detecteert en corrigeert dat
+  automatisch. Controleer in dat geval ook of de waarden kloppen; zo niet, zet
+  byte/word swap in de gateway uit;
 - rated power, MPPT/fases en batterij-ingangen;
 - `allow_remote` en `grid_relay` (bit 2);
 - PV-, net- en batterijwaarden tegen het display;

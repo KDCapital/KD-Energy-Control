@@ -23,6 +23,12 @@ def encode_register(value: int) -> int:
     return int(value) & 0xFFFF
 
 
+def swap_word(value: int) -> int:
+    """Wissel de twee bytes van één 16-bit register."""
+    raw = int(value) & 0xFFFF
+    return ((raw & 0xFF) << 8) | ((raw >> 8) & 0xFF)
+
+
 def _is_illegal_function(exc: BaseException | str) -> bool:
     """Alleen bij een echte 'illegal function' mag FC06 als fallback."""
     text = str(exc).lower()
@@ -269,3 +275,28 @@ class ModbusTcpTransport(DeyeTransport):
         if client is not None:
             with contextlib.suppress(Exception):
                 client.close()
+
+
+class ByteSwapTransport(DeyeTransport):
+    """Wrapper voor gateways die elke 16-bit register byte-swappen.
+
+    Sommige RS485-naar-TCP-adapters staan op "byte swap" of "word swap".
+    Daardoor leest register 0 bijvoorbeeld 0x0005 in plaats van 0x0500. Deze
+    wrapper draait elke 16-bit waarde terug, zowel bij lezen als schrijven.
+    """
+
+    def __init__(self, inner: DeyeTransport) -> None:
+        self.inner = inner
+
+    async def start(self) -> None:
+        await self.inner.start()
+
+    async def close(self) -> None:
+        await self.inner.close()
+
+    async def read_holding(self, address: int, count: int = 1) -> list[int]:
+        values = await self.inner.read_holding(address, count)
+        return [swap_word(value) for value in values]
+
+    async def write_registers(self, address: int, values: list[int]) -> None:
+        await self.inner.write_registers(address, [swap_word(value) for value in values])

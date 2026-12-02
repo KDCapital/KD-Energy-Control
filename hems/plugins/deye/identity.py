@@ -13,10 +13,10 @@ familiegebonden, niet SKU-gebonden.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
-from .transports import DeyeTransport, DeyeTransportError
+from .transports import DeyeTransport, DeyeTransportError, swap_word
 
 # Device types uit de officiële documentatie.
 DEVICE_TYPE_SINGLE_PHASE = 0x0300
@@ -121,6 +121,7 @@ class DeyeIdentity:
     grid_relay_closed: bool | None = None
     family: str = FAMILY_UNSUPPORTED
     model_label: str = "Deye"
+    byte_swap: bool = False
     raw: dict[int, int] = field(default_factory=dict)
 
     @property
@@ -158,12 +159,18 @@ class DeyeIdentity:
             "grid_standard": self.grid_standard,
             "allow_remote": self.allow_remote,
             "grid_relay_closed": self.grid_relay_closed,
+            "byte_swap": self.byte_swap,
             "control_ready": self.control_ready,
         }
 
 
 async def _read_chunked(
-    transport: DeyeTransport, start: int, count: int, chunk: int = IDENTITY_CHUNK
+    transport: DeyeTransport,
+    start: int,
+    count: int,
+    chunk: int = IDENTITY_CHUNK,
+    *,
+    swap: bool = False,
 ) -> dict[int, int]:
     raw: dict[int, int] = {}
     offset = 0
@@ -175,14 +182,20 @@ async def _read_chunked(
                 f"identiteitsblok {start + offset} gaf {len(values)} registers, verwacht {size}"
             )
         for index, value in enumerate(values):
-            raw[start + offset + index] = int(value)
+            word = int(value)
+            raw[start + offset + index] = swap_word(word) if swap else word
         offset += size
     return raw
 
 
-async def read_identity(transport: DeyeTransport) -> DeyeIdentity:
+async def read_identity(transport: DeyeTransport, *, swap: bool = False) -> DeyeIdentity:
     """Lees de identiteit. Gooit alleen bij een mislukte 0-59-read."""
-    raw = await _read_chunked(transport, IDENTITY_BLOCK_START, IDENTITY_BLOCK_COUNT)
+    raw = await _read_chunked(
+        transport,
+        IDENTITY_BLOCK_START,
+        IDENTITY_BLOCK_COUNT,
+        swap=swap,
+    )
 
     def reg(address: int, default: int = 0) -> int:
         return int(raw.get(address, default) or 0)
@@ -190,16 +203,22 @@ async def read_identity(transport: DeyeTransport) -> DeyeIdentity:
     allow_remote: bool | None = None
     try:
         values = await transport.read_holding(ALLOW_REMOTE_REGISTER, 1)
-        allow_remote = ((int(values[0]) >> ALLOW_REMOTE_SHIFT) & ALLOW_REMOTE_MASK) == ALLOW_REMOTE_MASK
-        raw[ALLOW_REMOTE_REGISTER] = int(values[0])
+        word = int(values[0])
+        if swap:
+            word = swap_word(word)
+        allow_remote = ((word >> ALLOW_REMOTE_SHIFT) & ALLOW_REMOTE_MASK) == ALLOW_REMOTE_MASK
+        raw[ALLOW_REMOTE_REGISTER] = word
     except Exception:
         allow_remote = None
 
     grid_relay_closed: bool | None = None
     try:
         values = await transport.read_holding(GRID_RELAY_REGISTER, 1)
-        grid_relay_closed = bool(int(values[0]) & GRID_RELAY_MASK)
-        raw[GRID_RELAY_REGISTER] = int(values[0])
+        word = int(values[0])
+        if swap:
+            word = swap_word(word)
+        grid_relay_closed = bool(word & GRID_RELAY_MASK)
+        raw[GRID_RELAY_REGISTER] = word
     except Exception:
         grid_relay_closed = None
 
@@ -241,5 +260,47 @@ async def read_identity(transport: DeyeTransport) -> DeyeIdentity:
         grid_relay_closed=grid_relay_closed,
         family=family,
         model_label=label,
+        byte_swap=swap,
         raw=raw,
+    )
+
+
+def _plausible_rated_power(value: float) -> bool:
+    return 1000.0 <= value <= 200000.0
+
+
+async def read_identity_auto(transport: DeyeTransport) -> DeyeIdentity:
+    """Lees de identiteit en corrigeer een byte-swappende gateway.
+
+    Sommige RS485-naar-TCP-adapters wisselen de bytes van elk 16-bit register.
+    Dan leest device type 0x0005 in plaats van 0x0500. We proberen beide
+    interpretaties en gebruiken de variant met een plausibel nominaal vermogen.
+    Als alleen het device type afwijkend is, wordt alleen de familie hersteld en
+    blijven de overige registers ongewijzigd.
+    """
+    direct = await read_identity(transport)
+    if direct.family != FAMILY_UNSUPPORTED:
+        return direct
+    try:
+        swapped = await read_identity(transport, swap=True)
+    except Exception:
+        return direct
+    if swapped.family == FAMILY_UNSUPPORTED:
+        return direct
+    if _plausible_rated_power(swapped.rated_power_w):
+        return swapped
+    label = derive_model_label(
+        device_type=swapped.device_type,
+        generation=direct.generation,
+        rated_power_w=direct.rated_power_w,
+        mppt_count=direct.mppt_count,
+        phases=direct.phases,
+        battery_inputs=direct.battery_inputs,
+    )
+    return replace(
+        direct,
+        device_type=swapped.device_type,
+        family=swapped.family,
+        model_label=label,
+        byte_swap=False,
     )

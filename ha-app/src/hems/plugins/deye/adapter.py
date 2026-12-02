@@ -26,7 +26,7 @@ from ...core.domain import (
 )
 from ...core.timeutil import DEFAULT_TZ, UTC
 from .control import ControlState, DeyeRemoteController
-from .identity import DeyeIdentity, read_identity
+from .identity import DeyeIdentity, read_identity_auto
 from .profiles import (
     FamilyProfile,
     ReadBlock,
@@ -38,6 +38,7 @@ from .profiles import (
     profile_for_id,
 )
 from .transports import (
+    ByteSwapTransport,
     DeyeTransport,
     DeyeTransportError,
     ModbusTcpTransport,
@@ -95,6 +96,7 @@ class DeyeAdapter(Adapter):
         self._last_identity_at: datetime | None = None
         self._last_warnings: list[str] = []
         self._stale_remote_checked = False
+        self._byte_swap = False
 
     def _build_transport(self) -> DeyeTransport:
         if self.transport_name in {"solarman_v5", "solarman"}:
@@ -252,7 +254,10 @@ class DeyeAdapter(Adapter):
         ):
             return
         async with self._io_lock:
-            identity = await read_identity(self._transport)
+            identity = await read_identity_auto(self._transport)
+            if identity.byte_swap and not isinstance(self._transport, ByteSwapTransport):
+                self._transport = ByteSwapTransport(self._transport)
+                self._byte_swap = True
             if not self._stale_remote_checked:
                 with contextlib.suppress(Exception):
                     current = await self._transport.read_holding(1100, 1)
@@ -563,6 +568,7 @@ class DeyeAdapter(Adapter):
                 "last_read_at": self._last_ok.isoformat() if self._last_ok else None,
                 "read_only": not self.control_enabled,
                 "stale_remote_checked": self._stale_remote_checked,
+                "byte_swap": self._byte_swap,
                 "identity": self._identity.as_dict() if self._identity else None,
                 "control": (
                     controller.status()
