@@ -136,16 +136,14 @@ class DeyeIdentity:
     def control_ready(self) -> bool:
         """Remote Mode mag als de hardware het toestaat of niet te lezen is.
 
-        ``Allow_Remote`` (228) is een aparte toestemmingsbit. Op sommige
-        firmware/gateways is 228 niet leesbaar; dan blokkeren we Remote Mode
-        niet vooraf, maar proberen we 1100 en bewaakt de effectiviteitsmonitor
-        het resultaat. Is 228 wél leesbaar en uit, dan weigeren we.
+        ``Allow_Remote`` (228) wordt niet als harde blokkade gebruikt. De
+        praktijktest laat zien dat 1100 ook werkt wanneer 228 op 10 staat; de
+        effectiviteitsmonitor bewaakt het resultaat.
         """
-        return (
-            self.supports_remote
-            and self.allow_remote is not False
-            and self.grid_relay_closed is True
-        )
+        # Allow_Remote (228) is in de praktijk geen harde voorwaarde: de
+        # Remote Mode via 1100 werkt ook wanneer 228 op 10 staat. We gebruiken
+        # 228 alleen als diagnostische waarde en proberen 1100 altijd.
+        return self.supports_remote and self.grid_relay_closed is True
 
     def as_dict(self) -> dict[str, Any]:
         return {

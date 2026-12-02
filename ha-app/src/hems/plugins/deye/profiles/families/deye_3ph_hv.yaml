@@ -45,6 +45,8 @@ points:
   - {key: limit_control, address: 142, data_type: uint16, role: system, kind: status}
   - {key: solar_sell, address: 145, data_type: uint16, role: system, kind: status}
   - {key: tou_enabled, address: 146, data_type: uint16, role: system, kind: status}
+  - {key: grid_charge_enable, address: 130, data_type: uint16, role: system, kind: status}
+  - {key: grid_charge_current, address: 128, data_type: uint16, unit: A, role: battery, kind: current}
   - {key: max_charge_current, address: 108, data_type: uint16, unit: A, role: battery, kind: current}
   - {key: max_discharge_current, address: 109, data_type: uint16, unit: A, role: battery, kind: current}
   - {key: charge_current_limit, address: 212, data_type: uint16, unit: A, role: battery, kind: current}

@@ -262,10 +262,10 @@ async def test_controller_arm_and_charge_mapping() -> None:
     await controller.start()
     outcome = await controller.set_power(3600, source=ControlSource.OPTIMIZER, reason="test")
     assert outcome.ok is True
-    assert transport.written(1101) == [120]
-    assert transport.written(1104) == [1]
+    assert transport.written(1101) == [120, 120]
+    assert set(transport.written(1104)) == {1}
     assert 1105 in [start for start, _ in transport.writes]
-    assert 1110 in [start for start, _ in transport.writes]
+    assert 1110 not in [start for start, _ in transport.writes]
     # Eerste laadstap is conservatief 300 W: -25 (0,1% van 12 kW).
     assert transport.written_signed(1109)[-1] == -25
     await controller.stop(release=True)
@@ -302,6 +302,21 @@ def test_control_ready_when_allow_remote_is_unreadable() -> None:
         grid_relay_closed=True,
     )
     assert identity.control_ready is True
+    disabled = DeyeIdentity(
+        device_type=0x0500,
+        protocol_version=0x0504,
+        serial="AH12345678",
+        rated_power_w=12000,
+        mppt_count=2,
+        phases=3,
+        battery_inputs=1,
+        generation=5,
+        family=FAMILY_3PH_LV,
+        model_label="SUN-12K-SG05LP3",
+        allow_remote=False,
+        grid_relay_closed=True,
+    )
+    assert disabled.control_ready is True
 
 
 @pytest.mark.asyncio
@@ -315,12 +330,13 @@ async def test_controller_allows_unknown_allow_remote() -> None:
 
 
 @pytest.mark.asyncio
-async def test_controller_refuses_without_allow_remote() -> None:
+async def test_controller_attempts_without_allow_remote() -> None:
     controller, transport, _ = _controller(allow_remote=False)
     await controller.start()
-    outcome = await controller.set_power(1000)
-    assert outcome.ok is False
-    assert transport.writes == []
+    outcome = await controller.set_power(0)
+    assert outcome.ok is True
+    assert transport.written(1100)[-1] == 1
+    await controller.release()
 
 
 @pytest.mark.asyncio

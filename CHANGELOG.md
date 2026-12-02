@@ -3,6 +3,25 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.29.5] — 2026-12-02
+
+### Opgelost
+
+- Deye Remote Mode: de arm-sequentie schrijft nu eerst 1100 en daarna
+  opnieuw 1101/1104/1105/1109. Sommige firmware negeert 1104/1105/1109
+  zolang 1100 nog 0 is; daardoor kon de batterij naar lokale regeling
+  terugvallen ondanks een geslaagde `SET_POWER`.
+- De Deye-test leest na elke stap de registers direct uit in plaats van de
+  poll-cache, zodat de gemeten laad-/ontlaadwaarde bij de stap hoort.
+- Deye gebruikt nu `1105=2` (pure vermogenssturing) voor laden en ontladen in
+  plaats van `1105=5` (power+SOC). De SOC-bewaking gebeurt in software; op de
+  geteste firmware bleek mode 5 laadopdrachten niet betrouwbaar toe te passen.
+- `Allow_Remote` (228) is niet langer een harde blokkade. De plugin probeert
+  1100 altijd en laat de effectiviteitsmonitor het resultaat bewaken.
+- De Deye-diagnostiek leest nu ook `130` (netladen aan/uit) en `128`
+  (netlaadstroom). De test meldt wanneer een laadtest niet kan omdat er geen
+  PV-overschot is en netladen uit staat.
+
 ## [1.29.4] — 2026-12-02
 
 ### Toegevoegd

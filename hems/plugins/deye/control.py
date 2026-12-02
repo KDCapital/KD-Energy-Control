@@ -381,10 +381,6 @@ class DeyeRemoteController:
             return "Deye-besturing staat uit (control_enabled=false)"
         if self.profile.control is None:
             return "Dit profiel ondersteunt geen Remote Mode"
-        if self.identity.allow_remote is False:
-            return "Allow_Remote staat uit (register 228, bits 14-15); zet Remote Control aan in het omvormermenu"
-        if self.identity.allow_remote is None:
-            return "Allow_Remote (228) is niet leesbaar; Remote Mode wordt geprobeerd"
         if self.identity.grid_relay_closed is not True:
             return "Netrelais open (off-grid) of onbekend; Remote Mode is niet beschikbaar"
         if self.rated_power_w <= 1:
@@ -427,6 +423,7 @@ class DeyeRemoteController:
 
     async def _set_hold(self, reason: str) -> None:
         async with self.lock:
+            await self._write(1104, self.control.side_battery, reason=reason)
             if self._last_pct != 0:
                 await self._write(1109, 1, reason=reason)
                 await self._write(1109, 0, reason=reason)
@@ -445,10 +442,12 @@ class DeyeRemoteController:
         if pct == 0:
             await self._set_hold(reason)
             return
-        soc_target = int(_clamp(self.max_soc_pct * self.control.soc_scale, 0, 1000))
         async with self.lock:
-            await self._write(1105, self.control.strategy_power_soc, reason=reason)
-            await self._write(1110, soc_target, reason=reason)
+            await self._write(1104, self.control.side_battery, reason=reason)
+            # Pure power mode (2). Mode 5 (power+SOC) bleek op deze firmware
+            # laadopdrachten niet betrouwbaar toe te passen; de SOC-bewaking
+            # doen we in software.
+            await self._write(1105, self.control.strategy_power, reason=reason)
             await self._write(1109, pct, reason=reason)
         self._last_pct = pct
         self._last_direction = "charge"
@@ -462,10 +461,9 @@ class DeyeRemoteController:
         if pct == 0:
             await self._set_hold(reason)
             return
-        soc_target = int(_clamp(self.reserve_soc_pct * self.control.soc_scale, 0, 1000))
         async with self.lock:
-            await self._write(1105, self.control.strategy_power_soc, reason=reason)
-            await self._write(1110, soc_target, reason=reason)
+            await self._write(1104, self.control.side_battery, reason=reason)
+            await self._write(1105, self.control.strategy_power, reason=reason)
             await self._write(1109, pct, reason=reason)
         self._last_pct = pct
         self._last_direction = "discharge"
@@ -563,14 +561,19 @@ class DeyeRemoteController:
         self._last_written.clear()
         try:
             async with self.lock:
+                # Watchdog eerst (veiligheid), daarna Remote Mode aan en de
+                # control-registers opnieuw schrijven. Sommige firmware negeert
+                # 1104/1105/1109 zolang 1100 nog 0 is; daarom staan ze hier
+                # bewust na 1100 en met always=True.
                 await self._write(1101, self.watchdog_s, always=True)
-                await self._write(1104, self.control.side_battery)
-                await self._write(1105, self.control.strategy_power)
+                await self._write(1100, self.control.remote_mode_value, always=True)
+                await self._write(1101, self.watchdog_s, always=True)
+                await self._write(1104, self.control.side_battery, always=True)
+                await self._write(1105, self.control.strategy_power, always=True)
                 # Wiggle: een achtergebleven 1109-waarde kan anders blijven
                 # hangen op firmware met een setpoint-latch.
-                await self._write(1109, 1)
-                await self._write(1109, 0)
-                await self._write(1100, self.control.remote_mode_value, always=True)
+                await self._write(1109, 1, always=True)
+                await self._write(1109, 0, always=True)
             await asyncio.sleep(SETTLE_S)
             with contextlib.suppress(Exception):
                 await self.transport.read_holding(self.control.enabled_register, 1)

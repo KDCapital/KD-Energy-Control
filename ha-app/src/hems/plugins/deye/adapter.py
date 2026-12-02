@@ -603,6 +603,9 @@ class DeyeAdapter(Adapter):
                 raise ValueError(
                     "Remote Mode niet gereed: netrelais open/onbekend of Allow_Remote ontbreekt"
                 )
+            fresh = await self._read_values_once()
+            if fresh:
+                self._values = fresh
             soc = self._values.get("battery_soc")
             if soc is None or not 15.0 <= float(soc) <= 85.0:
                 raise ValueError(f"Batterij-SOC {soc} buiten 15-85%; test geweigerd")
@@ -632,15 +635,35 @@ class DeyeAdapter(Adapter):
                 await asyncio.sleep(settle_s)
                 charge = await controller.set_power(power, reason="Deye-test laden")
                 await asyncio.sleep(duration)
+                charge_values = await self._read_values_once()
+                if charge_values:
+                    self._values = charge_values
                 charge_measured = float(self._values.get("battery_power") or 0.0)
                 await controller.set_power(0, reason="Deye-test hold")
                 await asyncio.sleep(settle_s)
                 discharge = await controller.set_power(-power, reason="Deye-test ontladen")
                 await asyncio.sleep(duration)
+                discharge_values = await self._read_values_once()
+                if discharge_values:
+                    self._values = discharge_values
                 discharge_measured = float(self._values.get("battery_power") or 0.0)
                 await controller.set_power(0, reason="Deye-test hold")
                 charge_ok = bool(charge.ok and charge_measured > 50.0)
                 discharge_ok = bool(discharge.ok and discharge_measured < -50.0)
+                pv_power = sum(
+                    float(self._values.get(key) or 0.0)
+                    for key in ("pv1_power", "pv2_power", "pv3_power", "pv4_power")
+                )
+                grid_charge = self._values.get("grid_charge_enable")
+                if charge_ok and discharge_ok:
+                    message = "Remote Mode werkt: laden en ontladen gevolgd"
+                elif not charge_ok and pv_power < power and (grid_charge or 0) == 0:
+                    message = (
+                        "Remote Mode werkt voor ontladen; laadtest niet uitvoerbaar: "
+                        "geen PV-overschot en netladen staat uit (130=0)."
+                    )
+                else:
+                    message = "Remote Mode volgde het setpoint niet volledig"
                 result.update(
                     {
                         "ok": charge_ok and discharge_ok,
@@ -655,11 +678,9 @@ class DeyeAdapter(Adapter):
                             "measured_w": discharge_measured,
                         },
                         "grid_power_w": self._values.get("grid_power"),
-                        "message": (
-                            "Remote Mode werkt: laden en ontladen gevolgd"
-                            if charge_ok and discharge_ok
-                            else "Remote Mode volgde het setpoint niet volledig"
-                        ),
+                        "pv_power_w": pv_power,
+                        "grid_charge_enable": grid_charge,
+                        "message": message,
                     }
                 )
                 return result
@@ -668,6 +689,32 @@ class DeyeAdapter(Adapter):
                     await controller.release()
                 with contextlib.suppress(Exception):
                     await controller.stop(release=False)
+
+    async def _read_values_once(self) -> dict[str, float]:
+        """Lees de profielpunten direct, zonder op de poll-lus te wachten."""
+        if not self._points or not self._blocks:
+            return {}
+        raw: dict[int, int] = {}
+        async with self._io_lock:
+            for block in self._blocks:
+                values = await self._transport.read_holding(block.start, block.count)
+                for offset, value in enumerate(values):
+                    raw[block.start + offset] = int(value)
+            if self._profile is not None and not self._profile.high_words_required:
+                for high_address in high_addresses(self._points):
+                    with contextlib.suppress(Exception):
+                        high = await self._transport.read_holding(high_address, 1)
+                        raw[high_address] = int(high[0])
+            for address in (228, 552):
+                with contextlib.suppress(Exception):
+                    register_values = await self._transport.read_holding(address, 1)
+                    raw[address] = int(register_values[0])
+        decoded = decode_points(self._points, raw)
+        if 228 in raw:
+            decoded["allow_remote"] = float(raw[228])
+        if 552 in raw:
+            decoded["grid_relay"] = float(raw[552])
+        return decoded
 
     async def read_register_block(self, address: int, count: int) -> list[int]:
         if not 0 <= address <= 65535 or not 1 <= count <= 125:
@@ -684,7 +731,7 @@ class DeyeAdapter(Adapter):
         if self._identity is None:
             return "identiteit nog niet gelezen"
         if self._identity.allow_remote is False:
-            return "Allow_Remote staat uit (register 228, bits 14-15)"
+            return "Allow_Remote staat op 10; Remote Mode wordt geprobeerd"
         if self._identity.allow_remote is None:
             return "Allow_Remote (228) is niet leesbaar; Remote Mode wordt geprobeerd"
         if self._identity.grid_relay_closed is not True:

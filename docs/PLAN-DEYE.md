@@ -34,9 +34,9 @@ De belangrijkste punten:
 | Firmware | 010–019 (MCU, control panel, comm panel) | lezen en tonen; niet als harde drempel gebruiken |
 | Remote mode | 1100: 0=uit, 1/2/3=remote mode 1/2/3 | standaard 1; op hardware verifiëren |
 | Watchdog | 1101: 10–18000 s, 0xFFFF=uit | 120 s gebruiken |
-| Battery side | 1104=1; 1105=2 power, 3 SOC, 4 V+I, 5 power+SOC | 2 voor hold, 5 voor charge/discharge |
+| Battery side | 1104=1; 1105=2 power, 3 SOC, 4 V+I, 5 power+SOC | in de implementatie 2 (pure power); SOC in software |
 | Power/SOC | 1109 −1200..+1200 (0,1%), 1110 0..1000 (0,1%) | zoals gepland; het tabelbereik [0,3] bij 1105 lijkt een typefout |
-| Allow_Remote | register 228, bits 14–15: 11=enable, 10=disable | **verplichte preflight-check**; zonder dit wordt Remote Mode mogelijk genegeerd |
+| Allow_Remote | register 228, bits 14–15: 11=enable, 10=disable | diagnostisch; 1100 wordt altijd geprobeerd, effectiviteitsmonitor bewaakt |
 | Netrelais | 552 bit2 = grid relay | betrouwbare off-grid-detectie |
 | Accu-stroomlimieten | 212=charge current limiting, 213=discharge current limiting (1 A); 218/219 off-grid | optioneel als extra bovengrens; niet 211/212 hardcoden |
 | 32-bit AC | 622–625/633–636/650–653 zijn low words; 687–699 high words | voor brede/HV-modellen 32-bit decoderen, met fallback |
@@ -181,8 +181,8 @@ De zes Gemini-modi blijven een **interne vertaling**:
 
 | EMS | Deye |
 |---|---|
-| `SET_POWER > 0` | 1104=1, 1105=5, 1110=max_soc, 1109=−pct |
-| `SET_POWER < 0` | 1104=1, 1105=5, 1110=reserve, 1109=+pct |
+| `SET_POWER > 0` | 1104=1, 1105=2, 1109=−pct |
+| `SET_POWER < 0` | 1104=1, 1105=2, 1109=+pct |
 | `SET_POWER == 0` | 1105=2, 1109=0 (wiggle) |
 | release | 1109=0, 1100=0 |
 
@@ -264,8 +264,8 @@ control:
 
 Voor de eerste write:
 
-1. Lees 000–059 en 228; bepaal familie en `Allow_Remote`.
-2. Als `Allow_Remote` (228 bits 14–15) niet `11` is: **geen controle**.
+1. Lees 000–059 en 228; bepaal familie en `Allow_Remote` (diagnostisch).
+2. `Allow_Remote` is geen harde blokkade: probeer 1100 en bewaak het effect.
    De eindgebruiker moet Remote Control in het omvormermenu aanzetten.
 3. Lees 552; als bit2 (grid relay) open is: off-grid → geen writes.
 4. Lees 141/142/145/146 en toon de werkmodus. Standaard zero export blijft
@@ -294,9 +294,9 @@ ruwe registers.
 
 **Hold:** `1109=0` (wiggle 1→0 als vorige ≠ 0), daarna `1105=2`.
 
-**Charge:** `1105=5`, `1110=max_soc*10`, `1109=−round(W/P*1000)`.
+**Charge:** `1105=2`, `1109=−round(W/P*1000)`.
 
-**Discharge:** `1105=5`, `1110=reserve*10`, `1109=+round(W/P*1000)`.
+**Discharge:** `1105=2`, `1109=+round(W/P*1000)`.
 
 **Release:** `1109=0` (wiggle), `1100=0`. Geen `1101=65535`, geen `1104=0`,
 geen TOU.

@@ -147,12 +147,12 @@ De wizard vraagt om:
 ### Besturing
 
 Batterijbesturing is opt-in en gebruikt Remote Mode (1100-1110), niet de
-TOU-registers. De plugin schrijft uitsluitend 1100, 1101, 1104, 1105, 1109 en
-1110 en zet de watchdog vóór het activeren. `Allow_Remote` (register 228, bits
-14-15) is een aparte toestemmingsbit: staat die leesbaar op `10`, dan weigert de
-plugin te sturen. Is 228 niet leesbaar, dan probeert de plugin Remote Mode
-alsnog en bewaakt de effectiviteitsmonitor het resultaat. `1100` blijft de
-daadwerkelijke Remote-Mode-activatie; `228` is alleen de voorwaarde.
+TOU-registers. De plugin schrijft uitsluitend 1100, 1101, 1104, 1105 en 1109
+en zet de watchdog vóór het activeren. `Allow_Remote` (register 228, bits
+14-15) wordt als diagnostische waarde gelezen, maar is geen harde blokkade: de
+plugin probeert `1100` altijd en bewaakt met de effectiviteitsmonitor of de
+batterij het setpoint volgt. `1100` blijft de daadwerkelijke
+Remote-Mode-activatie; `228` is alleen de toestemmingsbit.
 
 De standaardwerkmodus is zero export. De plugin laat 141/142/145/146 ongemoeid
 en gebruikt een gesloten laadlimiter op het gemeten netvermogen om netladen te
