@@ -173,14 +173,17 @@ en de control-status. Met **Ruwe data** en
 `POST /api/diagnostics/{adapter_id}/registers` kunnen registerblokken worden
 uitgelezen. Er is geen schrijf-API voor ruwe registers.
 
-In **Ruwe data** staan voor Deye twee knoppen:
+In **Ruwe data** staan voor Deye drie testknoppen:
 
-- **Allow_Remote aanzetten** — leest 228, zet bits 14-15 op `11`, behoudt de
-  lagere bits en leest terug;
-- **Test hold**, **Test laden** en **Test ontladen** — losse tests van
-  ongeveer 10 seconden met automatische release. Ze vereisen dat
-  batterijbesturing uit staat en tonen het resultaat als JSON, inclusief
-  `grid_charge_enable` en `pv_power_w`.
+- **Test hold**, **Test laden** en **Test ontladen** — losse tests met
+  automatische release. Ze vereisen dat batterijbesturing uit staat en tonen
+  het resultaat als JSON, inclusief `grid_charge_enable`, `pv_power_w` en
+  `grid_charge_current`.
+
+`Allow_Remote` (228) staat alleen nog als diagnostische waarde in de ruwe
+data. Er is geen harde blokkade en geen knop meer voor; de plugin probeert
+1100 altijd. Voor andere firmware kan 228 via de probe
+(`--set-allow-remote`) of de API nog steeds gezet worden.
 
 ## HomeWizard P1-plugin
 

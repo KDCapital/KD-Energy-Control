@@ -3,6 +3,18 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.29.9] — 2026-12-02
+
+### Gewijzigd
+
+- `Allow_Remote` (register 228) is definitief alleen diagnostisch. De plugin
+  blokkeert Remote Mode er niet meer op, toont geen waarschuwing meer in de
+  preview en de knop **Allow_Remote aanzetten** is uit de UI verwijderd.
+  De testmethoden forceren 228 niet meer.
+- De API-actie `allow_remote` en de probe-optie `--set-allow-remote` blijven
+  beschikbaar voor firmware waar 228 wél nodig is, maar zijn niet meer nodig
+  voor normaal gebruik.
+
 ## [1.29.8] — 2026-12-02
 
 ### Opgelost

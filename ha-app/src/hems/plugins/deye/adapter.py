@@ -590,7 +590,6 @@ class DeyeAdapter(Adapter):
         power_w: float = 300.0,
         duration_s: float = 8.0,
         settle_s: float = 2.0,
-        force_allow_remote: bool = True,
     ) -> dict[str, Any]:
         """Korte hold/laad/ontlaadtest met automatische release.
 
@@ -606,7 +605,7 @@ class DeyeAdapter(Adapter):
         if self._last_ok is None:
             raise ValueError("Deye heeft nog geen telemetrie gelezen")
         async with self._test_lock:
-            identity = replace(self._identity, allow_remote=True) if force_allow_remote else self._identity
+            identity = self._identity
             if identity.control_ready is not True:
                 raise ValueError(
                     "Remote Mode niet gereed: netrelais open/onbekend of Allow_Remote ontbreekt"
@@ -749,7 +748,6 @@ class DeyeAdapter(Adapter):
         power_w: float = 300.0,
         duration_s: float = 8.0,
         settle_s: float = 2.0,
-        force_allow_remote: bool = True,
     ) -> dict[str, Any]:
         """Losse hold-, laad- of ontlaadtest met automatische release."""
         if action not in {"hold", "charge", "discharge"}:
@@ -763,7 +761,7 @@ class DeyeAdapter(Adapter):
         if self._last_ok is None:
             raise ValueError("Deye heeft nog geen telemetrie gelezen")
         async with self._test_lock:
-            identity = replace(self._identity, allow_remote=True) if force_allow_remote else self._identity
+            identity = self._identity
             if identity.control_ready is not True:
                 raise ValueError("Remote Mode niet gereed: netrelais open/onbekend")
             fresh = await self._read_values_once()

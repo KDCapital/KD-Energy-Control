@@ -1332,7 +1332,6 @@ async function openDiagnostics(adapterId) {
 
 function bindDeyeActions() {
   const actions = {
-    diagDeyeAllow: "allow_remote",
     diagDeyeHold: "hold",
     diagDeyeCharge: "charge",
     diagDeyeDischarge: "discharge",
@@ -1359,7 +1358,7 @@ async function runDeyeAction(action) {
     discharge: "Ontlaadtest bezig…",
   };
   if (!confirm(labels[action] || "Deye-test starten?")) return;
-  const buttons = ["diagDeyeAllow", "diagDeyeHold", "diagDeyeCharge", "diagDeyeDischarge"]
+  const buttons = ["diagDeyeHold", "diagDeyeCharge", "diagDeyeDischarge"]
     .map((id) => $(`#${id}`))
     .filter(Boolean);
   const status = $("#diagDeyeStatus");
