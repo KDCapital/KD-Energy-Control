@@ -148,7 +148,7 @@ class RegisterReadRequest(BaseModel):
 
 
 class DeyeTestRequest(BaseModel):
-    action: Literal["allow_remote", "cycle"]
+    action: Literal["allow_remote", "cycle", "hold", "charge", "discharge"]
     power_w: float = Field(default=300.0, ge=50.0, le=1000.0)
     duration_s: float = Field(default=8.0, ge=2.0, le=60.0)
     confirm: bool = False
@@ -858,11 +858,16 @@ def create_app(
                 if not callable(handler):
                     raise HTTPException(status_code=400, detail="Deze adapter ondersteunt Allow_Remote niet")
                 result = await handler()
-            else:
+            elif body.action == "cycle":
                 handler = getattr(adapter, "run_control_test", None)
                 if not callable(handler):
                     raise HTTPException(status_code=400, detail="Deze adapter ondersteunt de test niet")
                 result = await handler(body.power_w, body.duration_s)
+            else:
+                handler = getattr(adapter, "run_control_step", None)
+                if not callable(handler):
+                    raise HTTPException(status_code=400, detail="Deze adapter ondersteunt de test niet")
+                result = await handler(body.action, body.power_w, body.duration_s)
         except HTTPException:
             raise
         except ValueError as exc:

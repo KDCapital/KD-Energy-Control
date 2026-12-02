@@ -716,6 +716,96 @@ class DeyeAdapter(Adapter):
             decoded["grid_relay"] = float(raw[552])
         return decoded
 
+    async def run_control_step(
+        self,
+        action: str,
+        power_w: float = 300.0,
+        duration_s: float = 8.0,
+        settle_s: float = 2.0,
+        force_allow_remote: bool = True,
+    ) -> dict[str, Any]:
+        """Losse hold-, laad- of ontlaadtest met automatische release."""
+        if action not in {"hold", "charge", "discharge"}:
+            raise ValueError(f"Onbekende Deye-testactie {action!r}")
+        if self.control_enabled:
+            raise ValueError("Zet batterijbesturing uit voordat je de Deye-test start")
+        if self._identity is None or self._profile is None:
+            raise ValueError("Deye-identiteit of profiel is nog niet geladen")
+        if self._profile.control is None:
+            raise ValueError("Dit Deye-profiel ondersteunt geen Remote Mode")
+        if self._last_ok is None:
+            raise ValueError("Deye heeft nog geen telemetrie gelezen")
+        async with self._test_lock:
+            identity = replace(self._identity, allow_remote=True) if force_allow_remote else self._identity
+            if identity.control_ready is not True:
+                raise ValueError("Remote Mode niet gereed: netrelais open/onbekend")
+            fresh = await self._read_values_once()
+            if fresh:
+                self._values = fresh
+            soc = self._values.get("battery_soc")
+            if soc is None or not 15.0 <= float(soc) <= 85.0:
+                raise ValueError(f"Batterij-SOC {soc} buiten 15-85%; test geweigerd")
+            power = max(50.0, min(float(power_w), 1000.0))
+            duration = max(2.0, min(float(duration_s), 60.0))
+            target = power if action == "charge" else -power if action == "discharge" else 0.0
+            controller = DeyeRemoteController(
+                transport=self._transport,
+                lock=self._io_lock,
+                identity=identity,
+                profile=self._profile,
+                options=self.options,
+                values=lambda: self._values,
+                control_enabled=True,
+            )
+            await controller.start()
+            try:
+                await controller.set_power(0, reason=f"Deye-test {action} hold")
+                await asyncio.sleep(settle_s)
+                outcome = await controller.set_power(target, reason=f"Deye-test {action}")
+                await asyncio.sleep(duration)
+                measured_values = await self._read_values_once()
+                if measured_values:
+                    self._values = measured_values
+                measured = float(self._values.get("battery_power") or 0.0)
+                await controller.set_power(0, reason=f"Deye-test {action} hold")
+                pv_power = sum(
+                    float(self._values.get(key) or 0.0)
+                    for key in ("pv1_power", "pv2_power", "pv3_power", "pv4_power")
+                )
+                grid_charge = self._values.get("grid_charge_enable")
+                if action == "charge":
+                    ok = bool(outcome.ok and measured > 50.0)
+                    message = "Laadtest geslaagd" if ok else "Batterij laadde niet met het setpoint"
+                    if not ok and pv_power < power and (grid_charge or 0) == 0:
+                        message = (
+                            "Laadtest niet uitvoerbaar: geen PV-overschot en "
+                            "netladen staat uit (130=0)."
+                        )
+                elif action == "discharge":
+                    ok = bool(outcome.ok and measured < -50.0)
+                    message = "Ontlaadtest geslaagd" if ok else "Batterij ontlaadde niet met het setpoint"
+                else:
+                    ok = abs(measured) < 150.0
+                    message = "Hold-test geslaagd" if ok else "Batterij bleef niet op 0 W"
+                return {
+                    "ok": ok,
+                    "action": action,
+                    "power_w": power,
+                    "duration_s": duration,
+                    "applied_w": outcome.applied_w,
+                    "measured_w": measured,
+                    "soc_pct": float(soc),
+                    "grid_power_w": self._values.get("grid_power"),
+                    "pv_power_w": pv_power,
+                    "grid_charge_enable": grid_charge,
+                    "message": message,
+                }
+            finally:
+                with contextlib.suppress(Exception):
+                    await controller.release()
+                with contextlib.suppress(Exception):
+                    await controller.stop(release=False)
+
     async def read_register_block(self, address: int, count: int) -> list[int]:
         if not 0 <= address <= 65535 or not 1 <= count <= 125:
             raise ValueError("ongeldig registerbereik")

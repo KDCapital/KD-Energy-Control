@@ -1331,27 +1331,41 @@ async function openDiagnostics(adapterId) {
 }
 
 function bindDeyeActions() {
-  const allow = $("#diagDeyeAllow");
-  const test = $("#diagDeyeTest");
-  if (allow) allow.onclick = () => runDeyeAction("allow_remote");
-  if (test) test.onclick = () => runDeyeAction("cycle");
+  const actions = {
+    diagDeyeAllow: "allow_remote",
+    diagDeyeHold: "hold",
+    diagDeyeCharge: "charge",
+    diagDeyeDischarge: "discharge",
+  };
+  Object.entries(actions).forEach(([id, action]) => {
+    const button = $(`#${id}`);
+    if (button) button.onclick = () => runDeyeAction(action);
+  });
 }
 
 async function runDeyeAction(action) {
   const adapterId = state.diagnosticsAdapter;
   if (!adapterId) return;
-  const isAllow = action === "allow_remote";
-  const question = isAllow
-    ? "Allow_Remote (register 228) op 11 zetten? Dit is een persistente instelling."
-    : "Deye laad-/ontlaadtest starten? Duurt ongeveer 20 seconden en schrijft Remote Mode. Zet batterijbesturing eerst uit.";
-  if (!confirm(question)) return;
-  const allowButton = $("#diagDeyeAllow");
-  const testButton = $("#diagDeyeTest");
+  const labels = {
+    allow_remote: "Allow_Remote aanzetten op register 228? Dit is een persistente instelling.",
+    hold: "Hold-test starten? De batterij wordt ongeveer 8 seconden op 0 W gehouden.",
+    charge: "Laadtest starten? Ongeveer 8 seconden op 300 W laden. Zet batterijbesturing eerst uit.",
+    discharge: "Ontlaadtest starten? Ongeveer 8 seconden op 300 W ontladen. Zet batterijbesturing eerst uit.",
+  };
+  const busy = {
+    allow_remote: "Allow_Remote instellen…",
+    hold: "Hold-test bezig…",
+    charge: "Laadtest bezig…",
+    discharge: "Ontlaadtest bezig…",
+  };
+  if (!confirm(labels[action] || "Deye-test starten?")) return;
+  const buttons = ["diagDeyeAllow", "diagDeyeHold", "diagDeyeCharge", "diagDeyeDischarge"]
+    .map((id) => $(`#${id}`))
+    .filter(Boolean);
   const status = $("#diagDeyeStatus");
   const resultBox = $("#diagDeyeResult");
-  if (allowButton) allowButton.disabled = true;
-  if (testButton) testButton.disabled = true;
-  if (status) status.textContent = isAllow ? "Allow_Remote instellen…" : "Test bezig… (±20 s)";
+  buttons.forEach((button) => { button.disabled = true; });
+  if (status) status.textContent = busy[action] || "Test bezig…";
   if (resultBox) resultBox.classList.add("hidden");
   try {
     const result = await api(`diagnostics/${encodeURIComponent(adapterId)}/deye-test`, {
@@ -1371,8 +1385,7 @@ async function runDeyeAction(action) {
       resultBox.textContent = error.message;
     }
   } finally {
-    if (allowButton) allowButton.disabled = false;
-    if (testButton) testButton.disabled = false;
+    buttons.forEach((button) => { button.disabled = false; });
   }
 }
 

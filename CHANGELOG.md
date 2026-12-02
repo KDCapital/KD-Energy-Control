@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.29.6] — 2026-12-02
+
+### Toegevoegd
+
+- Deye-diagnostiek heeft nu losse knoppen **Test hold**, **Test laden** en
+  **Test ontladen** in plaats van één gecombineerde test. Elke test duurt
+  ongeveer 10 seconden, doet automatisch hold/release en toont het gemeten
+  batterijvermogen, PV, netvermogen en `grid_charge_enable`.
+- API: `action` ondersteunt naast `allow_remote` en `cycle` nu ook `hold`,
+  `charge` en `discharge`.
+
 ## [1.29.5] — 2026-12-02
 
 ### Opgelost

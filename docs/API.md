@@ -65,7 +65,7 @@ waarschuwing in de status.
 | GET | `/api/diagnostics` | Veilige technische momentopname van alle actieve adapters. |
 | GET | `/api/diagnostics/{adapter_id}` | Ruwe registers/payload en gedecodeerde waarden per adapter. Tokens worden geredigeerd. |
 | POST | `/api/diagnostics/{adapter_id}/registers` | Lees een registerblok (max. 125 registers) bij adapters die dit ondersteunen. Alleen lezen. |
-| POST | `/api/diagnostics/{adapter_id}/deye-test` | Deye: `allow_remote` zet 228 bits 14-15 op `11`; `cycle` doet een korte laad-/ontlaadtest. Alleen met `confirm: true`. |
+| POST | `/api/diagnostics/{adapter_id}/deye-test` | Deye: `allow_remote`, `hold`, `charge`, `discharge` of `cycle`. Alleen met `confirm: true`. |
 
 ## Plugins en discovery
 

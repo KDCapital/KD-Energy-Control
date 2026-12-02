@@ -177,9 +177,10 @@ In **Ruwe data** staan voor Deye twee knoppen:
 
 - **Allow_Remote aanzetten** — leest 228, zet bits 14-15 op `11`, behoudt de
   lagere bits en leest terug;
-- **Test laden/ontladen** — korte hold/laad/ontlaadtest met automatische
-  release. De test vereist dat batterijbesturing uit staat en toont het
-  resultaat als JSON.
+- **Test hold**, **Test laden** en **Test ontladen** — losse tests van
+  ongeveer 10 seconden met automatische release. Ze vereisen dat
+  batterijbesturing uit staat en tonen het resultaat als JSON, inclusief
+  `grid_charge_enable` en `pv_power_w`.
 
 ## HomeWizard P1-plugin
 

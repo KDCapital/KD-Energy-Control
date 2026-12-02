@@ -630,3 +630,13 @@ async def test_control_test_arms_and_releases_even_without_effect() -> None:
     assert result["charge"] is not None
     assert transport.written(1100)[0] == 1
     assert transport.written(1100)[-1] == 0
+
+
+@pytest.mark.asyncio
+async def test_control_step_hold_is_independent() -> None:
+    adapter, transport = _test_adapter(base_registers())
+    result = await adapter.run_control_step("hold", duration_s=2, settle_s=0.01)
+    assert result["action"] == "hold"
+    assert result["ok"] is True
+    assert transport.written(1100)[0] == 1
+    assert transport.written(1100)[-1] == 0
