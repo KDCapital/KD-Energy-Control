@@ -397,8 +397,16 @@ class DeyeAdapter(Adapter):
 
         battery_power = values.get("battery_power")
         battery2_power = values.get("battery2_power")
-        total_battery_power = (battery_power or 0.0) + (battery2_power or 0.0)
-        socs = [value for value in (values.get("battery_soc"), values.get("battery2_soc")) if value is not None]
+        battery2_soc = values.get("battery2_soc")
+        battery2_voltage = values.get("battery2_voltage")
+        # Register 24 kan "2 inputs" melden terwijl er maar één accu hangt.
+        # battery2_soc/voltage zijn dan 0; niet middelen, anders wordt de
+        # dashboard-SOC kunstmatig gehalveerd.
+        has_battery2 = bool((battery2_voltage or 0.0) > 1.0 or (battery2_soc or 0.0) > 0.0)
+        total_battery_power = (battery_power or 0.0) + (
+            (battery2_power or 0.0) if has_battery2 else 0.0
+        )
+        socs = [value for value in (values.get("battery_soc"), battery2_soc if has_battery2 else None) if value is not None]
         soc = sum(socs) / len(socs) if socs else None
         battery_temperature = values.get("battery_temperature")
         battery_extra = {

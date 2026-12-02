@@ -640,3 +640,36 @@ async def test_control_step_hold_is_independent() -> None:
     assert result["ok"] is True
     assert transport.written(1100)[0] == 1
     assert transport.written(1100)[-1] == 0
+
+
+@pytest.mark.asyncio
+async def test_absent_second_battery_does_not_halve_soc() -> None:
+    registers = base_registers()
+    registers[24] = 2  # twee inputs gerapporteerd
+    registers[588] = 65
+    registers[589] = 0
+    registers[593] = 0
+    registers[595] = 0
+    transport = FakeTransport(registers)
+    adapter = DeyeAdapter(
+        AdapterConfig(
+            id="deye",
+            type="deye",
+            enabled=True,
+            options={"host": "192.0.2.10", "transport": "modbus_tcp", "port": 502},
+        ),
+        PLUGIN.default_assets(type("Device", (), {"product": "SUN-12K-SG05LP3"})()),
+    )
+    adapter._transport = transport
+    adapter._transport_started = True
+    await adapter.start()
+    try:
+        for _ in range(30):
+            if adapter._last_ok is not None:
+                break
+            await asyncio.sleep(0.05)
+        snapshot = await adapter.read()
+        battery = next(state for state in snapshot.states if state.kind is AssetKind.BATTERY)
+        assert battery.soc_pct == 65
+    finally:
+        await adapter.stop()

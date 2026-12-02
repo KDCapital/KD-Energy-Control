@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.29.8] — 2026-12-02
+
+### Opgelost
+
+- Deye: wanneer register 24 twee batterij-ingangen meldt maar er maar één
+  accu hangt, zijn `battery2_soc` en `battery2_voltage` nul. De adapter middelde
+  die nul toch mee, waardoor de dashboard-SOC werd gehalveerd (65% werd 32%).
+  De tweede accu wordt nu alleen meegeteld als er een geldige spanning of SOC
+  is.
+
 ## [1.29.7] — 2026-12-02
 
 ### Opgelost
