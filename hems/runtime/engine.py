@@ -104,6 +104,7 @@ class HemsRuntime:
         self._last_forecast_at: datetime | None = None
         self._next_mpc_at: datetime | None = None
         self._last_dispatch_quarter: datetime | None = None
+        self._battery_target_info: dict[str, Any] | None = None
         self._safe_applied = False
         self._running = False
 
@@ -384,6 +385,142 @@ class HemsRuntime:
 
     # -- MPC ------------------------------------------------------------------
 
+    def _apply_dynamic_target(self, data: OptimizationInput) -> None:
+        """Bereken een zacht laaddoel voor de duurste aaneengesloten periode."""
+        self._battery_target_info = None
+        cfg = self.config.battery
+        if not cfg.dynamic_target or data.battery is None or not data.params.battery_enabled:
+            return
+        count = len(data.slots)
+        if count == 0:
+            return
+        window = max(1, min(count, round(cfg.target_window_h * 4)))
+        start = 0
+        if count > window:
+            best_average: float | None = None
+            for candidate in range(1, count - window + 1):
+                average = sum(
+                    price.import_eur_kwh
+                    for price in data.prices[candidate : candidate + window]
+                ) / window
+                if best_average is None or average > best_average:
+                    best_average = average
+                    start = candidate
+        end = start + window
+        window_slots = data.slots[start:end]
+        baseload_kwh = sum(
+            data.baseload_w[index] * slot.duration_h
+            for index, slot in zip(range(start, end), window_slots, strict=True)
+        )
+        pv_kwh = sum(
+            data.pv_w[index] * slot.duration_h
+            for index, slot in zip(range(start, end), window_slots, strict=True)
+        )
+        heat_pump_w = self._historical_heat_pump_w(
+            window_slots, include=data.params.heat_pump_enabled
+        )
+        heat_pump_kwh = sum(
+            power * slot.duration_h for power, slot in zip(heat_pump_w, window_slots, strict=True)
+        )
+        ev_kwh = 0.0
+        ev = data.ev
+        if cfg.target_include_ev and ev is not None and ev.connected and ev.energy_needed_kwh:
+            departure = ensure_utc(ev.departure) if ev.departure is not None else None
+            if departure is not None and window_slots[0].start <= departure <= window_slots[-1].end:
+                ev_kwh = float(ev.energy_needed_kwh)
+        load_kwh = baseload_kwh + heat_pump_kwh + ev_kwh
+        need_kwh = max(0.0, load_kwh - pv_kwh) * (1.0 + cfg.target_margin_pct / 100.0)
+        capacity = max(0.1, float(data.battery.capacity_kwh))
+        min_soc = max(0.0, float(data.params.battery_min_soc_pct))
+        max_soc = max(min_soc, float(data.params.battery_max_soc_pct))
+        reserve_soc = min(max_soc, max(min_soc, float(data.params.battery_reserve_soc_pct)))
+        max_kwh = capacity * max_soc / 100.0
+        reserve_kwh = capacity * reserve_soc / 100.0
+        target_kwh = min(max_kwh, need_kwh + reserve_kwh)
+        if target_kwh <= reserve_kwh + 0.1:
+            return
+        data.params.battery_target_kwh = round(target_kwh, 4)
+        data.params.battery_target_index = start
+        local_start = window_slots[0].start.astimezone(self.tz)
+        local_end = window_slots[-1].end.astimezone(self.tz)
+        self._battery_target_info = {
+            "target_kwh": round(target_kwh, 2),
+            "target_soc_pct": round(target_kwh / capacity * 100.0, 1),
+            "index": start,
+            "start": local_start.isoformat(),
+            "end": local_end.isoformat(),
+            "start_label": local_start.strftime("%H:%M"),
+            "end_label": local_end.strftime("%H:%M"),
+            "window_h": round(window / 4.0, 2),
+            "baseload_kwh": round(baseload_kwh, 2),
+            "heat_pump_kwh": round(heat_pump_kwh, 2),
+            "ev_kwh": round(ev_kwh, 2),
+            "pv_kwh": round(pv_kwh, 2),
+            "need_kwh": round(need_kwh, 2),
+            "reserve_kwh": round(reserve_kwh, 2),
+        }
+
+    def _historical_heat_pump_w(
+        self, slots: list[TimeSlot], *, include: bool
+    ) -> list[float]:
+        if not include:
+            return [0.0 for _ in slots]
+        fallback = (
+            float(self.house.thermal.power_w)
+            if self.house.thermal is not None and self.house.thermal.on
+            else 0.0
+        )
+        if self.store is None:
+            return [fallback for _ in slots]
+        end = datetime.now(UTC)
+        rows = self.store.energy_intervals(end - timedelta(days=14), end)
+        buckets: dict[tuple[int, int, int], list[float]] = {}
+        for row in rows:
+            try:
+                moment = datetime.fromisoformat(
+                    str(row["interval_start"]).replace("Z", "+00:00")
+                ).astimezone(self.tz)
+            except (TypeError, ValueError):
+                continue
+            kwh = float(row.get("heat_pump_kwh") or 0.0)
+            if kwh <= 0.0:
+                continue
+            key = (int(moment.weekday() >= 5), moment.hour, moment.minute)
+            buckets.setdefault(key, []).append(kwh * 4.0 * 1000.0)
+        averages = {
+            key: sum(values) / len(values) for key, values in buckets.items() if values
+        }
+        result: list[float] = []
+        for slot in slots:
+            local = slot.start.astimezone(self.tz)
+            key = (int(local.weekday() >= 5), local.hour, local.minute)
+            result.append(averages.get(key, fallback))
+        return result
+
+    def _warn_target_shortfall(self, plan: Plan, data: OptimizationInput) -> None:
+        info = self._battery_target_info
+        if info is None or data.battery is None:
+            return
+        target_soc = float(info["target_soc_pct"])
+        index = int(info["index"])
+        if index > 0:
+            actual = plan.slots[index - 1].soc_pct if index - 1 < len(plan.slots) else None
+        else:
+            actual = data.battery.soc_pct
+        if actual is not None and actual + max(1.0, target_soc * 0.02) < target_soc:
+            message = (
+                f"Dynamisch laaddoel niet gehaald: {actual:.0f}% om "
+                f"{info['start_label']} in plaats van {target_soc:.0f}%."
+            )
+            if message not in plan.warnings:
+                plan.warnings.append(message)
+            if message not in self.warnings:
+                self.warnings.append(message)
+        if not data.params.use_milp:
+            note = "Dynamisch laaddoel wordt alleen door de MILP ondersteund."
+            if note not in plan.warnings:
+                plan.warnings.append(note)
+
     async def run_optimizer(self) -> Plan | None:
         now = datetime.now(UTC)
         if not self.config.setup_completed:
@@ -422,6 +559,7 @@ class HemsRuntime:
             thermal=self.house.thermal,
             params=self._optimizer_params(ev),
         )
+        self._apply_dynamic_target(data)
         started = time.perf_counter()
         try:
             plan = await asyncio.to_thread(self._solve, data)
@@ -454,6 +592,7 @@ class HemsRuntime:
             self.store.save_plan(plan)
         except Exception:
             logger.warning("Plan opslaan mislukt", exc_info=True)
+        self._warn_target_shortfall(plan, data)
         self.deadman.touch(now)
         if self.config.optimizer.dry_run:
             logger.info("MPC dry-run: plan %s, € %.4f, solver %s", plan.plan_id, plan.objective_eur, plan.solver)
@@ -520,6 +659,7 @@ class HemsRuntime:
             battery_allow_export=cfg.battery.allow_export,
             battery_allow_grid_charge=cfg.battery.allow_grid_charge,
             battery_grid_charge_tax_ack=cfg.battery.grid_charge_tax_ack,
+            battery_max_charge_price_eur_kwh=cfg.battery.max_charge_price_eur_kwh,
             ev_enabled=(
                 cfg.ev.enabled
                 and ev is not None
@@ -847,6 +987,7 @@ class HemsRuntime:
             safety=self.safety_status,
             watchdog=self.watchdog_status,
             adapters=self.adapters.health_map(),
+            battery_target=self._battery_target_info,
             warnings=warnings,
             version=VERSION,
         )

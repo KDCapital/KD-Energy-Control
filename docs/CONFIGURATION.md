@@ -182,7 +182,12 @@ energiebelasting, btw, terugleververgoeding, terugleverkosten, saldering).
     "allow_export": true,
     "local_self_consumption": false,
     "allow_grid_charge": false,
-    "grid_charge_tax_ack": false
+    "grid_charge_tax_ack": false,
+    "dynamic_target": false,
+    "target_window_h": 4.0,
+    "target_margin_pct": 15.0,
+    "target_include_ev": false,
+    "max_charge_price_eur_kwh": 0.0
   }
 }
 ```
@@ -202,6 +207,15 @@ Mode los, zodat de lokale zero-export/self-consumptionregeling het werkelijke
 huisverbruik volgt in plaats van een voorspeld wattage. Voorwaarde is dat de
 omvormer lokaal op zero export/self-consumption staat. De planner blijft de
 laad- en exportvensters bepalen.
+
+`dynamic_target` berekent elke MPC-run een zacht laaddoel voor de duurste
+aaneengesloten periode van `target_window_h` uur (standaard 4). Het doel dekt de
+verwachte baseload, de warmtepomp (als die door de optimizer bestuurbaar is) en
+optioneel de EV (`target_include_ev`, standaard uit), minus de verwachte PV. De
+veiligheidsmarge is `target_margin_pct` (standaard 15%). Het doel wordt als
+slack in de MILP opgenomen; `max_charge_price_eur_kwh` begrenst netladen
+(0 = geen grens). Als het doel niet haalbaar is, verschijnt een waarschuwing met
+het tekort.
 
 ## EV
 

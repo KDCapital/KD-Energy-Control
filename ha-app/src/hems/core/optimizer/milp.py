@@ -348,6 +348,14 @@ def solve_milp(data: OptimizationInput, strategy: Strategy) -> DispatchResult:
         if not grid_charge_allowed:
             # Geen netladen: laden mag alleen uit PV-overschot komen.
             constraints.append(battery_charge <= pv_w)
+        elif float(params.battery_max_charge_price_eur_kwh) > 0.0:
+            # Netladen alleen onder de ingestelde maximumprijs; PV laden mag
+            # altijd. Zo kan een dynamisch doel niet tegen elke prijs worden
+            # gehaald.
+            allowed = (
+                import_price <= float(params.battery_max_charge_price_eur_kwh) + 1e-9
+            ).astype(float)
+            constraints.append(battery_charge <= pv_w + max_charge * allowed)
     else:
         constraints.extend([battery_charge == 0, battery_discharge == 0])
 
@@ -488,6 +496,17 @@ def solve_milp(data: OptimizationInput, strategy: Strategy) -> DispatchResult:
     else:
         constraints.extend([hp_power == 0, hp_on == 0])
 
+    target_slack: cp.Variable | None = None
+    if (
+        use_battery
+        and soc_kwh is not None
+        and float(params.battery_target_kwh) > 0.0
+        and params.battery_target_index is not None
+    ):
+        target_index = int(min(max(0, int(params.battery_target_index)), count))
+        target_slack = cp.Variable(nonneg=True)
+        constraints.append(soc_kwh[target_index] + target_slack >= float(params.battery_target_kwh))
+
     # --- doelfunctie (volledig lineair) --------------------------------
     kwh_factor = dt_h / 1000.0
     import_cost = cp.sum(cp.multiply(kwh_factor * import_price * profile.import_price_factor, grid_import))
@@ -502,6 +521,8 @@ def solve_milp(data: OptimizationInput, strategy: Strategy) -> DispatchResult:
     )
     energy_objective = import_cost - export_revenue + export_penalty + degradation
     objective = profile.economy_weight * energy_objective
+    if target_slack is not None:
+        objective += float(params.battery_target_penalty_eur_kwh) * target_slack
     objective += profile.peak_penalty_eur_kw * peak / 1000.0
     if ev_deficit is not None:
         objective += ev_soft_penalty * ev_deficit

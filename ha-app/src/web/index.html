@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.37.1">
-  <script src="static/app.js?v=1.37.1" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.38.0">
+  <script src="static/app.js?v=1.38.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -244,11 +244,12 @@
         <button class="strategy-card" data-strategy="peak_guard"><strong>Piekbewaking</strong><span>Spreidt lasten en blijft onder de hoofdzekering.</span></button>
         <button class="strategy-card" data-strategy="comfort"><strong>Comfort</strong><span>Harde vertrektijd en temperatuurband; economie is ondergeschikt.</span></button>
       </div>
-      <div class="metric-row">
+      <div class="metric-row five">
         <div class="metric"><span>Verwachte kosten</span><strong id="planCost">—</strong></div>
         <div class="metric"><span>Oplosser</span><strong id="planSolver">—</strong></div>
         <div class="metric"><span>Rekentijd</span><strong id="planSolveTime">—</strong></div>
         <div class="metric"><span>Volgende run</span><strong id="planNext">—</strong></div>
+        <div class="metric"><span>Dynamisch laaddoel</span><strong id="planTarget">—</strong></div>
       </div>
       <article class="panel chart-panel">
         <div class="panel-head"><div><h2>Net-, batterij- en EV-vermogen</h2><p>Positief = verbruik/laden, negatief = opwek/ontladen</p></div><div class="legend"><span class="legend-dot blue"></span>net <span class="legend-dot amber"></span>batterij <span class="legend-dot green"></span>EV</div></div>
@@ -488,7 +489,13 @@
               <label class="check-line"><input type="checkbox" data-config="battery.local_self_consumption"><span>Lokale self-consumption (omvormer regelt restvermogen; Deye)</span></label>
               <label class="check-line"><input type="checkbox" data-config="battery.allow_grid_charge"><span>Netladen toestaan</span></label>
               <label class="check-line"><input type="checkbox" data-config="battery.grid_charge_tax_ack"><span>Ik heb de fiscale implicaties van netladen gecontroleerd</span></label>
+              <label class="check-line"><input type="checkbox" data-config="battery.dynamic_target"><span>Dynamisch laaddoel</span></label>
+              <label><span>Dure periode (uur)</span><input type="number" step="0.5" min="0.25" max="12" data-config="battery.target_window_h"></label>
+              <label><span>Doelmarge (%)</span><input type="number" step="1" min="0" max="100" data-config="battery.target_margin_pct"></label>
+              <label><span>Max. laadprijs (€/kWh, 0 = geen grens)</span><input type="number" step="0.01" min="0" data-config="battery.max_charge_price_eur_kwh"></label>
+              <label class="check-line"><input type="checkbox" data-config="battery.target_include_ev"><span>EV meenemen in laaddoel</span></label>
             </div>
+            <p class="form-note">Het dynamische laaddoel dekt de duurste aaneengesloten periode (standaard 4 uur) op basis van de actuele forecast. De warmtepomp wordt automatisch meegenomen als hij actief is; de EV alleen als je die hierboven aanvinkt. Het doel wordt elke MPC-run opnieuw berekend.</p>
             <p class="form-note">Net-naar-net arbitrage is zonder vrijstelling fiscaal ongunstig: energiebelasting en btw zijn niet terugvorderbaar. De optimizer laadt alleen van het net als beide vinkjes aan staan.</p>
           </section>
 

@@ -901,6 +901,10 @@ function renderPlanSummary() {
   $("#planSolver").textContent = plan?.solver || "—";
   $("#planSolveTime").textContent = plan ? `${num(plan.solve_ms, 0)} ms` : "—";
   $("#planNext").textContent = optimizer?.next_run ? timeLabel(optimizer.next_run) : "—";
+  const target = state.status?.battery_target;
+  $("#planTarget").textContent = target
+    ? `${num(target.target_soc_pct, 0)}% (${num(target.target_kwh, 1)} kWh) om ${target.start_label}`
+    : "—";
   $("#planSlotCount").textContent = plan ? `${plan.slots.length} kwartieren · ${plan.feasible ? "haalbaar" : "aandacht"}` : "—";
   $$(".strategy-card").forEach((card) => card.classList.toggle("active", card.dataset.strategy === (state.status?.strategy || "")));
 }

@@ -556,6 +556,10 @@ class OptimizationParams(DomainModel):
     battery_allow_export: bool = True
     battery_allow_grid_charge: bool = False
     battery_grid_charge_tax_ack: bool = False
+    battery_max_charge_price_eur_kwh: float = 0.0
+    battery_target_kwh: float = 0.0
+    battery_target_index: int | None = None
+    battery_target_penalty_eur_kwh: float = 0.5
     ev_enabled: bool = True
     ev_min_current_a: float = 6.0
     ev_max_current_a: float = 16.0
@@ -867,6 +871,7 @@ class RuntimeStatus(DomainModel):
     safety: SafetyStatus = Field(default_factory=SafetyStatus)
     watchdog: WatchdogStatus = Field(default_factory=WatchdogStatus)
     adapters: dict[str, str] = Field(default_factory=dict)
+    battery_target: dict[str, Any] | None = None
     warnings: list[str] = Field(default_factory=list)
     version: str = "1.0.0"
 

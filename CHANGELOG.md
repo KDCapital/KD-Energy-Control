@@ -3,6 +3,28 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.38.0] — 2026-12-03
+
+### Toegevoegd
+
+- **Dynamisch laaddoel** (`battery.dynamic_target`): de optimizer berekent elke
+  run een zacht SOC-doel voor de duurste aaneengesloten periode van
+  `target_window_h` uur (standaard 4). Het doel dekt de verwachte baseload, de
+  bestuurbare warmtepomp en optioneel de EV (`target_include_ev`, standaard
+  uit), minus de verwachte PV, plus de veiligheidsmarge `target_margin_pct`
+  (standaard 15%).
+- Netladen voor het doel is alleen toegestaan onder
+  `max_charge_price_eur_kwh` (0 = geen grens) en uiteraard alleen met
+  `allow_grid_charge` en de fiscale bevestiging.
+- **Planning → Dynamisch laaddoel** toont het berekende percentage, kWh en
+  starttijd; bij een tekort verschijnt een waarschuwing in het plan.
+- `battery_target` in `/api/status` met doel, venster, verwachte load/PV,
+  warmtepomp- en EV-aandeel en het tekort.
+
+### Gewijzigd
+
+- Versie 1.38.0.
+
 ## [1.37.1] — 2026-12-03
 
 ### Opgelost

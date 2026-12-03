@@ -26,7 +26,7 @@ Publiceer de webinterface niet rechtstreeks op internet zonder token en firewall
 | Methode | Pad | Omschrijving |
 |---|---|---|
 | GET | `/api/health` | Health, versie, uptime, database, adapters, auth-required. Publiek. |
-| GET | `/api/status` | Volledige `RuntimeStatus`: huis, optimizer, safety, watchdog, warnings. |
+| GET | `/api/status` | Volledige `RuntimeStatus`: huis, optimizer, safety, watchdog, `battery_target`, warnings. |
 | GET | `/api/config` | `{config, restart_required, mode}`. |
 | PUT | `/api/config` | Volledige `HemsConfig`; valideert en slaat op. |
 | GET | `/api/meta` | Strategieën, belastingtabellen, netbeheerders, versie. |

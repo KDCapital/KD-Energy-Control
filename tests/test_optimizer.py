@@ -262,6 +262,31 @@ def test_battery_export_can_be_disabled() -> None:
     assert all(slot.grid_export_w == 0.0 for slot in without_export.slots)
 
 
+def test_dynamic_target_is_reached_and_respects_max_charge_price() -> None:
+    data = _build_case(battery=True, pv_scale=0.0, export_price=0.06)
+    data.params.battery_allow_grid_charge = True
+    data.params.battery_grid_charge_tax_ack = True
+    data.params.battery_target_kwh = 8.0
+    data.params.battery_target_index = 68
+    data.params.battery_target_penalty_eur_kwh = 0.5
+    plan = optimize(data)
+    _assert_valid_plan(plan, data)
+    assert plan.feasible
+    assert plan.slots[67].soc_pct is not None
+    assert plan.slots[67].soc_pct >= 79.0
+
+    limited = _build_case(battery=True, pv_scale=0.0, export_price=0.06)
+    limited.params.battery_allow_grid_charge = True
+    limited.params.battery_grid_charge_tax_ack = True
+    limited.params.battery_target_kwh = 8.0
+    limited.params.battery_target_index = 68
+    limited.params.battery_max_charge_price_eur_kwh = 0.05
+    plan_limited = optimize(limited)
+    _assert_valid_plan(plan_limited, limited)
+    assert plan_limited.slots[67].soc_pct is not None
+    assert plan_limited.slots[67].soc_pct < 79.0
+
+
 def test_ev_min_power_and_deadline_target() -> None:
     data = _build_case(ev=True)
     plan = optimize(data)

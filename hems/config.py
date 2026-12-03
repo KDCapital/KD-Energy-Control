@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.37.1"
+VERSION = "1.38.0"
 
 
 # ---------------------------------------------------------------------------
@@ -274,6 +274,32 @@ class BatteryConfig(BaseModel):
     local_self_consumption: bool = False
     allow_grid_charge: bool = False
     grid_charge_tax_ack: bool = False
+    dynamic_target: bool = False
+    target_window_h: float = 4.0
+    target_margin_pct: float = 15.0
+    target_include_ev: bool = False
+    max_charge_price_eur_kwh: float = 0.0
+
+    @field_validator("target_window_h")
+    @classmethod
+    def _target_window(cls, value: float) -> float:
+        if not 0.25 <= value <= 12.0:
+            raise ValueError("Doelvenster moet tussen 0,25 en 12 uur liggen")
+        return value
+
+    @field_validator("target_margin_pct")
+    @classmethod
+    def _target_margin(cls, value: float) -> float:
+        if not 0.0 <= value <= 100.0:
+            raise ValueError("Doelmarge moet tussen 0 en 100% liggen")
+        return value
+
+    @field_validator("max_charge_price_eur_kwh")
+    @classmethod
+    def _max_charge_price(cls, value: float) -> float:
+        if value < 0.0:
+            raise ValueError("Maximale laadprijs mag niet negatief zijn")
+        return value
 
 
 class EvConfig(BaseModel):
