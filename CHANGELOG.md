@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.52.0] — 2026-12-03
+
+### Gewijzigd
+
+- **Dynamisch-laaddoelwaarschuwingen staan niet meer in de systeembanner.**
+  Ze horen bij het plan en verschijnen nu in een apart waarschuwingsblok op de
+  planningspagina. Zo blijven operationele storingen in de banner staan.
+- **Weggeklikte systeemwaarschuwingen blijven weg** na een herlaadbeurt of
+  update zolang dezelfde waarschuwing actief is; verdwijnt hij, dan wordt de
+  onthouding gewist. Nieuwe waarschuwingen verschijnen weer.
+
 ## [1.51.2] — 2026-12-03
 
 ### Toegevoegd

@@ -147,7 +147,12 @@ function initNav() {
   window.addEventListener("hashchange", route);
   $("#themeToggle").addEventListener("click", toggleTheme);
   $("#refreshBtn").addEventListener("click", () => refreshAll(true));
-  $("#alertClose").addEventListener("click", () => { state.alertDismissed = true; $("#alertBanner").classList.add("hidden"); });
+  $("#alertClose").addEventListener("click", () => {
+    const text = $("#alertText").textContent || "";
+    if (text) localStorage.setItem("hems-dismissed-warning", text);
+    state.alertDismissed = true;
+    $("#alertBanner").classList.add("hidden");
+  });
   $$("#evModeButtons [data-ev-mode]").forEach((button) => button.addEventListener("click", () => setEvMode(button.dataset.evMode)));
   $("#evDirectBtn")?.addEventListener("click", toggleEvDirect);
   $("#loginForm").addEventListener("submit", async (event) => {
@@ -419,6 +424,11 @@ function renderStatus(status) {
   $("#footerDb").textContent = `${adapters.length} adapter(s) · ${state.health?.mode || ""}`;
 
   const warnings = status.warnings || [];
+  const dismissedWarning = localStorage.getItem("hems-dismissed-warning") || "";
+  if (dismissedWarning && !warnings.includes(dismissedWarning)) {
+    localStorage.removeItem("hems-dismissed-warning");
+  }
+  const visibleWarnings = warnings.filter((warning) => warning !== dismissedWarning && warning !== localStorage.getItem("hems-dismissed-warning"));
   $("#warningList").innerHTML = warnings.slice(0, 5).map((warning) => `<div class="warning-item">${esc(warning)}</div>`).join("");
   const noDevices = Boolean(state.config?.setup_completed) && !(state.config.assets || []).length;
   [$("#runPlanBtn"), $("#runPlanBtn2")].forEach((button) => {
@@ -432,10 +442,10 @@ function renderStatus(status) {
   } else if (status.setup_required && !state.alertDismissed) {
     $("#alertText").textContent = "De installatie is nog niet afgerond. Kies je prijsbron en leverancier in Instellingen → Contract & tarief.";
     $("#alertBanner").classList.remove("hidden");
-  } else if (warnings.length && !state.alertDismissed) {
-    $("#alertText").textContent = warnings[0];
+  } else if (visibleWarnings.length && !state.alertDismissed) {
+    $("#alertText").textContent = visibleWarnings[0];
     $("#alertBanner").classList.remove("hidden");
-  } else if (!warnings.length) {
+  } else if (!visibleWarnings.length) {
     $("#alertBanner").classList.add("hidden");
   }
 }
@@ -1142,6 +1152,14 @@ function redrawCharts() {
 function reasonLabel(reason) {
   return { price: "prijs", self_consumption: "eigen zon", peak: "piek", comfort: "comfort", reserve: "reserve", idle: "rust", curtail: "curtail", grid_charge: "netladen" }[reason] || reason || "—";
 }
+function renderPlanWarnings() {
+  const box = $("#planWarnings");
+  if (!box) return;
+  const warnings = state.plan?.warnings || [];
+  box.innerHTML = warnings.map((warning) => `<div class="warning-item">${esc(warning)}</div>`).join("");
+  box.classList.toggle("hidden", !warnings.length);
+}
+
 function renderPlanSummary() {
   const plan = state.plan;
   const optimizer = state.optimizer;
@@ -1149,6 +1167,7 @@ function renderPlanSummary() {
   $("#planSolver").textContent = plan?.solver || "—";
   $("#planSolveTime").textContent = plan ? `${num(plan.solve_ms, 0)} ms` : "—";
   $("#planNext").textContent = optimizer?.next_run ? timeLabel(optimizer.next_run) : "—";
+  renderPlanWarnings();
   const target = state.status?.battery_target;
   $("#planTarget").textContent = target
     ? `${num(target.target_soc_pct, 0)}% (${num(target.target_kwh, 1)} kWh) om ${target.start_label}`
