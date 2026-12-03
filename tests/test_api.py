@@ -123,3 +123,10 @@ def test_deye_test_endpoint_rejects_non_deye_adapter(tmp_path) -> None:
             json={"action": "cycle", "confirm": True},
         )
         assert response.status_code == 400
+
+
+def test_deye_test_request_allows_zero_power_for_watchdog() -> None:
+    from hems.api.app import DeyeTestRequest
+
+    request = DeyeTestRequest(action="watchdog", power_w=0, confirm=True)
+    assert request.power_w == 0

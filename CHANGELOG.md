@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.33.4] — 2026-12-03
+
+### Opgelost
+
+- De watchdogtest via de UI werd door de API-validatie geweigerd met
+  "Input should be greater than or equal to 50", omdat de knop `power_w=0`
+  meestuurt. `DeyeTestRequest` staat nu `power_w=0` toe; de watchdogtest
+  gebruikt dat veld niet.
+
 ## [1.33.3] — 2026-12-03
 
 ### Opgelost

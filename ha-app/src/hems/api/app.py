@@ -168,7 +168,7 @@ class DeyeTestRequest(BaseModel):
         "ramp_charge",
         "ramp_discharge",
     ]
-    power_w: float = Field(default=300.0, ge=50.0, le=3000.0)
+    power_w: float = Field(default=300.0, ge=0.0, le=3000.0)
     duration_s: float = Field(default=20.0, ge=2.0, le=60.0)
     settle_s: float = Field(default=10.0, ge=0.0, le=30.0)
     confirm: bool = False
