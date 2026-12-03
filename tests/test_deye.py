@@ -673,3 +673,16 @@ async def test_absent_second_battery_does_not_halve_soc() -> None:
         assert battery.soc_pct == 65
     finally:
         await adapter.stop()
+
+
+@pytest.mark.asyncio
+async def test_ramp_test_reports_steps() -> None:
+    adapter, transport = _test_adapter(base_registers())
+    result = await adapter.run_ramp_test(
+        "charge", max_power_w=600, duration_s=2, settle_s=0.01, steps=2
+    )
+    assert result["action"] == "ramp_charge"
+    assert len(result["steps"]) == 2
+    assert result["steps"][0]["target_w"] == 300.0
+    assert result["steps"][1]["target_w"] == 600.0
+    assert transport.written(1100)[-1] == 0

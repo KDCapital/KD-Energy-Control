@@ -612,3 +612,7 @@ canvas { width: 100%; display: block; }
   font-size: 0.85rem;
   line-height: 1.4;
 }
+
+.diag-actions { flex-wrap: wrap; align-items: center; }
+.diag-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+.diag-inline input { width: 76px; padding: 6px 8px; font-size: 11px; }

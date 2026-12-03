@@ -844,6 +844,154 @@ class DeyeAdapter(Adapter):
                 with contextlib.suppress(Exception):
                     await controller.stop(release=False)
 
+    async def run_watchdog_test(
+        self,
+        watchdog_s: float = 15.0,
+        wait_s: float = 10.0,
+    ) -> dict[str, Any]:
+        """Activeer Remote Mode, stop de heartbeat en controleer 1100=0."""
+        if self.control_enabled:
+            raise ValueError("Zet batterijbesturing uit voordat je de watchdogtest start")
+        if self._identity is None or self._profile is None or self._profile.control is None:
+            raise ValueError("Deye-profiel/Remote Mode is niet geladen")
+        if self._identity.grid_relay_closed is not True:
+            raise ValueError("Netrelais open/onbekend; watchdogtest geweigerd")
+        watchdog = int(max(10.0, min(float(watchdog_s), 60.0)))
+        wait = max(5.0, min(float(wait_s), 30.0))
+        async with self._test_lock:
+            controller = DeyeRemoteController(
+                transport=self._transport,
+                lock=self._io_lock,
+                identity=self._identity,
+                profile=self._profile,
+                options=self.options,
+                values=lambda: self._values,
+                control_enabled=True,
+            )
+            controller.watchdog_s = watchdog
+            controller.heartbeat_s = max(5, watchdog // 3)
+            await controller.start()
+            try:
+                await controller.set_power(0, reason="watchdogtest arm")
+                await controller.stop(release=False)
+                await asyncio.sleep(watchdog + wait)
+                value = int((await self._transport.read_holding(1100, 1))[0])
+                ok = value == 0
+                if not ok:
+                    with contextlib.suppress(Exception):
+                        await controller.release()
+                return {
+                    "ok": ok,
+                    "action": "watchdog",
+                    "watchdog_s": watchdog,
+                    "waited_s": round(watchdog + wait, 1),
+                    "register_1100": value,
+                    "message": (
+                        "Watchdog werkt: Remote Mode is automatisch uitgevallen"
+                        if ok
+                        else "Watchdog werkte niet: 1100 bleef actief"
+                    ),
+                }
+            finally:
+                with contextlib.suppress(Exception):
+                    await controller.release()
+                with contextlib.suppress(Exception):
+                    await controller.stop(release=False)
+
+    async def run_ramp_test(
+        self,
+        action: str,
+        max_power_w: float = 600.0,
+        duration_s: float = 10.0,
+        settle_s: float = 2.0,
+        steps: int = 3,
+    ) -> dict[str, Any]:
+        """Trapstest: oplopende laad- of ontlaadstappen met hold ertussen."""
+        if action not in {"charge", "discharge"}:
+            raise ValueError(f"Onbekende trapactie {action!r}")
+        if self.control_enabled:
+            raise ValueError("Zet batterijbesturing uit voordat je de trapstest start")
+        if self._identity is None or self._profile is None or self._profile.control is None:
+            raise ValueError("Deye-profiel/Remote Mode is niet geladen")
+        if self._identity.grid_relay_closed is not True:
+            raise ValueError("Netrelais open/onbekend; trapstest geweigerd")
+        power = max(50.0, min(float(max_power_w), 3000.0))
+        duration = max(2.0, min(float(duration_s), 30.0))
+        count = max(1, min(int(steps), 5))
+        async with self._test_lock:
+            fresh = await self._read_values_once()
+            if fresh:
+                self._values = fresh
+            soc = self._values.get("battery_soc")
+            if soc is None or not 15.0 <= float(soc) <= 85.0:
+                raise ValueError(f"Batterij-SOC {soc} buiten 15-85%; test geweigerd")
+            controller = DeyeRemoteController(
+                transport=self._transport,
+                lock=self._io_lock,
+                identity=self._identity,
+                profile=self._profile,
+                options=self.options,
+                values=lambda: self._values,
+                control_enabled=True,
+            )
+            await controller.start()
+            step_results: list[dict[str, Any]] = []
+            try:
+                await controller.set_power(0, reason="trapstest hold")
+                await asyncio.sleep(settle_s)
+                for index in range(1, count + 1):
+                    target = power * index / count
+                    if action == "discharge":
+                        target = -target
+                    outcome = await controller.set_power(
+                        target,
+                        reason=f"trapstest {index}/{count}",
+                        respect_charge_limiter=False,
+                    )
+                    await asyncio.sleep(duration)
+                    measured_values = await self._read_values_once()
+                    if measured_values:
+                        self._values = measured_values
+                    measured = float(self._values.get("battery_power") or 0.0)
+                    step_ok = bool(
+                        outcome.ok
+                        and (measured > 50.0 if action == "charge" else measured < -50.0)
+                    )
+                    step_results.append(
+                        {
+                            "step": index,
+                            "target_w": round(target, 1),
+                            "applied_w": outcome.applied_w,
+                            "measured_w": measured,
+                            "ok": step_ok,
+                        }
+                    )
+                    await controller.set_power(0, reason="trapstest hold")
+                    await asyncio.sleep(settle_s)
+                pv_power = sum(
+                    float(self._values.get(key) or 0.0)
+                    for key in ("pv1_power", "pv2_power", "pv3_power", "pv4_power")
+                )
+                ok = all(step["ok"] for step in step_results)
+                return {
+                    "ok": ok,
+                    "action": f"ramp_{action}",
+                    "power_w": power,
+                    "duration_s": duration,
+                    "steps": step_results,
+                    "soc_pct": float(soc),
+                    "grid_power_w": self._values.get("grid_power"),
+                    "pv_power_w": pv_power,
+                    "grid_charge_enable": self._values.get("grid_charge_enable"),
+                    "grid_charge_current": self._values.get("grid_charge_current"),
+                    "message": "Trapstest geslaagd" if ok else "Niet alle trapstappen volgden",
+                }
+            finally:
+                with contextlib.suppress(Exception):
+                    await controller.release()
+                with contextlib.suppress(Exception):
+                    await controller.stop(release=False)
+
     async def read_register_block(self, address: int, count: int) -> list[int]:
         if not 0 <= address <= 65535 or not 1 <= count <= 125:
             raise ValueError("ongeldig registerbereik")

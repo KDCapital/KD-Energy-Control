@@ -3,6 +3,18 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.33.1] — 2026-12-03
+
+### Toegevoegd
+
+- Deye-diagnostiek uitgebreid met:
+  - **Test watchdog** — activeert Remote Mode met een korte watchdog, stopt de
+    heartbeat en controleert dat 1100 na afloop automatisch 0 wordt;
+  - **Traptest laden** en **Traptest ontladen** — drie oplopende stappen met
+    hold ertussen, met per stap target/applied/measured;
+  - invoervelden voor **testvermogen** en **duur per stap**.
+- API-acties uitgebreid met `watchdog`, `ramp_charge` en `ramp_discharge`.
+
 ## [1.33.0] — 2026-12-03
 
 ### Toegevoegd

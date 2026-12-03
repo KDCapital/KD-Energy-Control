@@ -1536,6 +1536,9 @@ function bindDeyeActions() {
     diagDeyeHold: "hold",
     diagDeyeCharge: "charge",
     diagDeyeDischarge: "discharge",
+    diagDeyeWatchdog: "watchdog",
+    diagDeyeRampCharge: "ramp_charge",
+    diagDeyeRampDischarge: "ramp_discharge",
   };
   Object.entries(actions).forEach(([id, action]) => {
     const button = $(`#${id}`);
@@ -1548,32 +1551,41 @@ async function runDeyeAction(action) {
   if (!adapterId) return;
   const labels = {
     allow_remote: "Allow_Remote aanzetten op register 228? Dit is een persistente instelling.",
-    hold: "Hold-test starten? De batterij wordt ongeveer 8 seconden op 0 W gehouden.",
-    charge: "Laadtest starten? Ongeveer 15 seconden op 600 W laden. Zet batterijbesturing eerst uit.",
-    discharge: "Ontlaadtest starten? Ongeveer 15 seconden op 300 W ontladen. Zet batterijbesturing eerst uit.",
+    hold: "Hold-test starten? De batterij wordt op 0 W gehouden.",
+    charge: "Laadtest starten met het ingevulde vermogen? Zet batterijbesturing eerst uit.",
+    discharge: "Ontlaadtest starten met het ingevulde vermogen? Zet batterijbesturing eerst uit.",
+    watchdog: "Watchdogtest starten? De test activeert Remote Mode, stopt de heartbeat en wacht tot de omvormer terugvalt. Duurt ongeveer 30 seconden.",
+    ramp_charge: "Traptest laden starten? Drie oplopende laadstappen met hold ertussen.",
+    ramp_discharge: "Traptest ontladen starten? Drie oplopende ontlaadstappen met hold ertussen.",
   };
   const busy = {
     allow_remote: "Allow_Remote instellen…",
     hold: "Hold-test bezig…",
     charge: "Laadtest bezig…",
     discharge: "Ontlaadtest bezig…",
+    watchdog: "Watchdogtest bezig… (±30 s)",
+    ramp_charge: "Traptest laden bezig…",
+    ramp_discharge: "Traptest ontladen bezig…",
   };
   if (!confirm(labels[action] || "Deye-test starten?")) return;
-  const buttons = ["diagDeyeHold", "diagDeyeCharge", "diagDeyeDischarge"]
-    .map((id) => $(`#${id}`))
-    .filter(Boolean);
+  const buttons = [
+    "diagDeyeHold", "diagDeyeCharge", "diagDeyeDischarge",
+    "diagDeyeWatchdog", "diagDeyeRampCharge", "diagDeyeRampDischarge",
+  ].map((id) => $(`#${id}`)).filter(Boolean);
   const status = $("#diagDeyeStatus");
   const resultBox = $("#diagDeyeResult");
   buttons.forEach((button) => { button.disabled = true; });
   if (status) status.textContent = busy[action] || "Test bezig…";
   if (resultBox) resultBox.classList.add("hidden");
   try {
+    const power = Number($("#diagDeyePower")?.value || 600);
+    const duration = Number($("#diagDeyeDuration")?.value || 10);
     const result = await api(`diagnostics/${encodeURIComponent(adapterId)}/deye-test`, {
       method: "POST",
       body: {
         action,
-        power_w: action === "charge" ? 600 : 300,
-        duration_s: action === "hold" ? 8 : 15,
+        power_w: action === "watchdog" ? 0 : power,
+        duration_s: action === "watchdog" ? 15 : duration,
         confirm: true,
       },
     });
