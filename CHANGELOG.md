@@ -3,6 +3,14 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.43.2] — 2026-12-03
+
+### Gewijzigd
+
+- De auto-wizard maakt onderscheid tussen **Doel-SoC fallback** (stap 1) en de
+  optionele **Target-SoC-sensor** (stap 2). Een verse HA-target overschrijft de
+  fallback; ontbreekt of veroudert de sensor, dan blijft de fallback gelden.
+
 ## [1.43.1] — 2026-12-03
 
 ### Gewijzigd

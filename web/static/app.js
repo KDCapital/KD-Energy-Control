@@ -3090,7 +3090,7 @@ function renderVehicleWizard() {
   $("#vehicleDeadlineHard").checked = draft.deadline_hard !== false;
   $("#vehicleSaveBtn").classList.toggle("hidden", step !== 4);
   $$("#vehicleWizard [data-vehicle-next]").forEach((button) => button.classList.toggle("hidden", step === 4));
-  $("#vehicleReview").innerHTML = `<div><span>Auto</span><strong>${esc(draft.name || "—")}</strong></div><div><span>Accu</span><strong>${num(draft.capacity_kwh, 1)} kWh</strong></div><div><span>Doel</span><strong>${num(draft.target_soc_pct, 0)}%</strong></div><div><span>SoC</span><strong>${esc(draft.soc_entity || "—")}</strong></div><div><span>Range</span><strong>${esc(draft.range_entity || "—")}</strong></div><div><span>Target</span><strong>${esc(draft.target_soc_entity || "—")}</strong></div><div><span>Schema</span><strong>${esc(Object.entries(draft.schedule || {}).map(([day, time]) => `${day} ${time}`).join(", ") || "geen")}</strong></div>`;
+  $("#vehicleReview").innerHTML = `<div><span>Auto</span><strong>${esc(draft.name || "—")}</strong></div><div><span>Accu</span><strong>${num(draft.capacity_kwh, 1)} kWh</strong></div><div><span>Doel (fallback)</span><strong>${num(draft.target_soc_pct, 0)}%</strong></div><div><span>SoC</span><strong>${esc(draft.soc_entity || "—")}</strong></div><div><span>Range</span><strong>${esc(draft.range_entity || "—")}</strong></div><div><span>Target</span><strong>${esc(draft.target_soc_entity || "—")}</strong></div><div><span>Schema</span><strong>${esc(Object.entries(draft.schedule || {}).map(([day, time]) => `${day} ${time}`).join(", ") || "geen")}</strong></div>`;
 }
 
 function collectVehicleStep() {

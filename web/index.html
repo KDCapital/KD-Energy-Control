@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.43.1">
-  <script src="static/app.js?v=1.43.1" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.43.2">
+  <script src="static/app.js?v=1.43.2" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -556,8 +556,9 @@
                 <div class="form-grid">
                   <label><span>Naam</span><input type="text" id="vehicleName" placeholder="Bijv. Tesla Model 3"></label>
                   <label><span>Accucapaciteit (kWh)</span><input type="number" step="0.1" id="vehicleCapacity"></label>
-                  <label><span>Doel-SoC (%)</span><input type="number" step="1" min="0" max="100" id="vehicleTarget"></label>
+                  <label><span>Doel-SoC fallback (%)</span><input type="number" step="1" min="0" max="100" id="vehicleTarget"></label>
                 </div>
+                <p class="form-note">Deze waarde geldt als de HA target-SoC-sensor ontbreekt of verouderd is.</p>
               </div>
               <div class="wizard-panel" data-vehicle-panel="ha">
                 <h3>Home Assistant-entiteiten</h3>
@@ -565,10 +566,11 @@
                 <div class="form-grid">
                   <label><span>SoC-sensor</span><select id="vehicleSocEntity"></select></label>
                   <label><span>Range-sensor (km)</span><select id="vehicleRangeEntity"></select></label>
-                  <label><span>Target-SoC-sensor (%)</span><select id="vehicleTargetEntity"></select></label>
+                  <label><span>Target-SoC-sensor (optioneel, %)</span><select id="vehicleTargetEntity"></select></label>
                   <label><span>Stekker-sensor</span><select id="vehiclePlugEntity"></select></label>
                 </div>
                 <p class="form-note" id="vehicleEntityStatus">—</p>
+                <p class="form-note">Een verse target-SoC uit HA overschrijft de fallback uit stap 1. Laat de sensor leeg om altijd de fallback te gebruiken.</p>
               </div>
               <div class="wizard-panel" data-vehicle-panel="schedule">
                 <h3>Vertrekschema</h3>
