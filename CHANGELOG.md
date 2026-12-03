@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.45.1] — 2026-12-03
+
+### Opgelost
+
+- **Een plan zonder batterij werd niet automatisch herzien.** Als de eerste
+  optimalisatie draaide voordat Deye `SET_POWER` beschikbaar was, bleef dat plan
+  tot de volgende 15-minutenrun staan. De runtime onthoudt nu dat de batterij
+  ontbrak en probeert binnen 60 seconden opnieuw zodra de besturing beschikbaar
+  is.
+
 ## [1.45.0] — 2026-12-03
 
 ### Toegevoegd

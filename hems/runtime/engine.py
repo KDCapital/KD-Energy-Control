@@ -114,6 +114,7 @@ class HemsRuntime:
         self._last_active_session_refresh = 0.0
         self.vehicle_soc = VehicleSocService()
         self._active_vehicle_override: str | None = None
+        self._battery_plan_missing = False
         self._safe_applied = False
         self._running = False
 
@@ -600,6 +601,9 @@ class HemsRuntime:
             params=self._optimizer_params(ev),
         )
         self._apply_dynamic_target(data)
+        self._battery_plan_missing = bool(
+            self.config.battery.enabled and not data.params.battery_enabled
+        )
         started = time.perf_counter()
         try:
             plan = await asyncio.to_thread(self._solve, data)
@@ -1087,8 +1091,10 @@ class HemsRuntime:
             wait = max(10.0, self.config.optimizer.interval_s - elapsed)
             if plan is None or not plan.feasible:
                 wait = min(60.0, wait)
-            if self.config.battery.enabled and Capability.SET_POWER not in self._asset_capabilities(
-                self.config.battery.asset_id
+            if self.config.battery.enabled and (
+                self._battery_plan_missing
+                or Capability.SET_POWER
+                not in self._asset_capabilities(self.config.battery.asset_id)
             ):
                 wait = min(60.0, wait)
             self._next_mpc_at = datetime.now(UTC) + timedelta(seconds=wait)
