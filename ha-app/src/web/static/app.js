@@ -210,6 +210,7 @@ async function loadPlan() {
   drawFullPlan();
   renderPlanTable();
   renderEvPlan();
+  renderBatteryStatus();
 }
 async function loadForecast() {
   try { state.forecast = await api("forecast"); } catch { state.forecast = null; }
@@ -254,6 +255,45 @@ function renderCurrentPrice() {
     ["btw", price.components?.vat],
     ["opslag", price.components?.supplier_markup],
   ].filter(([, value]) => value !== undefined).map(([label, value]) => `<span>${label} ${num(value * 100, 1)} ct</span>`).join("");
+}
+
+function renderBatteryStatus(status = state.status) {
+  const battery = status?.house?.battery;
+  const actual = battery ? Number(battery.power_w || 0) : null;
+  const actualEl = $("#batteryState");
+  if (actualEl) {
+    if (!battery) {
+      actualEl.textContent = "niet geconfigureerd";
+      actualEl.className = "muted";
+    } else if (!battery.online) {
+      actualEl.textContent = "offline";
+      actualEl.className = "neg";
+    } else {
+      const mode = actual > 20 ? "laden" : actual < -20 ? "ontladen" : "stand-by";
+      actualEl.textContent = `${mode} ${Math.abs(actual).toFixed(0)} W · ${num(battery.soc_pct, 0)}%`;
+      actualEl.className = mode === "stand-by" ? "muted" : "pos";
+    }
+  }
+  const planEl = $("#batteryPlanState");
+  if (!planEl) return;
+  const slots = state.plan?.slots || [];
+  const now = Date.now();
+  const planSlot = slots.find((slot) => new Date(slot.start).getTime() <= now && now < new Date(slot.end).getTime()) || slots[0];
+  if (!planSlot) {
+    planEl.textContent = "geen plan";
+    planEl.className = "muted";
+    return;
+  }
+  const planned = Number(planSlot.battery_charge_w || 0) - Number(planSlot.battery_discharge_w || 0);
+  const plannedText = planned > 1 ? `laden ${planned.toFixed(0)} W` : planned < -1 ? `ontladen ${Math.abs(planned).toFixed(0)} W` : "stand-by";
+  if (actual === null) {
+    planEl.textContent = `${plannedText} · geen meting`;
+    planEl.className = "muted";
+    return;
+  }
+  const differs = Math.abs(planned - actual) > 200;
+  planEl.textContent = `${plannedText} · ${differs ? "wijkt af" : "komt overeen"}`;
+  planEl.className = differs ? "neg" : "pos";
 }
 
 function renderStatus(status) {
@@ -353,6 +393,7 @@ function renderStatus(status) {
   $("#adapterState").className = adapters.length && online === adapters.length ? "pos" : adapters.length ? "neg" : "muted";
   $("#ledgerState").textContent = state.health?.database ? "database actief" : "databasefout";
   $("#ledgerState").className = state.health?.database ? "pos" : "neg";
+  renderBatteryStatus(status);
   $("#overallStatus").textContent = status.warnings?.length ? "Aandacht" : "Gezond";
   $("#overallStatus").className = `status-pill ${status.warnings?.length ? "warn" : "ok"}`;
   $("#footerDb").textContent = `${adapters.length} adapter(s) · ${state.health?.mode || ""}`;

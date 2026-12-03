@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.47.0] — 2026-12-03
+
+### Toegevoegd
+
+- **Batterijstatus en batterijplan** in de Systeemstatus op het dashboard:
+  werkelijke laad-/ontlaadstand met SOC, en wat de planner voor het huidige
+  kwartier stuurt. Bij meer dan 200 W verschil staat er **wijkt af**, anders
+  **komt overeen**. Zo zie je direct of de omvormer het plan volgt.
+
 ## [1.46.4] — 2026-12-03
 
 ### Opgelost
