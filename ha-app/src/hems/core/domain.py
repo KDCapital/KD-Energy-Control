@@ -496,6 +496,9 @@ class EvState(DomainModel):
     session_id: str | None = None
     mode: str = "smart"
     status_reason: str = ""
+    soc_source: str = "charger"
+    soc_updated_at: datetime | None = None
+    soc_stale: bool = False
 
     @field_validator("departure")
     @classmethod
@@ -874,6 +877,7 @@ class RuntimeStatus(DomainModel):
     watchdog: WatchdogStatus = Field(default_factory=WatchdogStatus)
     adapters: dict[str, str] = Field(default_factory=dict)
     battery_target: dict[str, Any] | None = None
+    vehicle_soc: dict[str, Any] | None = None
     warnings: list[str] = Field(default_factory=list)
     version: str = "1.0.0"
 

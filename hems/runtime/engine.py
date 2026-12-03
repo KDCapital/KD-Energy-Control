@@ -54,6 +54,7 @@ from .deadman import DeadmanSwitch
 from .ev_control import EvDecision, EvLoadpointPolicy
 from .manager import AdapterManager, AggregatedSnapshot, grid_state, meter_from_grid_state
 from .safety import CommandGate, SafetyController
+from .vehicle_soc import VehicleSocService
 
 logger = logging.getLogger(__name__)
 
@@ -110,6 +111,7 @@ class HemsRuntime:
         self._ev_last_current = 0.0
         self._ev_status_reason = ""
         self._last_active_session_refresh = 0.0
+        self.vehicle_soc = VehicleSocService()
         self._safe_applied = False
         self._running = False
 
@@ -129,7 +131,10 @@ class HemsRuntime:
             await self.refresh_prices()
         except Exception as exc:
             self.warnings.append(f"Prijzen laden bij start mislukt: {exc}")
+        with contextlib.suppress(Exception):
+            await self.vehicle_soc.refresh(self.config, force=True)
         await self.refresh_house(force=True)
+        await self._wait_for_devices()
         self._tasks = [
             asyncio.create_task(self._safety_loop(), name="hems-safety"),
             asyncio.create_task(self._mpc_loop(), name="hems-mpc"),
@@ -137,6 +142,7 @@ class HemsRuntime:
             asyncio.create_task(self._watchdog_loop(), name="hems-watchdog"),
             asyncio.create_task(self._discovery_loop(), name="hems-discovery"),
             asyncio.create_task(self._ev_control_loop(), name="hems-ev"),
+            asyncio.create_task(self._soc_loop(), name="hems-soc"),
         ]
         for task in self._tasks:
             task.add_done_callback(self._task_done)
@@ -259,6 +265,21 @@ class HemsRuntime:
             with contextlib.suppress(ValueError):
                 departure = ensure_utc(datetime.fromisoformat(str(extra["departure"]).replace("Z", "+00:00")))
         soc = state.soc_pct if state.soc_pct is not None else extra.get("soc_pct")
+        soc_source = "charger"
+        soc_updated_at: datetime | None = state.ts
+        soc_stale = soc is None
+        if self.config.ev.soc_source == "home_assistant":
+            external = self.vehicle_soc.usable(self.config)
+            if external.soc_pct is not None and not external.stale:
+                soc = external.soc_pct
+                soc_source = "home_assistant"
+                soc_updated_at = external.updated_at
+                soc_stale = False
+            elif soc is None and external.soc_pct is not None:
+                soc = external.soc_pct
+                soc_source = "home_assistant"
+                soc_updated_at = external.updated_at
+                soc_stale = True
         ev = EvState(
             asset_id=state.asset_id,
             connected=connected,
@@ -276,6 +297,9 @@ class HemsRuntime:
             session_id=str(extra["session_id"]) if extra.get("session_id") else None,
             mode=self.config.ev.mode,
             status_reason=self._ev_status_reason,
+            soc_source=soc_source,
+            soc_updated_at=soc_updated_at,
+            soc_stale=soc_stale,
         )
         return ev
 
@@ -864,6 +888,17 @@ class HemsRuntime:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._stop.wait(), timeout=max(0.5, interval - elapsed))
 
+    async def _soc_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                await self.vehicle_soc.refresh(self.config)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Auto-SoC verversen mislukt")
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), timeout=30.0)
+
     async def _ev_control_step(self) -> None:
         if not self.config.ev.enabled:
             return
@@ -948,12 +983,32 @@ class HemsRuntime:
             elapsed = time.monotonic() - started
             await asyncio.sleep(max(0.1, interval - elapsed))
 
+    async def _wait_for_devices(self, timeout_s: float = 30.0) -> None:
+        """Wacht na een herstart tot de eerste nuttige meting binnen is."""
+        if not self.config.assets:
+            return
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if self.house.meter is not None:
+                battery_ok = (
+                    not self.config.battery.enabled
+                    or (self.house.battery is not None and self.house.battery.online)
+                )
+                if battery_ok:
+                    return
+            await asyncio.sleep(1.0)
+            await self.refresh_house(force=True)
+        self.warnings.append(
+            "Apparaten waren bij de start nog niet online; de planning volgt zodra ze meten."
+        )
+
     async def _mpc_loop(self) -> None:
         while not self._stop.is_set():
             started = time.monotonic()
+            plan = None
             try:
                 await self.refresh_house(force=True)
-                await self.run_optimizer()
+                plan = await self.run_optimizer()
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -961,7 +1016,10 @@ class HemsRuntime:
                 self.warnings.append("MPC-lus fout; zie logboek.")
             elapsed = time.monotonic() - started
             wait = max(10.0, self.config.optimizer.interval_s - elapsed)
+            if plan is None or not plan.feasible:
+                wait = min(60.0, wait)
             self._next_mpc_at = datetime.now(UTC) + timedelta(seconds=wait)
+            self.optimizer_status.next_run = self._next_mpc_at
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._stop.wait(), timeout=wait)
 
@@ -1080,6 +1138,7 @@ class HemsRuntime:
             watchdog=self.watchdog_status,
             adapters=self.adapters.health_map(),
             battery_target=self._battery_target_info,
+            vehicle_soc=self.vehicle_soc.state.as_dict(),
             warnings=warnings,
             version=VERSION,
         )

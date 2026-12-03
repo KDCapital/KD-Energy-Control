@@ -42,7 +42,7 @@ def test_ha_options_override_and_disable_simulator(tmp_path: Path) -> None:
     path = tmp_path / "options.json"
     path.write_text(json.dumps(options), encoding="utf-8")
     config = apply_ha_options(DEFAULT_CONFIG, path)
-    assert config.optimizer.strategy.value == "peak_guard"
+    assert config.optimizer.strategy.value == "cost_minimization"  # strategie is UI-beheerd
     assert config.tariffs.tax_year is None  # tariefkeuzes lopen via de wizard
     assert config.grid.operator == "enexis"
     assert config.grid.fuse_a == 35

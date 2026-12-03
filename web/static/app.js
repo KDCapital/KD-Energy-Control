@@ -397,6 +397,14 @@ function renderEvControl() {
     : !ev.connected
       ? "Auto niet aangesloten."
       : (ev.status_reason || (mode === "smart" ? "De planner bepaalt het laadvenster." : "—"));
+  const socSource = ev?.soc_source === "home_assistant" ? "Home Assistant" : ev?.soc_source === "charger" ? "laadpaal" : "onbekend";
+  const socAge = ev?.soc_updated_at ? ` · bijgewerkt ${timeLabel(ev.soc_updated_at)}` : "";
+  const socError = state.status?.vehicle_soc?.error;
+  $("#evSocInfo").textContent = ev
+    ? (ev.soc_pct !== null && ev.soc_pct !== undefined
+        ? `Auto-SoC ${num(ev.soc_pct, 0)}% via ${socSource}${socAge}${ev.soc_stale ? " · verouderd" : ""}.${socError ? ` ${socError}` : ""}`
+        : `Nog geen auto-SoC via ${socSource}.${socError ? ` ${socError}` : ""}`)
+    : "—";
 }
 
 async function setEvMode(mode) {

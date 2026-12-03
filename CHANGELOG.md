@@ -3,6 +3,28 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.41.0] — 2026-12-03
+
+### Opgelost
+
+- **Na een update bleef de gekozen strategie niet actief / de planner startte
+  niet direct.** De HA-App-optie `strategy` werd bij een herstart opnieuw
+  toegepast en overschreef de in de UI gekozen strategie. Strategie is nu
+  volledig UI-beheerd en geen App-optie meer.
+- **De eerste planning wacht nu op de adapters.** Bij het starten wacht de
+  runtime maximaal 30 seconden op de eerste meter- en batterijmeting; mislukt
+  de eerste optimalisatie, dan volgt binnen 60 seconden een nieuwe poging in
+  plaats van pas na 15 minuten.
+
+### Toegevoegd
+
+- **Auto-SoC via de Home Assistant-bridge** (`ev.soc_source =
+  "home_assistant"`). Je kiest een HA-entiteit (bijvoorbeeld de Tibber-auto-
+  SoC); de waarde wordt elke 5 minuten gelezen en als vers beschouwd zolang
+  `soc_max_age_s` niet is overschreden. De planner en de laadmodi gebruiken de
+  SoC voor doel-SoC/vertrek; bij een verouderde waarde stoppen ze niet blind.
+- De Laden-tab toont de SoC-bron, laatste update en een verouderd/ foutmelding.
+
 ## [1.40.3] — 2026-12-03
 
 ### Toegevoegd

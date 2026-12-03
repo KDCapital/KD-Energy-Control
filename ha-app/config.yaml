@@ -1,5 +1,5 @@
 name: KD Energy Control
-version: "1.40.3"
+version: "1.41.0"
 slug: kd_energy_control
 description: Modulair Nederlands Home Energy Management System met MPC/MILP, kwartierprijzen, batterij- en EV-sturing, grootboek en EV-declaratie.
 url: https://github.com/KDCapital/KD-Energy-Control
@@ -20,7 +20,6 @@ ports_description:
   9000/tcp: OCPP 1.6J Central System (laadpaal)
 options:
   log_level: info
-  strategy: cost_minimization
   grid_operator: liander
   fuse_a: 25
   battery_capacity_kwh: 10.0
@@ -40,7 +39,6 @@ options:
   dry_run: false
 schema:
   log_level: list(debug|info|warning|error)
-  strategy: list(cost_minimization|max_self_consumption|peak_guard|comfort)
   grid_operator: list(liander|enexis|stedin|custom)
   fuse_a: int(5,200)
   battery_capacity_kwh: float(0.0,200.0)

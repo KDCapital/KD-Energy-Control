@@ -100,7 +100,6 @@ een herstart is niet nodig.
 | Optie | Betekenis |
 |---|---|
 | `auth_token` | Optionele toegangscode bovenop Ingress. |
-| `strategy` | `cost_minimization`, `max_self_consumption`, `peak_guard`, `comfort`. |
 | `grid_operator`, `fuse_a` | Netbeheerder en hoofdzekering. |
 | Prijsbron, leverancier en interval | Stel je in via de wizard in de webinterface, niet via App-opties. |
 | `battery_*` | Capaciteit, laadvermogen, netladen (met fiscale bevestiging). |

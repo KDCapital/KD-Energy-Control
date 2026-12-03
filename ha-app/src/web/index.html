@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.40.3">
-  <script src="static/app.js?v=1.40.3" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.41.0">
+  <script src="static/app.js?v=1.41.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -330,6 +330,7 @@
           <div class="metric"><span>Doel-SoC</span><strong id="evTarget">—</strong></div>
         </div>
         <p class="form-note" id="evControlReason">—</p>
+        <p class="form-note" id="evSocInfo">—</p>
       </article>
       <div class="metric-row five">
         <div class="metric"><span>Sessie-energie</span><strong id="evSessionEnergy">—</strong></div>
@@ -527,6 +528,8 @@
               <label><span>Laadrendement</span><input type="number" step="0.01" data-config="ev.charge_efficiency"></label>
               <label><span>Voertuig</span><input type="text" data-config="ev.vehicle"></label>
               <label><span>RFID / tag</span><input type="text" data-config="ev.tag"></label>
+              <label><span>Auto-SoC bron</span><select data-config="ev.soc_source"><option value="charger">Laadpaal</option><option value="home_assistant">Home Assistant (Tibber)</option></select></label>
+              <label><span>HA SoC-entiteit</span><input type="text" data-config="ev.soc_entity" placeholder="sensor.auto_battery_level"></label>
               <label><span>PV-prioriteit</span><select data-config="ev.pv_priority"><option value="ev_first">EV eerst</option><option value="battery_first">Accu eerst</option></select></label>
             </div>
           </section>

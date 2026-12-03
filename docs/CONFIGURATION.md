@@ -232,6 +232,10 @@ het tekort.
 | `mode` | `off`, `pv`, `min_pv`, `fast` of `smart` (standaard `smart`). |
 | `pv_priority` | `ev_first` of `battery_first`: wie krijgt PV-overschot eerst. |
 | `control_interval_s` | Regellus voor PV/min+PV/snel, 2–60 s (standaard 5). |
+| `soc_source` | `charger` of `home_assistant` (Tibber via de HA-bridge). |
+| `soc_entity` | HA-entiteit met het auto-accupercentage, bijvoorbeeld `sensor.auto_battery_level`. |
+| `soc_refresh_s` | Verversinterval voor de HA-SoC (standaard 300 s). |
+| `soc_max_age_s` | Maximale leeftijd voordat de SoC als verouderd geldt (standaard 1800 s). |
 | `default_mode` | Legacyveld; gebruik `mode`. |
 
 De optimizer kan niet onder 6 A laden: bij 3 fase is dat ongeveer 4,14 kW, bij 1 fase
@@ -279,7 +283,6 @@ diagnostiek geredigeerd.
 |---|---|
 | `interval_s` | MPC-cyclus, 60–3600 s; standaard 900. |
 | `horizon_h` | 4–72 uur; standaard 24. |
-| `strategy` | `cost_minimization`, `max_self_consumption`, `peak_guard`, `comfort`. |
 | `time_limit_s` | Solver-tijdslimiet. |
 | `mip_gap` | Toegestane relatieve MIP-gap. |
 | `use_milp` | `false` forceert de heuristiek. |

@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.40.3"
+VERSION = "1.41.0"
 
 
 # ---------------------------------------------------------------------------
@@ -320,6 +320,10 @@ class EvConfig(BaseModel):
     mode: Literal["off", "pv", "min_pv", "fast", "smart"] = "smart"
     pv_priority: Literal["ev_first", "battery_first"] = "ev_first"
     control_interval_s: float = 5.0
+    soc_source: Literal["charger", "home_assistant"] = "charger"
+    soc_entity: str = ""
+    soc_refresh_s: float = 300.0
+    soc_max_age_s: float = 1800.0
     default_mode: Literal["price", "solar", "off"] = "price"
     battery_discharge_floor_pct: float = 70.0
 
@@ -328,6 +332,20 @@ class EvConfig(BaseModel):
     def _control_interval(cls, value: float) -> float:
         if not 2.0 <= value <= 60.0:
             raise ValueError("EV-regelinterval moet tussen 2 en 60 seconden liggen")
+        return value
+
+    @field_validator("soc_refresh_s")
+    @classmethod
+    def _soc_refresh(cls, value: float) -> float:
+        if not 60.0 <= value <= 3600.0:
+            raise ValueError("SoC-verversinterval moet tussen 60 en 3600 seconden liggen")
+        return value
+
+    @field_validator("soc_max_age_s")
+    @classmethod
+    def _soc_max_age(cls, value: float) -> float:
+        if not 60.0 <= value <= 86400.0:
+            raise ValueError("Maximale SoC-leeftijd moet tussen 60 en 86400 seconden liggen")
         return value
 
     @field_validator("battery_discharge_floor_pct")
@@ -892,7 +910,6 @@ def apply_ha_options(config: HemsConfig, options_path: Path) -> HemsConfig:
                 return
         data.setdefault(section, {})[field] = value
 
-    set_if("strategy", "optimizer", "strategy")
     set_if("grid_operator", "grid", "operator")
     set_if("fuse_a", "grid", "fuse_a", float)
     set_if("battery_capacity_kwh", "battery", "capacity_kwh", float)
