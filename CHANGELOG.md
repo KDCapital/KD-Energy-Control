@@ -3,6 +3,27 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.39.0] — 2026-12-03
+
+### Toegevoegd
+
+- **Vijf EV-laadmodi** (`ev.mode`): `off`, `pv`, `min_pv`, `fast` en `smart`.
+  `pv`, `min_pv` en `fast` worden door een realtime loadpointcontroller
+  aangestuurd (standaard elke 5 s), met start/stop-hysterese, een begrensde
+  stroomramp en bewaking van de hoofdzekering en DLB.
+- **PV + min**: minimumlaadstroom uit het net plus al het PV-overschot.
+- **PV-prioriteit** (`ev.pv_priority`): EV eerst of thuisaccu eerst.
+- **Laden-tabblad** met modeschakelaar, actuele laadstroom/vermogen/SoC en de
+  reden waarom er wel of niet geladen wordt.
+- API `PUT /api/ev/mode`; de modus wordt direct toegepast en bij `smart` start
+  een nieuwe planning.
+
+### Gewijzigd
+
+- De optimizer plant de EV alleen nog in de modus `smart`; in de andere modi
+  stuurt de loadpointcontroller.
+- Versie 1.39.0.
+
 ## [1.38.1] — 2026-12-03
 
 ### Opgelost

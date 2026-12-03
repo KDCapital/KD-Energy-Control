@@ -229,10 +229,26 @@ het tekort.
 | `deadline_hard` | Harde energie-eis vóór vertrek. |
 | `charge_efficiency` | Laadverlies. |
 | `vehicle` / `tag` | Koppeling met RFID/voertuig voor de declaratie. |
-| `default_mode` | `price`, `solar` of `off` (informatief). |
+| `mode` | `off`, `pv`, `min_pv`, `fast` of `smart` (standaard `smart`). |
+| `pv_priority` | `ev_first` of `battery_first`: wie krijgt PV-overschot eerst. |
+| `control_interval_s` | Regellus voor PV/min+PV/snel, 2–60 s (standaard 5). |
+| `default_mode` | Legacyveld; gebruik `mode`. |
 
 De optimizer kan niet onder 6 A laden: bij 3 fase is dat ongeveer 4,14 kW, bij 1 fase
 1,38 kW. Daarom is de laadvariabele binair boven die drempel.
+
+De vijf modi:
+
+- `smart` — de MILP plant de goedkoopste kwartieren tot doel-SoC vóór vertrek;
+- `pv` — alleen PV-overschot, met start/stop-hysterese;
+- `min_pv` — minimumlaadstroom uit het net plus al het PV-overschot;
+- `fast` — maximale laadstroom tot doel-SoC;
+- `off` — laadstroom 0.
+
+`pv`, `min_pv` en `fast` worden door de realtime loadpointcontroller aangestuurd;
+`smart` door de planner. De controller begrenst altijd op de hoofdzekering en
+respecteert de DLB. `pv_priority` bepaalt of PV-overschot eerst naar de auto of
+eerst naar de thuisaccu gaat.
 
 ## Warmtepomp
 

@@ -31,6 +31,7 @@ Publiceer de webinterface niet rechtstreeks op internet zonder token en firewall
 | PUT | `/api/config` | Volledige `HemsConfig`; valideert en slaat op. |
 | GET | `/api/meta` | Strategieën, belastingtabellen, netbeheerders, versie. |
 | PUT | `/api/strategy` | Body `{"strategy": "..."}`; past alleen de strategie aan. |
+| PUT | `/api/ev/mode` | Body `{"mode": "off"\|"pv"\|"min_pv"\|"fast"\|"smart"}`; past de laadmodus live toe. |
 
 Adapter- en assetwijzigingen worden **live toegepast**: oude adapters worden gestopt,
 nieuwe gestart en de huistoestand wordt opnieuw gelezen. `restart_required` is

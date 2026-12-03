@@ -132,7 +132,7 @@ function route() {
   $$(".nav-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === state.tab));
   $$(".tab-page").forEach((page) => page.classList.toggle("active", page.id === `tab-${state.tab}`));
   if (state.tab === "kosten") loadCosts();
-  if (state.tab === "laden") loadSessions();
+  if (state.tab === "laden") { loadSessions(); renderEvControl(); }
   if (state.tab === "instellingen") renderSettings();
   if (state.tab === "planning") { renderPlanSummary(); renderPlanTable(); drawFullPlan(); }
   if (state.tab === "warmtepomp") loadHeatPump();
@@ -145,6 +145,7 @@ function initNav() {
   $("#themeToggle").addEventListener("click", toggleTheme);
   $("#refreshBtn").addEventListener("click", () => refreshAll(true));
   $("#alertClose").addEventListener("click", () => { state.alertDismissed = true; $("#alertBanner").classList.add("hidden"); });
+  $$("#evModeButtons [data-ev-mode]").forEach((button) => button.addEventListener("click", () => setEvMode(button.dataset.evMode)));
   $("#loginForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     try {
@@ -186,6 +187,7 @@ async function loadConfig() {
 async function loadStatus() {
   state.status = await api("status");
   renderStatus(state.status);
+  renderEvControl();
 }
 async function loadPrices() {
   state.prices = await api("prices?hours=48");
@@ -369,6 +371,48 @@ function renderStatus(status) {
     $("#alertBanner").classList.remove("hidden");
   } else if (!warnings.length) {
     $("#alertBanner").classList.add("hidden");
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* EV-laadmodus                                                      */
+/* ------------------------------------------------------------------ */
+const EV_MODE_LABELS = { off: "Uit", pv: "PV", min_pv: "PV + min", fast: "Snel", smart: "Slim" };
+
+function renderEvControl() {
+  const buttons = $$("#evModeButtons [data-ev-mode]");
+  if (!buttons.length) return;
+  const ev = state.status?.house?.ev;
+  const mode = state.config?.ev?.mode || ev?.mode || "smart";
+  buttons.forEach((button) => button.classList.toggle("active", button.dataset.evMode === mode));
+  const status = $("#evControlStatus");
+  if (status) {
+    status.textContent = EV_MODE_LABELS[mode] || mode;
+    status.className = `status-pill ${ev?.connected ? "ok" : "warn"}`;
+  }
+  $("#evCurrent").textContent = ev ? `${num(ev.current_a, 1)} A` : "—";
+  $("#evPower").textContent = ev ? `${num(ev.power_w, 0)} W` : "—";
+  $("#evSoc").textContent = ev?.soc_pct !== null && ev?.soc_pct !== undefined ? `${num(ev.soc_pct, 0)}%` : "—";
+  $("#evTarget").textContent = ev ? `${num(ev.target_soc_pct, 0)}%` : "—";
+  $("#evControlReason").textContent = !ev
+    ? "Geen laadpaal geconfigureerd."
+    : !ev.connected
+      ? "Auto niet aangesloten."
+      : (ev.status_reason || (mode === "smart" ? "De planner bepaalt het laadvenster." : "—"));
+}
+
+async function setEvMode(mode) {
+  try {
+    await api("ev/mode", { method: "PUT", body: { mode } });
+    if (state.config?.ev) state.config.ev.mode = mode;
+    toast(`Laadmodus: ${EV_MODE_LABELS[mode] || mode}`, "ok");
+    if (mode === "smart") {
+      await api("plan/run", { method: "POST" });
+      await loadPlan();
+    }
+    await loadStatus();
+  } catch (error) {
+    toast(`Laadmodus wijzigen mislukt: ${error.message}`, "neg");
   }
 }
 

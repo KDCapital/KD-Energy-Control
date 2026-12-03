@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.38.1">
-  <script src="static/app.js?v=1.38.1" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.39.0">
+  <script src="static/app.js?v=1.39.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -314,6 +314,23 @@
         <div><p class="eyebrow">EV &amp; MID</p><h1>Laadsessies en zakelijke declaratie</h1><p class="lede">MID-meterstanden, integrale kostprijs en laadvergoeding volgens de Nederlandse fiscale kaders.</p></div>
         <div class="head-actions"><button class="secondary-btn" id="evRefreshBtn">Sessies verversen</button></div>
       </div>
+      <article class="panel" id="evControlPanel">
+        <div class="panel-head"><div><h2>Laadmodus</h2><p>Kies hoe de auto laadt: alleen zon, minimum plus zon, snel of volgens het goedkope plan.</p></div><span class="status-pill" id="evControlStatus">—</span></div>
+        <div class="ev-mode-row" id="evModeButtons">
+          <button data-ev-mode="off">Uit</button>
+          <button data-ev-mode="pv">PV</button>
+          <button data-ev-mode="min_pv">PV + min</button>
+          <button data-ev-mode="fast">Snel</button>
+          <button data-ev-mode="smart">Slim</button>
+        </div>
+        <div class="metric-row">
+          <div class="metric"><span>Laadstroom</span><strong id="evCurrent">—</strong></div>
+          <div class="metric"><span>Vermogen</span><strong id="evPower">—</strong></div>
+          <div class="metric"><span>Auto-SoC</span><strong id="evSoc">—</strong></div>
+          <div class="metric"><span>Doel-SoC</span><strong id="evTarget">—</strong></div>
+        </div>
+        <p class="form-note" id="evControlReason">—</p>
+      </article>
       <div class="split-grid wide-left">
         <article class="panel">
           <div class="panel-head"><div><h2>Laadsessies</h2><p>Klik op een sessie voor meterwaarden en kostenspecificatie</p></div><span class="muted" id="sessionCount">—</span></div>
@@ -514,6 +531,7 @@
               <label><span>Laadrendement</span><input type="number" step="0.01" data-config="ev.charge_efficiency"></label>
               <label><span>Voertuig</span><input type="text" data-config="ev.vehicle"></label>
               <label><span>RFID / tag</span><input type="text" data-config="ev.tag"></label>
+              <label><span>PV-prioriteit</span><select data-config="ev.pv_priority"><option value="ev_first">EV eerst</option><option value="battery_first">Accu eerst</option></select></label>
             </div>
           </section>
 

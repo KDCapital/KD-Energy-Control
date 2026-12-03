@@ -133,3 +133,15 @@ def test_deye_test_request_allows_zero_power_for_watchdog() -> None:
 
     request = DeyeTestRequest(action="watchdog", power_w=0, confirm=True)
     assert request.power_w == 0
+
+
+
+def test_ev_mode_endpoint_updates_runtime_config(tmp_path) -> None:
+    client, runtime, _ = make_client(tmp_path)
+    with client:
+        response = client.put("/api/ev/mode", json={"mode": "pv"})
+        assert response.status_code == 200
+        assert response.json()["mode"] == "pv"
+        assert runtime.config.ev.mode == "pv"
+        invalid = client.put("/api/ev/mode", json={"mode": "turbo"})
+        assert invalid.status_code == 422

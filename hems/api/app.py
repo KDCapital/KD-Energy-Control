@@ -100,6 +100,10 @@ class StrategyRequest(BaseModel):
     strategy: StrategyName
 
 
+class EvModeRequest(BaseModel):
+    mode: Literal["off", "pv", "min_pv", "fast", "smart"]
+
+
 class CompensationPreviewRequest(BaseModel):
     mode: str = "fixed"
     rate_eur_kwh: float = 0.0
@@ -560,6 +564,23 @@ def create_app(
             "restart_required": runtime.restart_required,
             "data_dir": str(settings.data_dir),
         }
+
+    @app.put("/api/ev/mode")
+    async def set_ev_mode(body: EvModeRequest) -> dict[str, Any]:
+        config = runtime.config.model_copy(deep=True)
+        config.ev.mode = body.mode
+        try:
+            save_config(config, settings.resolved_config_file)
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail=f"Configuratie opslaan mislukt: {exc}") from exc
+        await runtime.apply_config(config)
+        store.audit("ui", "ev_mode_changed", {"mode": body.mode})
+        if body.mode == "smart":
+            task = asyncio.create_task(runtime.run_optimizer())
+            task.add_done_callback(
+                lambda done: done.exception() if not done.cancelled() else None
+            )
+        return {"ok": True, "mode": body.mode}
 
     @app.put("/api/strategy")
     async def set_strategy(body: StrategyRequest) -> dict[str, Any]:

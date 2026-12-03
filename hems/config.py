@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.38.1"
+VERSION = "1.39.0"
 
 
 # ---------------------------------------------------------------------------
@@ -317,8 +317,18 @@ class EvConfig(BaseModel):
     charge_efficiency: float = 0.92
     vehicle: str = ""
     tag: str = ""
+    mode: Literal["off", "pv", "min_pv", "fast", "smart"] = "smart"
+    pv_priority: Literal["ev_first", "battery_first"] = "ev_first"
+    control_interval_s: float = 5.0
     default_mode: Literal["price", "solar", "off"] = "price"
     battery_discharge_floor_pct: float = 70.0
+
+    @field_validator("control_interval_s")
+    @classmethod
+    def _control_interval(cls, value: float) -> float:
+        if not 2.0 <= value <= 60.0:
+            raise ValueError("EV-regelinterval moet tussen 2 en 60 seconden liggen")
+        return value
 
     @field_validator("battery_discharge_floor_pct")
     @classmethod

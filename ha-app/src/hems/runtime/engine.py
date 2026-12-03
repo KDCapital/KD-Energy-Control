@@ -51,6 +51,7 @@ from ..core.pricing.providers import MarketPrice
 from ..core.timeutil import DEFAULT_TZ, UTC, ensure_utc, floor_to, slot_grid
 from ..plugins.discovery import DiscoveryManager
 from .deadman import DeadmanSwitch
+from .ev_control import EvDecision, EvLoadpointPolicy
 from .manager import AdapterManager, AggregatedSnapshot, grid_state, meter_from_grid_state
 from .safety import CommandGate, SafetyController
 
@@ -105,6 +106,9 @@ class HemsRuntime:
         self._next_mpc_at: datetime | None = None
         self._last_dispatch_quarter: datetime | None = None
         self._battery_target_info: dict[str, Any] | None = None
+        self._ev_policy = EvLoadpointPolicy()
+        self._ev_last_current = 0.0
+        self._ev_status_reason = ""
         self._safe_applied = False
         self._running = False
 
@@ -131,6 +135,7 @@ class HemsRuntime:
             asyncio.create_task(self._ledger_loop(), name="hems-ledger"),
             asyncio.create_task(self._watchdog_loop(), name="hems-watchdog"),
             asyncio.create_task(self._discovery_loop(), name="hems-discovery"),
+            asyncio.create_task(self._ev_control_loop(), name="hems-ev"),
         ]
         for task in self._tasks:
             task.add_done_callback(self._task_done)
@@ -268,6 +273,8 @@ class HemsRuntime:
             vehicle=str(extra.get("vehicle", self.config.ev.vehicle)),
             tag=str(extra.get("tag", self.config.ev.tag)),
             session_id=str(extra["session_id"]) if extra.get("session_id") else None,
+            mode=self.config.ev.mode,
+            status_reason=self._ev_status_reason,
         )
         return ev
 
@@ -662,6 +669,7 @@ class HemsRuntime:
             battery_max_charge_price_eur_kwh=cfg.battery.max_charge_price_eur_kwh,
             ev_enabled=(
                 cfg.ev.enabled
+                and cfg.ev.mode == "smart"
                 and ev is not None
                 and ev.connected
                 and Capability.SET_CURRENT in ev_caps
@@ -740,7 +748,12 @@ class HemsRuntime:
     async def _apply_slot(self, plan: Plan, slot: PlanSlot, *, force: bool = False) -> None:
         now = datetime.now(UTC)
         commands: list[ControlCommand] = []
-        if self.config.ev.enabled and self.house.ev and self.house.ev.connected:
+        if (
+            self.config.ev.enabled
+            and self.config.ev.mode == "smart"
+            and self.house.ev
+            and self.house.ev.connected
+        ):
             commands.append(
                 ControlCommand(
                     asset_id=self.config.ev.asset_id,
@@ -834,6 +847,63 @@ class HemsRuntime:
                 self.warnings.append(f"Commando {command.action.value} op {command.asset_id}: {result.message}")
 
     # -- lussen ---------------------------------------------------------------
+
+    async def _ev_control_loop(self) -> None:
+        while not self._stop.is_set():
+            started = time.monotonic()
+            try:
+                await self._ev_control_step()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("EV-regellus fout")
+                self._ev_status_reason = "regelfout"
+            interval = max(2.0, float(self.config.ev.control_interval_s))
+            elapsed = time.monotonic() - started
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), timeout=max(0.5, interval - elapsed))
+
+    async def _ev_control_step(self) -> None:
+        if not self.config.ev.enabled:
+            return
+        mode = self.config.ev.mode
+        if mode == "smart":
+            self._ev_policy.reset()
+            self._ev_status_reason = "planning"
+            return
+        if self.config.optimizer.dry_run:
+            self._ev_status_reason = "dry-run"
+            return
+        if Capability.SET_CURRENT not in self._asset_capabilities(self.config.ev.asset_id):
+            self._ev_status_reason = "laadpaal ondersteunt geen stroomsturing"
+            return
+        if self.safety_status.dlb_active:
+            decision = EvDecision(0.0, "DLB actief")
+        else:
+            decision = self._ev_policy.decide(
+                config=self.config, house=self.house, ev=self.house.ev
+            )
+        self._ev_status_reason = decision.reason
+        changed = abs(decision.current_a - self._ev_last_current) >= 0.4
+        if not changed and not (decision.current_a <= 0.0 < self._ev_last_current):
+            return
+        now = datetime.now(UTC)
+        command = ControlCommand(
+            asset_id=self.config.ev.asset_id,
+            action=CommandAction.SET_CURRENT,
+            value=round(decision.current_a, 1),
+            source=ControlSource.OPTIMIZER,
+            reason=f"EV {mode}: {decision.reason}",
+            created_at=now,
+            valid_until=now + timedelta(seconds=max(15.0, 3.0 * self.config.ev.control_interval_s)),
+        )
+        result = await self.adapters.apply(command)
+        if result.ok:
+            self._ev_last_current = decision.current_a
+        with contextlib.suppress(Exception):
+            self.store.log_command(command, result)
+        if not result.ok:
+            self.warnings.append(f"EV-commando mislukt: {result.message}")
 
     async def _safety_loop(self) -> None:
         interval = max(0.5, self.config.safety.interval_s)

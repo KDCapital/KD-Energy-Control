@@ -616,3 +616,19 @@ canvas { width: 100%; display: block; }
 .diag-actions { flex-wrap: wrap; align-items: center; }
 .diag-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
 .diag-inline input { width: 76px; padding: 6px 8px; font-size: 11px; }
+
+
+/* ---------- EV laadmodus ---------- */
+.ev-mode-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.ev-mode-row button {
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.ev-mode-row button:hover { border-color: var(--accent); }
+.ev-mode-row button.active { background: var(--accent); border-color: var(--accent); color: #04120a; }

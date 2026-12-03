@@ -494,6 +494,8 @@ class EvState(DomainModel):
     vehicle: str = ""
     tag: str = ""
     session_id: str | None = None
+    mode: str = "smart"
+    status_reason: str = ""
 
     @field_validator("departure")
     @classmethod
