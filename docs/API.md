@@ -131,6 +131,10 @@ Periodeformaten: `today`, `yesterday`, `week`, `month`, `30d`, `YYYY-MM`,
 
 | Methode | Pad | Omschrijving |
 |---|---|---|
+| GET | `/api/vehicles` | Auto-profielen en actieve auto. |
+| GET | `/api/vehicles/ha-entities` | Beschikbare HA-entiteiten voor SoC/range/target/plug. |
+| PUT | `/api/vehicles` | Body `{vehicles: [...], active_vehicle: "..."}`; vervangt de profielen. |
+| PUT | `/api/ev/vehicle` | Body `{"vehicle_id": "..."}`; kiest de actieve auto. |
 | GET | `/api/ev/sessions?limit=50` | Recente laadsessies. |
 | GET | `/api/ev/sessions/{id}` | Sessie plus alle MeterValues. |
 | POST | `/api/ev/sessions/{id}/finalize` | Herberekent kostprijs en laadvergoeding. |

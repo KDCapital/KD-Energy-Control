@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.42.0"
+VERSION = "1.43.0"
 
 
 # ---------------------------------------------------------------------------
@@ -302,6 +302,66 @@ class BatteryConfig(BaseModel):
         return value
 
 
+VEHICLE_DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+class VehicleProfile(BaseModel):
+    """Eén auto met eigen capaciteit, doel-SoC, HA-entiteiten en weekschema."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    name: str
+    capacity_kwh: float = 60.0
+    target_soc_pct: float = 80.0
+    soc_source: Literal["charger", "home_assistant"] = "home_assistant"
+    soc_entity: str = ""
+    range_entity: str = ""
+    target_soc_entity: str = ""
+    plug_entity: str = ""
+    schedule: dict[str, str] = Field(default_factory=dict)
+    deadline_hard: bool = True
+
+    @field_validator("id")
+    @classmethod
+    def _id(cls, value: str) -> str:
+        cleaned = value.strip().lower().replace(" ", "_")
+        if not cleaned or not all(character.isalnum() or character in "_-." for character in cleaned):
+            raise ValueError("ongeldige auto-id")
+        return cleaned
+
+    @field_validator("schedule")
+    @classmethod
+    def _schedule(cls, value: dict[str, str]) -> dict[str, str]:
+        result: dict[str, str] = {}
+        for day in VEHICLE_DAYS:
+            raw = str(value.get(day, "") or "").strip()
+            if not raw:
+                continue
+            parts = raw.split(":")
+            if len(parts) != 2:
+                raise ValueError("vertrektijd moet HH:MM zijn")
+            hour, minute = int(parts[0]), int(parts[1])
+            if not (0 <= hour <= 23 and 0 <= minute <= 59):
+                raise ValueError("ongeldige vertrektijd")
+            result[day] = f"{hour:02d}:{minute:02d}"
+        return result
+
+    def departure_for(self, now: datetime, tz) -> datetime | None:
+        local = now.astimezone(tz)
+        for offset in range(8):
+            day = local + timedelta(days=offset)
+            key = VEHICLE_DAYS[day.weekday()]
+            raw = self.schedule.get(key, "")
+            if not raw:
+                continue
+            hour, minute = (int(part) for part in raw.split(":"))
+            candidate = day.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            if candidate > local + timedelta(minutes=10):
+                return candidate.astimezone(UTC)
+        return None
+
+
 class EvConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool = True
@@ -326,8 +386,46 @@ class EvConfig(BaseModel):
     target_soc_entity: str = ""
     soc_refresh_s: float = 300.0
     soc_max_age_s: float = 1800.0
+    vehicles: list[VehicleProfile] = Field(default_factory=list)
+    active_vehicle: str = ""
     default_mode: Literal["price", "solar", "off"] = "price"
     battery_discharge_floor_pct: float = 70.0
+
+    @model_validator(mode="after")
+    def _ensure_vehicle(self) -> EvConfig:
+        if not self.vehicles:
+            schedule = dict.fromkeys(VEHICLE_DAYS, self.departure_time)
+            self.vehicles = [
+                VehicleProfile(
+                    id="default",
+                    name=self.vehicle or "Auto",
+                    capacity_kwh=self.battery_capacity_kwh,
+                    target_soc_pct=self.target_soc_pct,
+                    soc_source=self.soc_source,
+                    soc_entity=self.soc_entity,
+                    range_entity=self.range_entity,
+                    target_soc_entity=self.target_soc_entity,
+                    schedule=schedule,
+                    deadline_hard=self.deadline_hard,
+                )
+            ]
+        ids = {vehicle.id for vehicle in self.vehicles}
+        if self.active_vehicle not in ids:
+            self.active_vehicle = self.vehicles[0].id
+        return self
+
+    @property
+    def active_profile(self) -> VehicleProfile:
+        return next(
+            (vehicle for vehicle in self.vehicles if vehicle.id == self.active_vehicle),
+            self.vehicles[0],
+        )
+
+    def profile(self, vehicle_id: str | None) -> VehicleProfile:
+        return next(
+            (vehicle for vehicle in self.vehicles if vehicle.id == vehicle_id),
+            self.active_profile,
+        )
 
     @field_validator("control_interval_s")
     @classmethod

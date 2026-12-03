@@ -9,10 +9,11 @@ from hems.runtime.vehicle_soc import VehicleSocService
 
 def _config():
     config = DEFAULT_CONFIG.model_copy(deep=True)
-    config.ev.soc_source = "home_assistant"
-    config.ev.soc_entity = "sensor.auto_battery_level"
-    config.ev.range_entity = "sensor.auto_range"
-    config.ev.target_soc_entity = "sensor.auto_target_soc"
+    profile = config.ev.active_profile
+    profile.soc_source = "home_assistant"
+    profile.soc_entity = "sensor.auto_battery_level"
+    profile.range_entity = "sensor.auto_range"
+    profile.target_soc_entity = "sensor.auto_target_soc"
     config.adapters = [
         AdapterConfig(
             id="weheat",
@@ -54,3 +55,24 @@ async def test_vehicle_soc_marks_invalid_entity_stale() -> None:
     assert state.soc_pct is None
     assert state.stale is True
     assert "bestaat niet" in state.error
+
+
+
+@pytest.mark.asyncio
+async def test_vehicle_plug_entities_detect_active_car() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        state = "on" if request.url.path.endswith("tesla_plug") else "off"
+        return httpx.Response(200, json={"state": state, "attributes": {}})
+
+    config = _config()
+    config.ev.vehicles = [
+        config.ev.active_profile.model_copy(
+            update={"id": "tesla", "name": "Tesla", "plug_entity": "binary_sensor.tesla_plug"}
+        ),
+        config.ev.active_profile.model_copy(
+            update={"id": "volvo", "name": "Volvo", "plug_entity": "binary_sensor.volvo_plug"}
+        ),
+    ]
+    service = VehicleSocService(transport=httpx.MockTransport(handler))
+    plugs = await service.refresh_plugs(config)
+    assert plugs == {"tesla": True, "volvo": False}

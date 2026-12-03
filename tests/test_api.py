@@ -145,3 +145,31 @@ def test_ev_mode_endpoint_updates_runtime_config(tmp_path) -> None:
         assert runtime.config.ev.mode == "pv"
         invalid = client.put("/api/ev/mode", json={"mode": "turbo"})
         assert invalid.status_code == 422
+
+
+
+def test_vehicle_profiles_api(tmp_path) -> None:
+    client, runtime, _ = make_client(tmp_path)
+    with client:
+        response = client.put(
+            "/api/vehicles",
+            json={
+                "vehicles": [
+                    {"id": "tesla", "name": "Tesla", "capacity_kwh": 75, "target_soc_pct": 80},
+                    {"id": "volvo", "name": "Volvo", "capacity_kwh": 69, "target_soc_pct": 90},
+                ],
+                "active_vehicle": "volvo",
+            },
+        )
+        assert response.status_code == 200
+        assert response.json()["active_vehicle"] == "volvo"
+        assert runtime.config.ev.active_vehicle == "volvo"
+        assert len(runtime.config.ev.vehicles) == 2
+
+        selected = client.put("/api/ev/vehicle", json={"vehicle_id": "tesla"})
+        assert selected.status_code == 200
+        assert runtime.config.ev.active_vehicle == "tesla"
+
+        entities = client.get("/api/vehicles/ha-entities")
+        assert entities.status_code == 200
+        assert entities.json()["entities"] == []

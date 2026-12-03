@@ -28,6 +28,11 @@ const state = {
   wizardSourceChosen: false,
   discovery: { devices: [], tokens: {}, messages: {}, scannedAt: null },
   diagnosticsAuto: false,
+  vehicleStep: 1,
+  vehicleDraft: null,
+  vehicleEditingId: "",
+  vehicleEntities: [],
+  evDirectReturnMode: "smart",
   ereStep: "connect",
   ereEditing: false,
   compensationStep: "model",
@@ -144,6 +149,7 @@ function initNav() {
   $("#refreshBtn").addEventListener("click", () => refreshAll(true));
   $("#alertClose").addEventListener("click", () => { state.alertDismissed = true; $("#alertBanner").classList.add("hidden"); });
   $$("#evModeButtons [data-ev-mode]").forEach((button) => button.addEventListener("click", () => setEvMode(button.dataset.evMode)));
+  $("#evDirectBtn")?.addEventListener("click", toggleEvDirect);
   $("#loginForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     try {
@@ -203,6 +209,7 @@ async function loadPlan() {
   drawPlanChart();
   drawFullPlan();
   renderPlanTable();
+  renderEvPlan();
 }
 async function loadForecast() {
   try { state.forecast = await api("forecast"); } catch { state.forecast = null; }
@@ -406,6 +413,65 @@ function renderEvControl() {
         ? `Auto-SoC ${num(ev.soc_pct, 0)}% via ${socSource}${socAge}${ev.soc_stale ? " · verouderd" : ""}.${socError ? ` ${socError}` : ""}`
         : `Nog geen auto-SoC via ${socSource}.${socError ? ` ${socError}` : ""}`)
     : "—";
+  renderEvVehicleSelect();
+  const direct = $("#evDirectBtn");
+  if (direct) {
+    const isDirect = mode === "fast";
+    direct.textContent = isDirect ? "Stop direct laden" : "Direct laden";
+    direct.className = isDirect ? "danger-btn" : "primary-btn";
+  }
+}
+
+function renderEvVehicleSelect() {
+  const select = $("#evVehicleSelect");
+  if (!select) return;
+  const vehicles = state.config?.ev?.vehicles || [];
+  const active = state.status?.active_vehicle || state.config?.ev?.active_vehicle || vehicles[0]?.id || "";
+  select.innerHTML = vehicles.map((vehicle) => `<option value="${esc(vehicle.id)}" ${vehicle.id === active ? "selected" : ""}>${esc(vehicle.name)}</option>`).join("");
+  select.onchange = () => { if (select.value) activateVehicle(select.value); };
+}
+
+async function toggleEvDirect() {
+  const mode = state.config?.ev?.mode || state.status?.house?.ev?.mode || "smart";
+  if (mode === "fast") {
+    await setEvMode(state.evDirectReturnMode || "smart");
+  } else {
+    state.evDirectReturnMode = mode;
+    await setEvMode("fast");
+  }
+}
+
+function renderEvPlan() {
+  const slots = state.plan?.slots || [];
+  const now = Date.now();
+  const evSlots = slots.filter((slot) => Number(slot.ev_power_w || 0) > 1 && new Date(slot.end).getTime() > now);
+  const windowEl = $("#evPlanWindow");
+  if (!evSlots.length) {
+    windowEl.textContent = "geen laadplan";
+    $("#evPlanCost").textContent = "—";
+    $("#evPlanEarnings").textContent = "—";
+    $("#evPlanReady").textContent = "—";
+    $("#evPlanStatus").textContent = state.plan?.feasible === false ? "aandacht" : "geen EV-plan";
+    return;
+  }
+  const first = evSlots[0];
+  let group = [first];
+  for (let index = 1; index < evSlots.length; index += 1) {
+    if (evSlots[index].start === group[group.length - 1].end) group.push(evSlots[index]);
+    else break;
+  }
+  const energy = group.reduce((sum, slot) => sum + Number(slot.ev_power_w || 0) * Number(slot.duration_h || 0.25) / 1000, 0);
+  const cost = group.reduce((sum, slot) => sum + Number(slot.ev_power_w || 0) * Number(slot.duration_h || 0.25) / 1000 * Number(slot.price_import_eur_kwh || 0), 0);
+  const activeSession = (state.sessions || []).find((session) => session.status === "active") || (state.sessions || [])[0];
+  const rate = activeSession?.cost?.detail?.compensation?.rate_eur_kwh;
+  const fixedRate = state.config?.compensation?.mode === "fixed" ? Number(state.config.compensation.rate_eur_kwh || 0) : 0;
+  const compensation = energy * Number(rate ?? fixedRate ?? 0);
+  const ere = ereEstimate({ energy_kwh: energy })?.eur || 0;
+  windowEl.textContent = `${timeLabel(group[0].start)}–${timeLabel(group[group.length - 1].end)}`;
+  $("#evPlanCost").textContent = euro(cost);
+  $("#evPlanEarnings").textContent = euro(compensation + ere);
+  $("#evPlanReady").textContent = timeLabel(group[group.length - 1].end);
+  $("#evPlanStatus").textContent = `${num(energy, 1)} kWh · ${state.plan?.feasible ? "haalbaar" : "aandacht"}`;
 }
 
 async function setEvMode(mode) {
@@ -418,6 +484,7 @@ async function setEvMode(mode) {
       await loadPlan();
     }
     await loadStatus();
+    renderEvPlan();
   } catch (error) {
     toast(`Laadmodus wijzigen mislukt: ${error.message}`, "neg");
   }
@@ -1519,6 +1586,7 @@ function initWizard() {
 }
 
 function renderSettings() {
+  renderVehicles();
   if (!state.config) return;
   fillConfigInputs();
   renderAdapterForms();
@@ -2949,10 +3017,171 @@ function showCompensationStep(step, editing = false) {
   loadCompensationPreview();
 }
 
+function vehicleDefaults() {
+  return {
+    id: "",
+    name: "",
+    capacity_kwh: 60,
+    target_soc_pct: 80,
+    soc_source: "home_assistant",
+    soc_entity: "",
+    range_entity: "",
+    target_soc_entity: "",
+    plug_entity: "",
+    schedule: {},
+    deadline_hard: true,
+  };
+}
+
+function renderVehicles() {
+  const list = $("#vehicleList");
+  if (!list) return;
+  const vehicles = state.config?.ev?.vehicles || [];
+  const active = state.status?.active_vehicle || state.config?.ev?.active_vehicle || "";
+  if (!vehicles.length) {
+    list.innerHTML = `<p class="muted">Nog geen auto's.</p>`;
+    return;
+  }
+  list.innerHTML = vehicles.map((vehicle) => {
+    const schedule = Object.entries(vehicle.schedule || {}).map(([day, time]) => `${day} ${time}`).join(" · ") || "geen schema";
+    return `<div class="vehicle-card">
+      <div><strong>${esc(vehicle.name)}</strong><span class="muted">${num(vehicle.capacity_kwh, 1)} kWh · doel ${num(vehicle.target_soc_pct, 0)}%</span><span class="muted">${esc(schedule)}</span></div>
+      <div class="vehicle-actions">
+        ${vehicle.id === active ? `<span class="status-pill ok">Actief</span>` : `<button class="secondary-btn" type="button" data-vehicle-activate="${esc(vehicle.id)}">Activeren</button>`}
+        <button class="secondary-btn" type="button" data-vehicle-edit="${esc(vehicle.id)}">Bewerken</button>
+        <button class="danger-btn" type="button" data-vehicle-delete="${esc(vehicle.id)}" ${vehicles.length <= 1 ? "disabled" : ""}>Verwijderen</button>
+      </div>
+    </div>`;
+  }).join("");
+  $$("#vehicleList [data-vehicle-edit]").forEach((button) => button.addEventListener("click", () => openVehicleWizard(button.dataset.vehicleEdit)));
+  $$("#vehicleList [data-vehicle-delete]").forEach((button) => button.addEventListener("click", () => deleteVehicle(button.dataset.vehicleDelete)));
+  $$("#vehicleList [data-vehicle-activate]").forEach((button) => button.addEventListener("click", () => activateVehicle(button.dataset.vehicleActivate)));
+}
+
+function openVehicleWizard(vehicleId = "") {
+  const existing = (state.config?.ev?.vehicles || []).find((vehicle) => vehicle.id === vehicleId);
+  state.vehicleEditingId = vehicleId;
+  state.vehicleDraft = existing ? JSON.parse(JSON.stringify(existing)) : vehicleDefaults();
+  state.vehicleStep = 1;
+  $("#vehicleWizard").classList.remove("hidden");
+  loadVehicleEntities();
+  renderVehicleWizard();
+}
+
+function renderVehicleWizard() {
+  const draft = state.vehicleDraft;
+  if (!draft) return;
+  const step = state.vehicleStep;
+  const order = ["auto", "ha", "schedule", "review"];
+  $$("#vehicleWizard [data-vehicle-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.vehiclePanel === order[step - 1]));
+  $$("#vehicleWizard [data-vehicle-indicator]").forEach((item) => {
+    const index = order.indexOf(item.dataset.vehicleIndicator);
+    item.classList.toggle("active", index === step - 1);
+    item.classList.toggle("complete", index >= 0 && index < step - 1);
+  });
+  $("#vehicleName").value = draft.name || "";
+  $("#vehicleCapacity").value = draft.capacity_kwh ?? 60;
+  $("#vehicleTarget").value = draft.target_soc_pct ?? 80;
+  $("#vehicleSocEntity").value = draft.soc_entity || "";
+  $("#vehicleRangeEntity").value = draft.range_entity || "";
+  $("#vehicleTargetEntity").value = draft.target_soc_entity || "";
+  $("#vehiclePlugEntity").value = draft.plug_entity || "";
+  $$("#vehicleWizard [data-vehicle-day]").forEach((input) => { input.value = draft.schedule?.[input.dataset.vehicleDay] || ""; });
+  $("#vehicleDeadlineHard").checked = draft.deadline_hard !== false;
+  $("#vehicleSaveBtn").classList.toggle("hidden", step !== 4);
+  $$("#vehicleWizard [data-vehicle-next]").forEach((button) => button.classList.toggle("hidden", step === 4));
+  $("#vehicleReview").innerHTML = `<div><span>Auto</span><strong>${esc(draft.name || "—")}</strong></div><div><span>Accu</span><strong>${num(draft.capacity_kwh, 1)} kWh</strong></div><div><span>Doel</span><strong>${num(draft.target_soc_pct, 0)}%</strong></div><div><span>SoC</span><strong>${esc(draft.soc_entity || "—")}</strong></div><div><span>Range</span><strong>${esc(draft.range_entity || "—")}</strong></div><div><span>Target</span><strong>${esc(draft.target_soc_entity || "—")}</strong></div><div><span>Schema</span><strong>${esc(Object.entries(draft.schedule || {}).map(([day, time]) => `${day} ${time}`).join(", ") || "geen")}</strong></div>`;
+}
+
+function collectVehicleStep() {
+  const draft = state.vehicleDraft;
+  if (!draft) return;
+  if (state.vehicleStep === 1) {
+    draft.name = $("#vehicleName").value.trim();
+    draft.capacity_kwh = Number($("#vehicleCapacity").value || 60);
+    draft.target_soc_pct = Number($("#vehicleTarget").value || 80);
+  } else if (state.vehicleStep === 2) {
+    draft.soc_source = $("#vehicleSocEntity").value.trim() ? "home_assistant" : "charger";
+    draft.soc_entity = $("#vehicleSocEntity").value.trim();
+    draft.range_entity = $("#vehicleRangeEntity").value.trim();
+    draft.target_soc_entity = $("#vehicleTargetEntity").value.trim();
+    draft.plug_entity = $("#vehiclePlugEntity").value.trim();
+  } else if (state.vehicleStep === 3) {
+    draft.schedule = {};
+    $$("#vehicleWizard [data-vehicle-day]").forEach((input) => { if (input.value) draft.schedule[input.dataset.vehicleDay] = input.value; });
+    draft.deadline_hard = $("#vehicleDeadlineHard").checked;
+  }
+}
+
+async function loadVehicleEntities() {
+  if (state.vehicleEntities.length) return;
+  try {
+    const data = await api("vehicles/ha-entities");
+    state.vehicleEntities = data.entities || [];
+    const options = $("#vehicleEntityOptions");
+    if (options) options.innerHTML = state.vehicleEntities.map((item) => `<option value="${esc(item.entity_id)}">${esc(item.name)} (${esc(item.unit || item.state || "")})</option>`).join("");
+    $("#vehicleEntityStatus").textContent = data.error || `${state.vehicleEntities.length} HA-entiteiten gevonden.`;
+  } catch (error) {
+    $("#vehicleEntityStatus").textContent = error.message;
+  }
+}
+
+async function saveVehicle() {
+  collectVehicleStep();
+  const draft = state.vehicleDraft;
+  if (!draft?.name) { toast("Geef de auto een naam.", "err"); state.vehicleStep = 1; renderVehicleWizard(); return; }
+  const vehicles = (state.config?.ev?.vehicles || []).map((vehicle) => ({ ...vehicle }));
+  if (!draft.id) {
+    draft.id = draft.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || `auto_${Date.now()}`;
+  }
+  const index = vehicles.findIndex((vehicle) => vehicle.id === draft.id);
+  if (index >= 0) vehicles[index] = draft; else vehicles.push(draft);
+  try {
+    const data = await api("vehicles", { method: "PUT", body: { vehicles, active_vehicle: state.config?.ev?.active_vehicle || vehicles[0].id } });
+    state.config.ev.vehicles = data.vehicles;
+    state.config.ev.active_vehicle = data.active_vehicle;
+    $("#vehicleWizard").classList.add("hidden");
+    toast("Auto opgeslagen.", "ok");
+    await loadStatus();
+    renderVehicles();
+  } catch (error) {
+    toast(`Auto opslaan mislukt: ${error.message}`, "err");
+  }
+}
+
+async function deleteVehicle(vehicleId) {
+  if (!confirm("Deze auto verwijderen?")) return;
+  const vehicles = (state.config?.ev?.vehicles || []).filter((vehicle) => vehicle.id !== vehicleId);
+  try {
+    const data = await api("vehicles", { method: "PUT", body: { vehicles, active_vehicle: state.config?.ev?.active_vehicle } });
+    state.config.ev.vehicles = data.vehicles;
+    state.config.ev.active_vehicle = data.active_vehicle;
+    await loadStatus();
+    renderVehicles();
+  } catch (error) { toast(error.message, "err"); }
+}
+
+async function activateVehicle(vehicleId) {
+  try {
+    await api("ev/vehicle", { method: "PUT", body: { vehicle_id: vehicleId } });
+    state.config.ev.active_vehicle = vehicleId;
+    await loadStatus();
+    renderVehicles();
+    renderEvControl();
+    renderEvPlan();
+  } catch (error) { toast(error.message, "err"); }
+}
+
 function initSettings() {
   $$("#settingsNav button").forEach((button) => button.addEventListener("click", () => showSettingsSection(button.dataset.settings)));
   $("#configForm").addEventListener("submit", saveConfig);
   $("#saveConfigBtn").addEventListener("click", saveConfig);
+  $("#vehicleAddBtn")?.addEventListener("click", () => openVehicleWizard());
+  $("#vehicleSaveBtn")?.addEventListener("click", saveVehicle);
+  $$("#vehicleWizard [data-vehicle-next]").forEach((button) => button.addEventListener("click", () => { collectVehicleStep(); state.vehicleStep = Math.min(4, state.vehicleStep + 1); renderVehicleWizard(); }));
+  $$("#vehicleWizard [data-vehicle-back]").forEach((button) => button.addEventListener("click", () => { state.vehicleStep = Math.max(1, state.vehicleStep - 1); renderVehicleWizard(); }));
+  $("#vehicleWeekdaysBtn")?.addEventListener("click", () => { const value = $("#vehicleWizard [data-vehicle-day=\"mon\"]")?.value || "07:30"; ["mon", "tue", "wed", "thu", "fri"].forEach((day) => { const input = $("#vehicleWizard [data-vehicle-day=\"" + day + "\"]"); if (input) input.value = value; }); });
+  $("#vehicleWeekendBtn")?.addEventListener("click", () => { const value = $("#vehicleWizard [data-vehicle-day=\"sat\"]")?.value || "09:00"; ["sat", "sun"].forEach((day) => { const input = $("#vehicleWizard [data-vehicle-day=\"" + day + "\"]"); if (input) input.value = value; }); });
   const deviceWizard = $("#deviceWizard");
   deviceWizard?.addEventListener("click", async (event) => {
     const category = event.target.closest("[data-device-category]");

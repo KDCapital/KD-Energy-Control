@@ -202,3 +202,15 @@ def test_load_config_removes_disabled_placeholders(tmp_path: Path) -> None:
     config = load_config(path)
     assert config.adapters == []
     assert config.assets == []
+
+
+
+def test_ev_config_creates_default_vehicle_schedule() -> None:
+    from hems.config import EvConfig
+
+    cfg = EvConfig(vehicle="Tesla", battery_capacity_kwh=75, target_soc_pct=70, departure_time="06:45")
+    assert len(cfg.vehicles) == 1
+    assert cfg.active_profile.name == "Tesla"
+    assert cfg.active_profile.capacity_kwh == 75
+    assert cfg.active_profile.schedule["mon"] == "06:45"
+    assert cfg.active_profile.schedule["sun"] == "06:45"

@@ -33,6 +33,7 @@ from ..config import (
     AdapterConfig,
     HemsConfig,
     Settings,
+    VehicleProfile,
     save_config,
 )
 from ..core.backtest import run_backtest
@@ -54,8 +55,10 @@ from ..core.ledger.compensation import average_rate
 from ..core.pricing.catalog import VERIFIED_ON, provider_payload
 from ..core.timeutil import DEFAULT_TZ, UTC, local_day_bounds, parse_datetime
 from ..plugins.contract import DeviceCategory, DiscoveredDevice
+from ..plugins.ha_bridge.discovery import fetch_states
 from ..plugins.registry import plugin_for, plugin_manifests
 from ..runtime.engine import HemsRuntime
+from ..runtime.vehicle_soc import _ha_credentials
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +105,15 @@ class StrategyRequest(BaseModel):
 
 class EvModeRequest(BaseModel):
     mode: Literal["off", "pv", "min_pv", "fast", "smart"]
+
+
+class VehicleSelectionRequest(BaseModel):
+    vehicle_id: str
+
+
+class VehicleProfilesRequest(BaseModel):
+    vehicles: list[VehicleProfile]
+    active_vehicle: str = ""
 
 
 class CompensationPreviewRequest(BaseModel):
@@ -564,6 +576,79 @@ def create_app(
             "restart_required": runtime.restart_required,
             "data_dir": str(settings.data_dir),
         }
+
+    @app.get("/api/vehicles")
+    async def vehicles() -> dict[str, Any]:
+        return {
+            "vehicles": [_model(vehicle) for vehicle in runtime.config.ev.vehicles],
+            "active_vehicle": runtime.config.ev.active_vehicle,
+        }
+
+    @app.get("/api/vehicles/ha-entities")
+    async def vehicle_ha_entities() -> dict[str, Any]:
+        credentials = _ha_credentials(runtime.config)
+        if credentials is None:
+            return {"entities": [], "error": "Geen Home Assistant URL/token gevonden."}
+        url, token, verify = credentials
+        try:
+            states = await fetch_states(url, token, verify=verify)
+        except Exception as exc:
+            return {"entities": [], "error": str(exc)}
+        entities: list[dict[str, Any]] = []
+        for entity_id, payload in states.items():
+            attributes = payload.get("attributes") or {}
+            unit = str(attributes.get("unit_of_measurement") or "")
+            device_class = str(attributes.get("device_class") or "")
+            name = str(attributes.get("friendly_name") or entity_id)
+            binary_plug = entity_id.startswith("binary_sensor.") and any(
+                keyword in name.lower()
+                for keyword in ("plug", "stekker", "charging", "laden", "connected")
+            )
+            if unit not in ("%", "km") and device_class not in ("battery", "distance") and not binary_plug:
+                continue
+            entities.append(
+                {
+                    "entity_id": entity_id,
+                    "name": name,
+                    "state": payload.get("state"),
+                    "unit": unit,
+                    "device_class": device_class,
+                }
+            )
+        entities.sort(key=lambda item: str(item["entity_id"]))
+        return {"entities": entities, "error": ""}
+
+    @app.put("/api/ev/vehicle")
+    async def set_ev_vehicle(body: VehicleSelectionRequest) -> dict[str, Any]:
+        config = runtime.config.model_copy(deep=True)
+        ids = {vehicle.id for vehicle in config.ev.vehicles}
+        if body.vehicle_id not in ids:
+            raise HTTPException(status_code=404, detail="Onbekende auto")
+        config.ev.active_vehicle = body.vehicle_id
+        runtime._active_vehicle_override = None
+        save_config(config, settings.resolved_config_file)
+        await runtime.apply_config(config)
+        store.audit("ui", "ev_vehicle_changed", {"vehicle": body.vehicle_id})
+        if config.ev.mode == "smart":
+            task = asyncio.create_task(runtime.run_optimizer())
+            task.add_done_callback(lambda done: done.exception() if not done.cancelled() else None)
+        return {"ok": True, "active_vehicle": body.vehicle_id}
+
+    @app.put("/api/vehicles")
+    async def set_vehicles(body: VehicleProfilesRequest) -> dict[str, Any]:
+        if not body.vehicles:
+            raise HTTPException(status_code=400, detail="Minimaal één auto is verplicht")
+        config = runtime.config.model_copy(deep=True)
+        config.ev.vehicles = body.vehicles
+        ids = {vehicle.id for vehicle in body.vehicles}
+        config.ev.active_vehicle = body.active_vehicle if body.active_vehicle in ids else body.vehicles[0].id
+        try:
+            save_config(config, settings.resolved_config_file)
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail=f"Configuratie opslaan mislukt: {exc}") from exc
+        await runtime.apply_config(config)
+        store.audit("ui", "vehicles_updated", {"count": len(body.vehicles)})
+        return {"ok": True, "vehicles": [_model(vehicle) for vehicle in config.ev.vehicles], "active_vehicle": config.ev.active_vehicle}
 
     @app.put("/api/ev/mode")
     async def set_ev_mode(body: EvModeRequest) -> dict[str, Any]:

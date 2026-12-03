@@ -217,25 +217,32 @@ slack in de MILP opgenomen; `max_charge_price_eur_kwh` begrenst netladen
 (0 = geen grens). Als het doel niet haalbaar is, verschijnt een waarschuwing met
 het tekort.
 
-## EV
+## EV en auto's
+
+Auto-specifieke instellingen staan in `ev.vehicles` (beheer via **Instellingen → Auto's**),
+met `ev.active_vehicle` als actieve profiel. Elk profiel heeft:
+
+| Veld | Betekenis |
+|---|---|
+| `id`, `name` | Unieke id en weergavenaam. |
+| `capacity_kwh`, `target_soc_pct` | Accucapaciteit en gewenste SoC. |
+| `soc_entity`, `range_entity`, `target_soc_entity` | HA-entiteiten voor SoC, range en target-SoC. |
+| `plug_entity` | Optionele HA-stekker/charging-entiteit voor automatische activering. |
+| `schedule` | Per dag (`mon`…`sun`) een `HH:MM`-vertrektijd; leeg = geen deadline. |
+| `deadline_hard` | Harde of zachte vertrektijd. |
+
+De oude velden `battery_capacity_kwh`, `target_soc_pct`, `departure_time`,
+`deadline_hard`, `vehicle` en `soc_*` zijn **legacy**: bij een configuratie zonder
+`vehicles` wordt daaruit automatisch één profiel gemaakt. Daarna zijn de profielen leidend.
 
 | Veld | Betekenis |
 |---|---|
 | `min_current_a` / `max_current_a` | Fysieke laadgrenzen; minimum is doorgaans 6 A. |
 | `phases` | 1 of 3. |
-| `battery_capacity_kwh` | Accucapaciteit voor SoC-berekening. |
-| `target_soc_pct` | Gewenste SoC bij vertrek. |
-| `departure_time` | `HH:MM` lokaal; de volgende voorkomens worden gebruikt. |
-| `deadline_hard` | Harde energie-eis vóór vertrek. |
 | `charge_efficiency` | Laadverlies. |
-| `vehicle` / `tag` | Koppeling met RFID/voertuig voor herkenning en administratie. |
 | `mode` | `off`, `pv`, `min_pv`, `fast` of `smart` (standaard `smart`). |
 | `pv_priority` | `ev_first` of `battery_first`: wie krijgt PV-overschot eerst. |
 | `control_interval_s` | Regellus voor PV/min+PV/snel, 2–60 s (standaard 5). |
-| `soc_source` | `charger` of `home_assistant` (Tibber via de HA-bridge). |
-| `soc_entity` | HA-entiteit met het auto-accupercentage, bijvoorbeeld `sensor.auto_battery_level`. |
-| `range_entity` | Optionele HA-entiteit met de geschatte actieradius (km). |
-| `target_soc_entity` | Optionele HA-entiteit met de target-SoC van de auto (%). |
 | `soc_refresh_s` | Verversinterval voor de HA-SoC (standaard 300 s). |
 | `soc_max_age_s` | Maximale leeftijd voordat de SoC als verouderd geldt (standaard 1800 s). |
 | `default_mode` | Legacyveld; gebruik `mode`. |

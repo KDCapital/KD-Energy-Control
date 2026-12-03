@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.42.0">
-  <script src="static/app.js?v=1.42.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.43.0">
+  <script src="static/app.js?v=1.43.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -315,7 +315,7 @@
         <div class="head-actions"><button class="secondary-btn" id="evRefreshBtn">Verversen</button></div>
       </div>
       <article class="panel" id="evControlPanel">
-        <div class="panel-head"><div><h2>Laadmodus</h2><p>Kies hoe de auto laadt: alleen zon, minimum plus zon, snel of volgens het goedkope plan.</p></div><span class="status-pill" id="evControlStatus">—</span></div>
+        <div class="panel-head"><div><h2>Laadmodus</h2><p>Kies hoe de auto laadt: alleen zon, minimum plus zon, snel of volgens het goedkope plan.</p></div><div class="head-actions"><select id="evVehicleSelect" class="compact-select" title="Actieve auto"></select><span class="status-pill" id="evControlStatus">—</span></div></div>
         <div class="ev-mode-row" id="evModeButtons">
           <button data-ev-mode="off">Uit</button>
           <button data-ev-mode="pv">PV</button>
@@ -332,6 +332,16 @@
         </div>
         <p class="form-note" id="evControlReason">—</p>
         <p class="form-note" id="evSocInfo">—</p>
+        <div class="form-actions"><button class="primary-btn" type="button" id="evDirectBtn">Direct laden</button></div>
+      </article>
+      <article class="panel" id="evPlanPanel">
+        <div class="panel-head"><div><h2>Laadplan</h2><p>Volgende laadsessie uit de Slim-planning</p></div><span class="muted" id="evPlanStatus">—</span></div>
+        <div class="metric-row">
+          <div class="metric"><span>Laadvenster</span><strong id="evPlanWindow">—</strong></div>
+          <div class="metric"><span>Verwachte kosten</span><strong id="evPlanCost">—</strong></div>
+          <div class="metric"><span>Verwachte opbrengst</span><strong id="evPlanEarnings">—</strong></div>
+          <div class="metric"><span>Klaar om</span><strong id="evPlanReady">—</strong></div>
+        </div>
       </article>
       <div class="metric-row five">
         <div class="metric"><span>Sessie-energie</span><strong id="evSessionEnergy">—</strong></div>
@@ -374,6 +384,7 @@
           <button data-settings="tarief">Contract &amp; tarief</button>
           <button data-settings="batterij">Batterij</button>
           <button data-settings="ev">EV-laden</button>
+          <button data-settings="auto">Auto's</button>
           <button data-settings="optimizer">Optimizer</button>
           <button data-settings="voorspelling">Voorspelling</button>
           <button data-settings="adapters">Apparaten &amp; adapters</button>
@@ -521,19 +532,71 @@
               <label><span>Min. laadstroom (A)</span><input type="number" step="1" data-config="ev.min_current_a"></label>
               <label><span>Max. laadstroom (A)</span><input type="number" step="1" data-config="ev.max_current_a"></label>
               <label><span>Fasen</span><select data-config="ev.phases"><option value="1">1-fase</option><option value="3">3-fase</option></select></label>
-              <label><span>Accucapaciteit auto (kWh)</span><input type="number" step="0.1" data-config="ev.battery_capacity_kwh"></label>
-              <label><span>Doel-SoC auto (%)</span><input type="number" step="1" data-config="ev.target_soc_pct"></label>
               <label><span>Batterij-ontlaadvloer voor EV (%)</span><input type="number" step="1" min="0" max="100" data-config="ev.battery_discharge_floor_pct"></label>
-              <label><span>Vertrektijd</span><input type="time" data-config="ev.departure_time"></label>
-              <label class="check-line"><input type="checkbox" data-config="ev.deadline_hard"><span>Vertrektijd is een harde eis</span></label>
               <label><span>Laadrendement</span><input type="number" step="0.01" data-config="ev.charge_efficiency"></label>
-              <label><span>Voertuig</span><input type="text" data-config="ev.vehicle"></label>
-              <label><span>RFID / tag</span><input type="text" data-config="ev.tag"></label>
-              <label><span>Auto-SoC bron</span><select data-config="ev.soc_source"><option value="charger">Laadpaal</option><option value="home_assistant">Home Assistant (Tibber)</option></select></label>
-              <label><span>HA SoC-entiteit</span><input type="text" data-config="ev.soc_entity" placeholder="sensor.auto_battery_level"></label>
-              <label><span>HA range-entiteit</span><input type="text" data-config="ev.range_entity" placeholder="sensor.auto_range"></label>
-              <label><span>HA target-SoC-entiteit</span><input type="text" data-config="ev.target_soc_entity" placeholder="sensor.auto_target_soc"></label>
               <label><span>PV-prioriteit</span><select data-config="ev.pv_priority"><option value="ev_first">EV eerst</option><option value="battery_first">Accu eerst</option></select></label>
+            </div>
+          </section>
+
+          <section class="settings-section" data-section="auto">
+            <div class="panel-head">
+              <div><p class="eyebrow">Auto's</p><h2>Auto-profielen</h2><p class="form-note">Per auto: capaciteit, doel-SoC, HA-entiteiten en een weekschema met vertrektijden.</p></div>
+              <button class="primary-btn" type="button" id="vehicleAddBtn">Auto toevoegen</button>
+            </div>
+            <div id="vehicleList" class="vehicle-list"><p class="muted">Nog geen auto's.</p></div>
+            <div class="wizard hidden" id="vehicleWizard">
+              <ol class="wizard-steps" aria-label="Auto-stappen">
+                <li data-vehicle-indicator="auto"><span>1</span>Auto</li>
+                <li data-vehicle-indicator="ha"><span>2</span>Home Assistant</li>
+                <li data-vehicle-indicator="schedule"><span>3</span>Schema</li>
+                <li data-vehicle-indicator="review"><span>4</span>Klaar</li>
+              </ol>
+              <div class="wizard-panel active" data-vehicle-panel="auto">
+                <h3>Auto</h3>
+                <div class="form-grid">
+                  <label><span>Naam</span><input type="text" id="vehicleName" placeholder="Bijv. Tesla Model 3"></label>
+                  <label><span>Accucapaciteit (kWh)</span><input type="number" step="0.1" id="vehicleCapacity"></label>
+                  <label><span>Doel-SoC (%)</span><input type="number" step="1" min="0" max="100" id="vehicleTarget"></label>
+                </div>
+              </div>
+              <div class="wizard-panel" data-vehicle-panel="ha">
+                <h3>Home Assistant-entiteiten</h3>
+                <p class="form-note">Kies de entiteiten uit de HA-bridge (bijvoorbeeld de Tibber-auto). Laat optionele velden leeg.</p>
+                <datalist id="vehicleEntityOptions"></datalist>
+                <div class="form-grid">
+                  <label><span>SoC-entiteit</span><input type="text" id="vehicleSocEntity" list="vehicleEntityOptions" placeholder="sensor.auto_battery_level"></label>
+                  <label><span>Range-entiteit (km)</span><input type="text" id="vehicleRangeEntity" list="vehicleEntityOptions" placeholder="sensor.auto_range"></label>
+                  <label><span>Target-SoC-entiteit (%)</span><input type="text" id="vehicleTargetEntity" list="vehicleEntityOptions" placeholder="sensor.auto_target_soc"></label>
+                  <label><span>Stekker-entiteit</span><input type="text" id="vehiclePlugEntity" list="vehicleEntityOptions" placeholder="binary_sensor.auto_plug"></label>
+                </div>
+                <p class="form-note" id="vehicleEntityStatus">—</p>
+              </div>
+              <div class="wizard-panel" data-vehicle-panel="schedule">
+                <h3>Vertrekschema</h3>
+                <p class="form-note">Per dag een vertrektijd. Leeg = geen deadline voor die dag.</p>
+                <div class="form-grid">
+                  <label><span>Maandag</span><input type="time" data-vehicle-day="mon"></label>
+                  <label><span>Dinsdag</span><input type="time" data-vehicle-day="tue"></label>
+                  <label><span>Woensdag</span><input type="time" data-vehicle-day="wed"></label>
+                  <label><span>Donderdag</span><input type="time" data-vehicle-day="thu"></label>
+                  <label><span>Vrijdag</span><input type="time" data-vehicle-day="fri"></label>
+                  <label><span>Zaterdag</span><input type="time" data-vehicle-day="sat"></label>
+                  <label><span>Zondag</span><input type="time" data-vehicle-day="sun"></label>
+                </div>
+                <div class="form-actions"><button class="secondary-btn" type="button" id="vehicleWeekdaysBtn">Werkdagen toepassen</button><button class="secondary-btn" type="button" id="vehicleWeekendBtn">Weekend toepassen</button></div>
+                <label class="check-line"><input type="checkbox" id="vehicleDeadlineHard"><span>Vertrektijd is een harde eis</span></label>
+              </div>
+              <div class="wizard-panel" data-vehicle-panel="review">
+                <h3>Controleren</h3>
+                <div id="vehicleReview" class="setup-summary"></div>
+              </div>
+              <div class="wizard-actions">
+                <button class="secondary-btn" type="button" data-vehicle-back="1">Terug</button>
+                <span>
+                  <button class="secondary-btn" type="button" data-vehicle-next="1">Volgende</button>
+                  <button class="primary-btn hidden" type="button" id="vehicleSaveBtn">Opslaan</button>
+                </span>
+              </div>
             </div>
           </section>
 

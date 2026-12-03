@@ -632,3 +632,20 @@ canvas { width: 100%; display: block; }
 }
 .ev-mode-row button:hover { border-color: var(--accent); }
 .ev-mode-row button.active { background: var(--accent); border-color: var(--accent); color: #04120a; }
+
+
+/* ---------- Auto-profielen ---------- */
+.vehicle-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.vehicle-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel-2);
+}
+.vehicle-card > div:first-child { display: flex; flex-direction: column; gap: 3px; }
+.vehicle-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.compact-select { max-width: 190px; }

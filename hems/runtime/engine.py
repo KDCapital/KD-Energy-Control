@@ -112,6 +112,7 @@ class HemsRuntime:
         self._ev_status_reason = ""
         self._last_active_session_refresh = 0.0
         self.vehicle_soc = VehicleSocService()
+        self._active_vehicle_override: str | None = None
         self._safe_applied = False
         self._running = False
 
@@ -132,7 +133,7 @@ class HemsRuntime:
         except Exception as exc:
             self.warnings.append(f"Prijzen laden bij start mislukt: {exc}")
         with contextlib.suppress(Exception):
-            await self.vehicle_soc.refresh(self.config, force=True)
+            await self.vehicle_soc.refresh(self.config, self.config.ev.active_profile, force=True)
         await self.refresh_house(force=True)
         await self._wait_for_devices()
         self._tasks = [
@@ -268,10 +269,11 @@ class HemsRuntime:
         soc_source = "charger"
         soc_updated_at: datetime | None = state.ts
         soc_stale = soc is None
-        target_soc = float(extra.get("target_soc_pct", self.config.ev.target_soc_pct))
+        profile = self._ev_profile()
+        target_soc = float(extra.get("target_soc_pct", profile.target_soc_pct))
         range_km = _optional_float(extra.get("range_km"))
         if self.config.ev.soc_source == "home_assistant":
-            external = self.vehicle_soc.usable(self.config)
+            external = self.vehicle_soc.usable(self.config, profile)
             if external.soc_pct is not None and not external.stale:
                 soc = external.soc_pct
                 soc_source = "home_assistant"
@@ -292,9 +294,9 @@ class HemsRuntime:
             charging=bool(extra.get("charging", state.power_w > 0)),
             soc_pct=float(soc) if soc is not None else None,
             target_soc_pct=target_soc,
-            battery_capacity_kwh=self.config.ev.battery_capacity_kwh,
+            battery_capacity_kwh=profile.capacity_kwh,
             departure=departure,
-            deadline_hard=self.config.ev.deadline_hard,
+            deadline_hard=profile.deadline_hard,
             power_w=state.power_w,
             current_a=float(state.current_a or 0.0),
             phases=int(extra.get("phases", self.config.ev.phases)),
@@ -333,13 +335,11 @@ class HemsRuntime:
             sg_ready_state=int(extra.get("sg_ready_state", 2)),
         )
 
-    def _next_departure(self, now: datetime) -> datetime:
-        local = now.astimezone(self.tz)
-        hour, minute = (int(part) for part in self.config.ev.departure_time.split(":"))
-        candidate = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
-        if candidate <= local + timedelta(minutes=10):
-            candidate += timedelta(days=1)
-        return candidate.astimezone(UTC)
+    def _ev_profile(self):
+        return self.config.ev.profile(self._active_vehicle_override or self.config.ev.active_vehicle)
+
+    def _next_departure(self, now: datetime) -> datetime | None:
+        return self._ev_profile().departure_for(now, self.tz)
 
     # -- prijzen en voorspellingen -------------------------------------------
 
@@ -710,10 +710,10 @@ class HemsRuntime:
             ev_max_current_a=cfg.ev.max_current_a,
             ev_phases=cfg.ev.phases,
             ev_voltage_v=cfg.ev.voltage_v,
-            ev_target_soc_pct=ev.target_soc_pct if ev else cfg.ev.target_soc_pct,
+            ev_target_soc_pct=ev.target_soc_pct if ev else self._ev_profile().target_soc_pct,
             ev_departure=ev.departure if ev else None,
-            ev_deadline_hard=cfg.ev.deadline_hard,
-            ev_battery_capacity_kwh=cfg.ev.battery_capacity_kwh,
+            ev_deadline_hard=self._ev_profile().deadline_hard,
+            ev_battery_capacity_kwh=self._ev_profile().capacity_kwh,
             ev_charge_efficiency=cfg.ev.charge_efficiency,
             heat_pump_enabled=(
                 cfg.heat_pump.enabled
@@ -898,7 +898,14 @@ class HemsRuntime:
     async def _soc_loop(self) -> None:
         while not self._stop.is_set():
             try:
-                await self.vehicle_soc.refresh(self.config)
+                await self.vehicle_soc.refresh(self.config, self._ev_profile())
+                plugs = await self.vehicle_soc.refresh_plugs(self.config)
+                plugged = next((vehicle_id for vehicle_id, on in plugs.items() if on), None)
+                if plugged and plugged != self._ev_profile().id:
+                    self._active_vehicle_override = plugged
+                    await self.vehicle_soc.refresh(
+                        self.config, self.config.ev.profile(plugged), force=True
+                    )
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -1146,6 +1153,7 @@ class HemsRuntime:
             adapters=self.adapters.health_map(),
             battery_target=self._battery_target_info,
             vehicle_soc=self.vehicle_soc.state.as_dict(),
+            active_vehicle=self._ev_profile().id,
             warnings=warnings,
             version=VERSION,
         )

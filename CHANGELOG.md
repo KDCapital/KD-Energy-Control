@@ -3,6 +3,25 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.43.0] — 2026-12-03
+
+### Toegevoegd
+
+- **Auto-profielen onder Instellingen → Auto's**, met een wizard voor naam,
+  capaciteit, doel-SoC, HA-entiteiten (SoC/range/target/stekker) en een
+  weekschema per dag. Werkdagen en weekend zijn met één knop te vullen.
+- **Actieve auto** in de EV-tab; bij een geconfigureerde stekker-entiteit wordt
+  de auto automatisch actief zodra hij aangesloten is.
+- **Laadplan op het Laden-dashboard**: laadvenster, verwachte kosten, verwachte
+  opbrengst (E-Flux + ERE-schatting) en het tijdstip waarop het laden klaar is.
+- **Direct laden/stop**-knop: schakelt tijdelijk naar `fast` en terug naar de
+  vorige modus.
+
+### Gewijzigd
+
+- Auto-specifieke velden zijn uit **EV-laden** verplaatst naar **Auto's**; de
+  bestaande losse velden migreren automatisch naar één profiel.
+
 ## [1.42.0] — 2026-12-03
 
 ### Gewijzigd

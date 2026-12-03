@@ -14,7 +14,7 @@ from datetime import datetime
 
 import httpx
 
-from ..config import HemsConfig
+from ..config import HemsConfig, VehicleProfile
 from ..core.timeutil import UTC
 from ..plugins.ha_bridge.discovery import normalize_url
 
@@ -47,18 +47,24 @@ class VehicleSocService:
         self._last_try = 0.0
         self.transport = transport
 
-    async def refresh(self, config: HemsConfig, *, force: bool = False) -> VehicleSocState:
-        cfg = config.ev
-        if cfg.soc_source != "home_assistant":
+    async def refresh(
+        self,
+        config: HemsConfig,
+        profile: VehicleProfile | None = None,
+        *,
+        force: bool = False,
+    ) -> VehicleSocState:
+        profile = profile or config.ev.active_profile
+        if profile.soc_source != "home_assistant":
             self.state = VehicleSocState(source="charger")
             return self.state
-        if not cfg.soc_entity.strip():
+        if not profile.soc_entity.strip():
             self.state = VehicleSocState(
                 source="home_assistant", stale=True, error="Geen SoC-entiteit ingesteld."
             )
             return self.state
         now = time.monotonic()
-        if not force and now - self._last_try < max(60.0, float(cfg.soc_refresh_s)):
+        if not force and now - self._last_try < max(60.0, float(config.ev.soc_refresh_s)):
             return self._mark_age(config)
         self._last_try = now
         credentials = _ha_credentials(config)
@@ -70,12 +76,12 @@ class VehicleSocService:
             )
             return self.state
         url, token, verify = credentials
-        soc_entity = cfg.soc_entity.strip()
+        soc_entity = profile.soc_entity.strip()
         entities = [soc_entity]
-        if cfg.range_entity.strip():
-            entities.append(cfg.range_entity.strip())
-        if cfg.target_soc_entity.strip():
-            entities.append(cfg.target_soc_entity.strip())
+        if profile.range_entity.strip():
+            entities.append(profile.range_entity.strip())
+        if profile.target_soc_entity.strip():
+            entities.append(profile.target_soc_entity.strip())
         unique_entities = list(dict.fromkeys(entities))
         try:
             async with httpx.AsyncClient(
@@ -117,13 +123,13 @@ class VehicleSocService:
             self.state = self._failed(f"SoC {value} van {soc_entity} ligt buiten 0-100%.")
             return self._mark_age(config)
         range_km = None
-        if cfg.range_entity.strip():
-            range_response = by_entity.get(cfg.range_entity.strip())
+        if profile.range_entity.strip():
+            range_response = by_entity.get(profile.range_entity.strip())
             if range_response is not None and range_response.status_code < 400:
                 range_km = _entity_number(range_response)
         target_soc = None
-        if cfg.target_soc_entity.strip():
-            target_response = by_entity.get(cfg.target_soc_entity.strip())
+        if profile.target_soc_entity.strip():
+            target_response = by_entity.get(profile.target_soc_entity.strip())
             if target_response is not None and target_response.status_code < 400:
                 target_value = _entity_number(target_response)
                 if target_value is not None and 0.0 <= target_value <= 100.0:
@@ -158,7 +164,43 @@ class VehicleSocService:
         self.state.stale = age > max(60.0, float(config.ev.soc_max_age_s))
         return self.state
 
-    def usable(self, config: HemsConfig) -> VehicleSocState:
+    async def refresh_plugs(self, config: HemsConfig) -> dict[str, bool]:
+        profiles = [profile for profile in config.ev.vehicles if profile.plug_entity.strip()]
+        if not profiles:
+            return {}
+        credentials = _ha_credentials(config)
+        if credentials is None:
+            return {}
+        url, token, verify = credentials
+        try:
+            async with httpx.AsyncClient(
+                base_url=normalize_url(url),
+                headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                timeout=10.0,
+                verify=verify,
+                transport=self.transport,
+            ) as client:
+                responses = await asyncio.gather(
+                    *(
+                        client.get(f"/api/states/{profile.plug_entity.strip()}")
+                        for profile in profiles
+                    ),
+                    return_exceptions=True,
+                )
+        except httpx.HTTPError:
+            return {}
+        result: dict[str, bool] = {}
+        for profile, response in zip(profiles, responses, strict=True):
+            if not isinstance(response, httpx.Response) or response.status_code >= 400:
+                continue
+            try:
+                state = str(response.json().get("state", "")).strip().lower()
+            except (TypeError, ValueError):
+                continue
+            result[profile.id] = state in ("on", "true", "plugged", "connected", "charging")
+        return result
+
+    def usable(self, config: HemsConfig, profile: VehicleProfile | None = None) -> VehicleSocState:
         return self._mark_age(config)
 
 
