@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.43.1] — 2026-12-03
+
+### Gewijzigd
+
+- De HA-entiteiten in de auto-wizard zijn nu **dropdowns** in plaats van
+  tekstvelden. De lijst wordt gevoed door de HA-bridge (82 entiteiten in de
+  praktijk) en is per veld gefilterd: `%`/battery voor SoC en target, `km`/
+  distance voor range, binary sensors voor de stekker. Een bestaande of
+  afwijkende entiteit blijft als “Huidig”-optie selecteerbaar.
+
 ## [1.43.0] — 2026-12-03
 
 ### Toegevoegd

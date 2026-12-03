@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.43.0">
-  <script src="static/app.js?v=1.43.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.43.1">
+  <script src="static/app.js?v=1.43.1" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -562,12 +562,11 @@
               <div class="wizard-panel" data-vehicle-panel="ha">
                 <h3>Home Assistant-entiteiten</h3>
                 <p class="form-note">Kies de entiteiten uit de HA-bridge (bijvoorbeeld de Tibber-auto). Laat optionele velden leeg.</p>
-                <datalist id="vehicleEntityOptions"></datalist>
                 <div class="form-grid">
-                  <label><span>SoC-entiteit</span><input type="text" id="vehicleSocEntity" list="vehicleEntityOptions" placeholder="sensor.auto_battery_level"></label>
-                  <label><span>Range-entiteit (km)</span><input type="text" id="vehicleRangeEntity" list="vehicleEntityOptions" placeholder="sensor.auto_range"></label>
-                  <label><span>Target-SoC-entiteit (%)</span><input type="text" id="vehicleTargetEntity" list="vehicleEntityOptions" placeholder="sensor.auto_target_soc"></label>
-                  <label><span>Stekker-entiteit</span><input type="text" id="vehiclePlugEntity" list="vehicleEntityOptions" placeholder="binary_sensor.auto_plug"></label>
+                  <label><span>SoC-sensor</span><select id="vehicleSocEntity"></select></label>
+                  <label><span>Range-sensor (km)</span><select id="vehicleRangeEntity"></select></label>
+                  <label><span>Target-SoC-sensor (%)</span><select id="vehicleTargetEntity"></select></label>
+                  <label><span>Stekker-sensor</span><select id="vehiclePlugEntity"></select></label>
                 </div>
                 <p class="form-note" id="vehicleEntityStatus">—</p>
               </div>

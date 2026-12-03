@@ -3082,10 +3082,10 @@ function renderVehicleWizard() {
   $("#vehicleName").value = draft.name || "";
   $("#vehicleCapacity").value = draft.capacity_kwh ?? 60;
   $("#vehicleTarget").value = draft.target_soc_pct ?? 80;
-  $("#vehicleSocEntity").value = draft.soc_entity || "";
-  $("#vehicleRangeEntity").value = draft.range_entity || "";
-  $("#vehicleTargetEntity").value = draft.target_soc_entity || "";
-  $("#vehiclePlugEntity").value = draft.plug_entity || "";
+  setVehicleSelect("#vehicleSocEntity", draft.soc_entity || "");
+  setVehicleSelect("#vehicleRangeEntity", draft.range_entity || "");
+  setVehicleSelect("#vehicleTargetEntity", draft.target_soc_entity || "");
+  setVehicleSelect("#vehiclePlugEntity", draft.plug_entity || "");
   $$("#vehicleWizard [data-vehicle-day]").forEach((input) => { input.value = draft.schedule?.[input.dataset.vehicleDay] || ""; });
   $("#vehicleDeadlineHard").checked = draft.deadline_hard !== false;
   $("#vehicleSaveBtn").classList.toggle("hidden", step !== 4);
@@ -3113,13 +3113,46 @@ function collectVehicleStep() {
   }
 }
 
+function setVehicleSelect(selector, value) {
+  const select = $(selector);
+  if (!select) return;
+  if (value && !Array.from(select.options).some((option) => option.value === value)) {
+    select.add(new Option(`Huidig: ${value}`, value));
+  }
+  select.value = value || "";
+}
+
+function vehicleSelectOptions(kind) {
+  const all = state.vehicleEntities || [];
+  let items = all;
+  if (kind === "plug") {
+    items = all.filter((item) => item.entity_id.startsWith("binary_sensor."));
+  } else if (kind === "range") {
+    items = all.filter((item) => item.unit === "km" || item.device_class === "distance");
+  } else {
+    items = all.filter((item) => item.unit === "%" || item.device_class === "battery");
+  }
+  if (!items.length) items = all;
+  return items;
+}
+
+function fillVehicleSelect(selector, kind) {
+  const select = $(selector);
+  if (!select) return;
+  select.innerHTML = `<option value="">— geen —</option>` + vehicleSelectOptions(kind).map((item) =>
+    `<option value="${esc(item.entity_id)}">${esc(item.name)} · ${esc(item.entity_id)}${item.unit ? ` (${esc(item.unit)})` : ""}</option>`
+  ).join("");
+}
+
 async function loadVehicleEntities() {
-  if (state.vehicleEntities.length) return;
   try {
     const data = await api("vehicles/ha-entities");
     state.vehicleEntities = data.entities || [];
-    const options = $("#vehicleEntityOptions");
-    if (options) options.innerHTML = state.vehicleEntities.map((item) => `<option value="${esc(item.entity_id)}">${esc(item.name)} (${esc(item.unit || item.state || "")})</option>`).join("");
+    ["#vehicleSocEntity|soc", "#vehicleRangeEntity|range", "#vehicleTargetEntity|target", "#vehiclePlugEntity|plug"].forEach((entry) => {
+      const [selector, kind] = entry.split("|");
+      fillVehicleSelect(selector, kind);
+    });
+    renderVehicleWizard();
     $("#vehicleEntityStatus").textContent = data.error || `${state.vehicleEntities.length} HA-entiteiten gevonden.`;
   } catch (error) {
     $("#vehicleEntityStatus").textContent = error.message;
