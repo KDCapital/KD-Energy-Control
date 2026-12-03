@@ -527,3 +527,31 @@ def test_alfen_state_mapping() -> None:
     assert state.extra["charging"] is True
     assert state.phases == 3
 
+
+
+
+def test_raedian_emits_ev_session_events_without_ocpp() -> None:
+    config = AdapterConfig(
+        id="ev", type="raedian", enabled=True,
+        options={"transport": "tcpip", "host": "192.0.2.20", "port": 502},
+    )
+    asset = AssetConfig(id="ev_charger", name="Auto", kind=AssetKind.EV_CHARGER, adapter="ev", limits=AssetLimits(phases=3))
+    adapter = RaedianAdapter(config, [asset])
+    adapter._values = {"energy_kwh": 100.0, "power_w": 7000.0, "status_code": 4}
+    adapter._update_session(4, 7000.0, [10.0, 10.0, 10.0])
+    started = adapter.drain_events()
+    assert [event.kind for event in started] == ["ev_session_started"]
+    assert started[0].data["meter_start_kwh"] == 100.0
+
+    adapter._values["energy_kwh"] = 103.0
+    adapter._session_last_emit = 0.0
+    adapter._update_session(4, 7000.0, [10.0, 10.0, 10.0])
+    meter = adapter.drain_events()
+    assert [event.kind for event in meter] == ["ev_meter"]
+    assert meter[0].data["energy_kwh"] == 3.0
+
+    adapter._values["energy_kwh"] = 103.5
+    adapter._update_session(0, 0.0, [0.0, 0.0, 0.0])
+    stopped = adapter.drain_events()
+    assert [event.kind for event in stopped] == ["ev_session_stopped"]
+    assert stopped[0].data["energy_kwh"] == 3.5

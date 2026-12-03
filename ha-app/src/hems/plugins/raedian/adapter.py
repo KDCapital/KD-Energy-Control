@@ -76,6 +76,9 @@ class RaedianAdapter(Adapter):
         self._last_error = ""
         self._current_ma = 6000
         self._enabled = False
+        self._session_id: str | None = None
+        self._session_start_kwh: float | None = None
+        self._session_last_emit = 0.0
         self._ev_asset = next((asset for asset in assets if asset.kind is AssetKind.EV_CHARGER), None)
 
     def _build_transport(self) -> TcpTransport | SerialTransport:
@@ -117,6 +120,19 @@ class RaedianAdapter(Adapter):
         self._set_health(DeviceHealth.UNKNOWN, "wacht op eerste meting")
 
     async def stop(self) -> None:
+        if self._session_id is not None:
+            energy = float(self._values.get("energy_kwh", 0.0) or 0.0)
+            self._emit(
+                "ev_session_stopped",
+                self._ev_asset.id if self._ev_asset else self.adapter_id,
+                {
+                    "session_id": self._session_id,
+                    "meter_stop_kwh": energy,
+                    "energy_kwh": max(0.0, energy - (self._session_start_kwh or energy)),
+                    "reason": "adapter_stop",
+                },
+            )
+            self._session_id = None
         self._stop.set()
         if self._task is not None:
             self._task.cancel()
@@ -155,11 +171,75 @@ class RaedianAdapter(Adapter):
                 }
                 self._last_ok = datetime.now(UTC)
                 self._set_health(DeviceHealth.ONLINE, "Raedian online")
+                self._update_session(
+                    int(self._values.get("status_code", 0)),
+                    float(self._values.get("power_w", 0.0)),
+                    current_values,
+                )
             except (RaedianTransportError, ValueError, IndexError) as exc:
                 self._last_error = str(exc)
                 self._set_health(DeviceHealth.OFFLINE, str(exc))
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._stop.wait(), timeout=self.interval_s)
+
+    def _update_session(self, status_code: int, power_w: float, currents: list[float]) -> None:
+        """Maak en bewaak een laadsessie zonder OCPP-transacties.
+
+        De RAEDIAN-adapter leest alleen Modbus-registers. Zonder deze vertaling
+        zou het grootboek nooit een actieve sessie zien, ook al laadt de auto.
+        """
+        asset_id = self._ev_asset.id if self._ev_asset else self.adapter_id
+        connected = status_code in (0x01, 0x02, 0x03, 0x04)
+        energy = float(self._values.get("energy_kwh", 0.0) or 0.0)
+        now = datetime.now(UTC)
+        if connected and self._session_id is None:
+            self._session_id = f"raedian-{asset_id}-{int(now.timestamp() * 1000)}"
+            self._session_start_kwh = energy
+            self._session_last_emit = 0.0
+            self._emit(
+                "ev_session_started",
+                asset_id,
+                {
+                    "session_id": self._session_id,
+                    "asset_id": asset_id,
+                    "meter_start_kwh": round(energy, 6),
+                    "meter_source": "raedian_meter",
+                    "tag": "",
+                    "vehicle": "",
+                },
+                now,
+            )
+        elif connected and self._session_id is not None:
+            if now.timestamp() - self._session_last_emit >= 30.0:
+                self._session_last_emit = now.timestamp()
+                self._emit(
+                    "ev_meter",
+                    asset_id,
+                    {
+                        "session_id": self._session_id,
+                        "meter_kwh": round(energy, 6),
+                        "energy_kwh": round(max(0.0, energy - (self._session_start_kwh or energy)), 6),
+                        "power_w": round(power_w, 1),
+                        "current_a": max(currents) if currents else 0.0,
+                        "source": "raedian",
+                    },
+                    now,
+                )
+        elif not connected and self._session_id is not None:
+            self._emit(
+                "ev_session_stopped",
+                asset_id,
+                {
+                    "session_id": self._session_id,
+                    "meter_stop_kwh": round(energy, 6),
+                    "energy_kwh": round(max(0.0, energy - (self._session_start_kwh or energy)), 6),
+                    "reason": "unplugged",
+                },
+                now,
+            )
+            self._session_id = None
+            self._session_start_kwh = None
+            self._session_last_emit = 0.0
 
     async def read(self) -> AdapterSnapshot:
         now = datetime.now(UTC)

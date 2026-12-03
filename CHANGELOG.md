@@ -3,6 +3,27 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.40.0] — 2026-12-03
+
+### Opgelost
+
+- **Actieve laadsessies van de RAEDIAN-laadpaal werden niet gezien.** De
+  RAEDIAN-adapter leest Modbus en verstuurde geen OCPP-sessie-events. Hij maakt
+  nu zelf een sessie aan bij aansluiten, werkt de MeterValues bij en rondt de
+  sessie af bij loskoppelen of adapterstop. Daardoor verschijnen actieve en
+  afgeronde sessies in het grootboek en in de Laden-tab.
+
+### Toegevoegd
+
+- **Geschatte ERE-opbrengst per sessie** op basis van het Joulo-jaartotaal
+  (ERE-credits per kWh en verwachte opbrengst per kWh). De schatting staat in
+  de kolom **ERE***, in het sessiedetail en in het recente totaal; ERE blijft
+  een jaarlijkse, portfoliobrede verrekening en is geen exacte sessieboeking.
+
+### Gewijzigd
+
+- Versie 1.40.0.
+
 ## [1.39.1] — 2026-12-03
 
 ### Gewijzigd
