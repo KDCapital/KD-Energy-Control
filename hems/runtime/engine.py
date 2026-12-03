@@ -632,6 +632,15 @@ class HemsRuntime:
         except Exception:
             logger.warning("Plan opslaan mislukt", exc_info=True)
         self._warn_target_shortfall(plan, data)
+        if self.config.battery.enabled and not data.params.battery_enabled:
+            message = (
+                "Batterij niet in plan: besturing (SET_POWER) is niet beschikbaar "
+                "of de batterij is offline."
+            )
+            if message not in plan.warnings:
+                plan.warnings.append(message)
+            if message not in self.warnings:
+                self.warnings.append(message)
         self.deadman.touch(now)
         if self.config.optimizer.dry_run:
             logger.info("MPC dry-run: plan %s, € %.4f, solver %s", plan.plan_id, plan.objective_eur, plan.solver)
@@ -1004,9 +1013,11 @@ class HemsRuntime:
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
             if self.house.meter is not None:
-                battery_ok = (
-                    not self.config.battery.enabled
-                    or (self.house.battery is not None and self.house.battery.online)
+                battery_ok = not self.config.battery.enabled or (
+                    self.house.battery is not None
+                    and self.house.battery.online
+                    and Capability.SET_POWER
+                    in self._asset_capabilities(self.config.battery.asset_id)
                 )
                 if battery_ok:
                     return
@@ -1031,6 +1042,10 @@ class HemsRuntime:
             elapsed = time.monotonic() - started
             wait = max(10.0, self.config.optimizer.interval_s - elapsed)
             if plan is None or not plan.feasible:
+                wait = min(60.0, wait)
+            if self.config.battery.enabled and Capability.SET_POWER not in self._asset_capabilities(
+                self.config.battery.asset_id
+            ):
                 wait = min(60.0, wait)
             self._next_mpc_at = datetime.now(UTC) + timedelta(seconds=wait)
             self.optimizer_status.next_run = self._next_mpc_at

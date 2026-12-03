@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.43.2"
+VERSION = "1.43.3"
 
 
 # ---------------------------------------------------------------------------

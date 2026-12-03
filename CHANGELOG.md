@@ -3,6 +3,18 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.43.3] — 2026-12-03
+
+### Opgelost
+
+- **Na een update/start kon de batterij buiten de planning vallen.** De eerste
+  optimalisatie wachtte alleen op een online batterij, niet op een beschikbare
+  `SET_POWER`-besturing (Deye Remote Mode). De planner maakte dan een plan
+  zonder batterij; de omvormer ging lokaal self-consumen. De start wacht nu op
+  de besturing en een plan zonder batterij wordt binnen 60 seconden opnieuw
+  geprobeerd. Ook verschijnt een waarschuwing als de batterij om deze reden
+  niet in het plan zit.
+
 ## [1.43.2] — 2026-12-03
 
 ### Gewijzigd
