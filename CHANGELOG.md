@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.30.3] — 2026-12-03
+
+### Toegevoegd
+
+- **Client vooraf controleren**: `POST /api/setup/auth/check` en de knop
+  **Client controleren** in de wizard. Zonder inloggen is nu te zien of Weheat
+  de client-ID/secret accepteert (`invalid_grant`) of niet (`invalid_client`),
+  en of de grant is toegestaan (`unauthorized_client`).
+
+### Documentatie
+
+- Vastgelegd dat Weheat geen selfservice/Open API heeft: een eigen client van
+  Weheat support is nodig voordat een nieuwe integratie met de API mag praten.
+
 ## [1.30.2] — 2026-12-03
 
 ### Opgelost

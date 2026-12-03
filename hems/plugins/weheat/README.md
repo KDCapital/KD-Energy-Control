@@ -27,11 +27,14 @@ staat ook zo in de UI.
    login ook achter HA Ingress. Vraag anders een redirect-URI aan.
 2. **Instellingen → Apparaten & adapters → Apparaat toevoegen**.
 3. Kies **Warmtepomp → Weheat**.
-4. Vul de client ID en het client secret in en klik **Inloggen bij Weheat**.
-5. Je logt in op de **Weheat-pagina zelf**:
+4. Vul de client ID en het client secret in en klik **Client controleren**.
+   Weheat accepteert de client (`invalid_grant`) of niet (`invalid_client`);
+   pas daarna heeft inloggen zin.
+5. Klik **Inloggen bij Weheat**.
+6. Je logt in op de **Weheat-pagina zelf**:
    - met een apparaatcode: open de pagina en voer de getoonde code in;
    - met een redirect: log in de popup in en plak de terugkeer-URL.
-6. Kies de pomp als het account er meer dan één heeft en sla op.
+7. Kies de pomp als het account er meer dan één heeft en sla op.
 
 Het Weheat-wachtwoord komt nooit in deze app. Alleen tokens (en het
 client-secret) worden bewaard, in `data/weheat-<adapter>.json` met mode `0600`.

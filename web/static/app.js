@@ -1931,6 +1931,7 @@ function renderAccountConnection(plugin) {
   container.innerHTML = `
     ${inputs}
     <div class="wide account-action">
+      <button class="secondary-btn" type="button" id="deviceCheckBtn">Client controleren</button>
       <button class="secondary-btn" type="button" id="deviceLoginBtn">${esc(setup.device ? "Opnieuw starten" : (plugin.setup?.action?.label || "Inloggen"))}</button>
       <span class="muted small" id="deviceLoginState">${setup.values.logged_in ? "Ingelogd; kies een pomp." : "Nog niet ingelogd."}</span>
     </div>
@@ -1939,6 +1940,7 @@ function renderAccountConnection(plugin) {
     ${pumpList}
     <p class="muted small wide">Je logt in op de Weheat-pagina zelf; je Weheat-wachtwoord komt nooit in deze app. De koppeling is alleen-lezen: meten wel, sturen niet.</p>
   `;
+  $("#deviceCheckBtn")?.addEventListener("click", checkWeheatClient);
   $("#deviceLoginBtn")?.addEventListener("click", loginDeviceAccount);
   $("#deviceCompleteBtn")?.addEventListener("click", completeWeheatLogin);
   $$('input[name="devicePump"]').forEach((input) => input.addEventListener("change", () => {
@@ -1946,6 +1948,37 @@ function renderAccountConnection(plugin) {
     setup.values.pump = pumps.find((pump) => pump.id === input.value) || null;
     renderDeviceReview();
   }));
+}
+
+async function checkWeheatClient() {
+  const setup = state.setup;
+  const values = collectDeviceConnection();
+  const box = $("#devicePreview");
+  const status = $("#deviceLoginState");
+  if (!values.client_id) {
+    toast("Vul de client ID van Weheat in.", "err");
+    return;
+  }
+  if (status) status.textContent = "Controleren…";
+  try {
+    const result = await api("setup/auth/check", {
+      method: "POST",
+      body: { plugin_id: setup.plugin.id, options: pluginSetupOptions(setup, values, true) },
+    });
+    if (!result.ok) {
+      if (status) status.textContent = result.message || "Controle mislukt.";
+      toast(result.message || "Controle mislukt.", "err", 9000);
+      return;
+    }
+    if (status) status.textContent = result.accepted ? "Client geaccepteerd." : "Client niet geaccepteerd.";
+    if (box) {
+      box.innerHTML = `<p class="muted">${esc(result.message || "")}</p>`;
+    }
+    toast(result.message || "", result.accepted ? "ok" : "err", 9000);
+  } catch (error) {
+    if (status) status.textContent = error.message;
+    toast(error.message, "err", 8000);
+  }
 }
 
 async function loginDeviceAccount() {

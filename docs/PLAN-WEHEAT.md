@@ -329,6 +329,22 @@ Vraag Weheat support om een OAuth-client voor KD Energy Control met:
 Zonder client kan de login niet slagen; de wizard toont dan de foutmelding van
 Weheat.
 
+### 3.5 Client vooraf controleren
+
+Er is geen selfservice-registratie: zonder door Weheat uitgegeven client komt de
+app niet verder dan `invalid_client`. De wizard heeft daarom een knop
+**Client controleren** (`POST /api/setup/auth/check`). Die stuurt een
+autorisatiecode-aanvraag met een ongeldige code en leest het antwoord:
+
+| Antwoord | Betekenis |
+|---|---|
+| `invalid_client` | client-ID onbekend of secret fout; Weheat heeft deze app geen toegang gegeven |
+| `invalid_grant` | client is geaccepteerd; alleen de code was ongeldig |
+| `unauthorized_client` | client bestaat, maar deze grant is niet toegestaan (vraag Weheat om de device- of code-grant) |
+
+Zo kun je vóór de login vaststellen of Weheat jullie project überhaupt toelaat,
+zonder accountgegevens te gebruiken.
+
 ## 4. Datamapping
 
 | `AssetState` | Bron | Opmerking |

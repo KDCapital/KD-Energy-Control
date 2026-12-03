@@ -160,6 +160,10 @@ class DevicePlugin(ABC):
         """Rond een autorisatiecode af (geplakte terugkeer-URL of code)."""
         return {"ok": False, "message": "Deze plugin ondersteunt geen accountlogin"}
 
+    async def auth_check(self, options: dict[str, Any]) -> dict[str, Any]:
+        """Controleer de client/credentials zonder dat er iemand inlogt."""
+        return {"ok": False, "message": "Deze plugin ondersteunt geen clientcontrole"}
+
     async def auth_poll(self, options: dict[str, Any], state: str) -> dict[str, Any]:
         """Controleer of een apparaatlogin inmiddels is goedgekeurd."""
         return {"ok": False, "message": "Deze plugin ondersteunt geen accountlogin"}

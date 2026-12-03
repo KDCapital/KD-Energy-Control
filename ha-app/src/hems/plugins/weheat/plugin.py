@@ -225,6 +225,16 @@ class WeheatPlugin(DevicePlugin):
             "redirect_uri": redirect_uri,
         }
 
+    async def auth_check(self, options: dict[str, Any]) -> dict[str, Any]:
+        client_id = str(options.get("client_id") or "").strip()
+        if not client_id:
+            return {"ok": False, "accepted": False, "message": "Vul de client ID van Weheat in"}
+        tokens = self._tokens(options, self._pending_store(options))
+        try:
+            return await tokens.check_client()
+        except (WeheatAuthError, WeheatRateLimited, WeheatUnavailable) as exc:
+            return {"ok": False, "accepted": False, "message": str(exc)}
+
     async def auth_complete(
         self, options: dict[str, Any], state: str, redirect_url: str = ""
     ) -> dict[str, Any]:

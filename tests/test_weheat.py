@@ -431,6 +431,33 @@ def test_registry_skips_shared_package() -> None:
     assert "weheat" in builtin_plugin_modules()
 
 
+def test_client_check_accepts_known_and_rejects_unknown_client(tmp_path) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = request.content.decode()
+        if "client_id=good-client" in body:
+            return httpx.Response(400, json={"error": "invalid_grant"})
+        return httpx.Response(401, json={"error": "invalid_client"})
+
+    store = TokenStore(tmp_path / "check.json")
+    good = TokenManager(store, client_id="good-client", transport=httpx.MockTransport(handler))
+    accepted = asyncio.run(good.check_client())
+    assert accepted["ok"] is True
+    assert accepted["accepted"] is True
+
+    bad = TokenManager(store, client_id="bad-client", transport=httpx.MockTransport(handler))
+    rejected = asyncio.run(bad.check_client())
+    assert rejected["ok"] is True
+    assert rejected["accepted"] is False
+    assert "niet" in rejected["message"]
+
+
+def test_plugin_auth_check_requires_client_id() -> None:
+    plugin = WeheatPlugin()
+    result = asyncio.run(plugin.auth_check({"data_dir": "/tmp"}))
+    assert result["ok"] is False
+    assert "client" in result["message"].lower()
+
+
 def test_auth_start_prefers_device_flow(tmp_path) -> None:
     fake = FakeWeheat()
     plugin = WeheatPlugin(transport=httpx.MockTransport(fake))

@@ -1090,6 +1090,14 @@ def create_app(
         }
         return await plugin.preview(options)
 
+    @app.post("/api/setup/auth/check")
+    async def setup_auth_check(body: SetupAuthStartRequest) -> dict[str, Any]:
+        plugin = plugin_for(body.plugin_id)
+        if plugin is None:
+            raise HTTPException(status_code=404, detail="Onbekende plugin")
+        options = {**body.options, "data_dir": str(settings.data_dir)}
+        return await plugin.auth_check(options)
+
     @app.post("/api/setup/auth/start")
     async def setup_auth_start(body: SetupAuthStartRequest) -> dict[str, Any]:
         plugin = plugin_for(body.plugin_id)

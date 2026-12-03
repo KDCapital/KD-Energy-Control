@@ -145,6 +145,42 @@ class TokenManager:
         detail = body.get("error_description") or error or f"HTTP {status}"
         raise WeheatAuthError(f"Weheat weigert de login: {detail}")
 
+    async def check_client(self) -> dict[str, Any]:
+        """Controleer of Weheat deze client kent, zonder dat er iemand inlogt.
+
+        We sturen een autorisatiecode-aanvraag met een ongeldige code. Keycloak
+        controleert eerst de client: een onbekende client of fout secret geeft
+        ``invalid_client``; een geldige client geeft ``invalid_grant`` (code
+        ongeldig) of ``unauthorized_client`` (grant niet toegestaan). Zo weten
+        we vóór de login of de client-ID/secret bruikbaar zijn.
+        """
+        payload = {
+            "grant_type": "authorization_code",
+            "client_id": self.client_id,
+            "code": "kd-energy-control-client-check",
+            "redirect_uri": "https://example.invalid/kd-energy-control/callback",
+        }
+        status, body = await self._post_raw(payload)
+        error = str(body.get("error") or "")
+        if status == 429:
+            raise WeheatRateLimited("Weheat vraagt om langzamer te proberen")
+        if status >= 500:
+            raise WeheatUnavailable(f"Weheat-auth storing (HTTP {status})")
+        if error == "invalid_client" or (status in (401, 403) and not error):
+            return {
+                "ok": True,
+                "accepted": False,
+                "error": error or f"HTTP {status}",
+                "message": "Weheat kent deze client niet, of het client-secret klopt niet.",
+            }
+        detail = error or f"HTTP {status}"
+        return {
+            "ok": True,
+            "accepted": True,
+            "error": error,
+            "message": f"Weheat accepteert deze client (controle: {detail}).",
+        }
+
     # -- tokens ---------------------------------------------------------------
 
     async def refresh(self) -> TokenBundle:
