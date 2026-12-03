@@ -135,9 +135,9 @@ class EvCostService:
         if session.status == SessionStatus.ACTIVE and session.ended_at is not None:
             session.status = SessionStatus.COMPLETED
         if not has_mid and compensation.enabled and compensation.require_mid_meter:
-            session.notes = (session.notes + " " if session.notes else "") + (
-                "Geen MID-meter vastgesteld; laadvergoeding niet toegekend."
-            )
+            note = "Geen MID-meter vastgesteld; laadvergoeding niet toegekend."
+            if note not in session.notes:
+                session.notes = (session.notes + " " if session.notes else "") + note
         self.store.upsert_ev_session(session)
         if compensation_amount > 0:
             self.store.save_compensation_credit(

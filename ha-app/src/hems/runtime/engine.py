@@ -109,6 +109,7 @@ class HemsRuntime:
         self._ev_policy = EvLoadpointPolicy()
         self._ev_last_current = 0.0
         self._ev_status_reason = ""
+        self._last_active_session_refresh = 0.0
         self._safe_applied = False
         self._running = False
 
@@ -976,6 +977,7 @@ class HemsRuntime:
                     for event in adapter.drain_events():
                         self._handle_event(event)
                 self.ledger.finalize(now)
+                self._refresh_active_sessions()
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -983,6 +985,21 @@ class HemsRuntime:
                 self.warnings.append("Grootboeklus fout; zie logboek.")
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._stop.wait(), timeout=10.0)
+
+    def _refresh_active_sessions(self) -> None:
+        """Werk de kostprijs van actieve sessies periodiek bij.
+
+        Een sessie wordt pas bij loskoppelen afgerond, maar de gebruiker wil
+        tijdens het laden al kosten en vergoeding zien.
+        """
+        if time.monotonic() - self._last_active_session_refresh < 60.0:
+            return
+        self._last_active_session_refresh = time.monotonic()
+        for session in self.store.active_ev_sessions():
+            if session.energy_kwh <= 0.0:
+                continue
+            with contextlib.suppress(Exception):
+                self.ledger.ev_costs.finalize_session(session.session_id)
 
     def _handle_event(self, event: AdapterEvent) -> None:
         try:

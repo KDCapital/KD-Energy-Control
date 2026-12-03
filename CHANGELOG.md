@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.40.1] — 2026-12-03
+
+### Opgelost
+
+- **Actieve sessies tonen nu ook hun kosten en vergoeding.** De kostprijs van
+  een actieve sessie wordt elke minuut bijgewerkt (zonder de sessie af te
+  ronden), zodat de Laden-tab tijdens het laden al kosten, E-Flux en netto
+  laat zien.
+
 ## [1.40.0] — 2026-12-03
 
 ### Opgelost
