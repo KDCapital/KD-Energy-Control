@@ -22,7 +22,7 @@ from ..contract import (
     DiscoveredDevice,
     PluginManifest,
 )
-from .discovery import HADiscoveryError, discover_device, list_devices, normalize_url
+from .discovery import HADiscoveryError, candidate_urls, discover_device, list_devices, normalize_url
 from .mapping import map_heat_pump
 
 HEAT_PUMP_CAPABILITIES = (
@@ -68,7 +68,7 @@ class HABridgePlugin(DevicePlugin):
                     "label": "Home Assistant-URL",
                     "required": True,
                     "placeholder": "http://homeassistant.local:8123",
-                    "help": "Het adres dat je in de browser gebruikt, zonder /lovelace.",
+                    "help": "Zonder poort probeert de bridge 8123 en 80. Gebruik https://… voor een reverse proxy.",
                 },
                 {
                     "key": "token",
@@ -96,22 +96,37 @@ class HABridgePlugin(DevicePlugin):
         token = str(options.get("token") or "").strip()
         if not url or not token:
             return {"ok": False, "message": "Vul de Home Assistant-URL en het token in"}
-        try:
-            if not options.get("device_id"):
-                devices = await list_devices(url, token, transport=self.transport)
-                if not devices:
-                    return {"ok": False, "message": "Home Assistant heeft geen integraties met apparaten"}
-                return {
-                    "ok": True,
-                    "mode": "discover",
-                    "devices": devices,
-                    "message": "Kies de integratie of het apparaat",
-                }
-            info = await discover_device(
-                url, token, str(options["device_id"]), transport=self.transport
-            )
-        except HADiscoveryError as exc:
-            return {"ok": False, "message": str(exc)}
+        devices: list[dict[str, Any]] | None = None
+        info: dict[str, Any] | None = None
+        last_error: HADiscoveryError | None = None
+        for candidate in candidate_urls(str(options.get("url") or "")):
+            try:
+                if not options.get("device_id"):
+                    devices = await list_devices(candidate, token, transport=self.transport)
+                else:
+                    info = await discover_device(
+                        candidate, token, str(options["device_id"]), transport=self.transport
+                    )
+            except HADiscoveryError as exc:
+                last_error = exc
+                continue
+            url = candidate
+            break
+        else:
+            return {
+                "ok": False,
+                "message": str(last_error or "Home Assistant niet bereikbaar"),
+            }
+        if devices is not None:
+            if not devices:
+                return {"ok": False, "message": "Home Assistant heeft geen integraties met apparaten"}
+            return {
+                "ok": True,
+                "mode": "discover",
+                "devices": devices,
+                "message": "Kies de integratie of het apparaat",
+            }
+        assert info is not None
 
         mapping, unmapped = map_heat_pump(info["entities"])
         if len(mapping) < 3:

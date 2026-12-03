@@ -222,7 +222,9 @@ plant de MPC alsof de pomp niets gebruikt.
 Weheat loopt via de Home Assistant-integratie en de HA-bridge. De wizard vraagt
 alleen de HA-URL en een langlevend token; daarna kies je de Weheat-integratie en
 vult de bridge de entiteiten automatisch in. Adapteropties: `url`, `token`,
-`entities` (automatisch), `min_interval_s` en `poll_interval_s`. Het HA-token
+`entities` (automatisch), `min_interval_s` en `poll_interval_s`. Zonder poort
+probeert de bridge 8123 en 80; `http://host` betekent poort 80, `https://…`
+blijft ongewijzigd. Het HA-token
 staat in `config.json` (zoals bij de bestaande HA-bridge) en wordt in
 diagnostiek geredigeerd.
 

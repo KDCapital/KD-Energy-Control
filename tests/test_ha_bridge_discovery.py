@@ -11,7 +11,7 @@ from hems.config import APP_DEFAULT_CONFIG, Settings
 from hems.core.domain import AssetKind, Capability
 from hems.core.ledger import LedgerStore
 from hems.plugins.contract import DiscoveredDevice
-from hems.plugins.ha_bridge.discovery import normalize_url
+from hems.plugins.ha_bridge.discovery import candidate_urls, normalize_url
 from hems.plugins.ha_bridge.mapping import map_heat_pump
 from hems.plugins.ha_bridge.plugin import HABridgePlugin
 from hems.runtime.engine import HemsRuntime
@@ -31,11 +31,21 @@ ENTITIES = [
 ]
 
 
-def test_normalize_url_adds_scheme_and_default_port() -> None:
+def test_normalize_url_respects_explicit_scheme_and_port() -> None:
     assert normalize_url("10.0.10.10") == "http://10.0.10.10:8123"
     assert normalize_url("homeassistant.local:8123") == "http://homeassistant.local:8123"
+    assert normalize_url("http://10.0.10.10") == "http://10.0.10.10"
+    assert normalize_url("http://10.0.10.10:80") == "http://10.0.10.10:80"
     assert normalize_url("https://ha.example.com") == "https://ha.example.com"
     assert normalize_url("http://ha.local:8123/") == "http://ha.local:8123"
+    assert candidate_urls("10.0.10.10") == [
+        "http://10.0.10.10:8123",
+        "http://10.0.10.10",
+    ]
+    assert candidate_urls("http://10.0.10.10") == [
+        "http://10.0.10.10",
+        "http://10.0.10.10:8123",
+    ]
 
 
 def test_mapping_prefers_translation_keys_and_keeps_decoys_unmapped() -> None:

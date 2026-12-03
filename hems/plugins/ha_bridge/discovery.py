@@ -25,26 +25,45 @@ import httpx
 SKIP_CATEGORIES = {"diagnostic", "config"}
 
 
-def normalize_url(value: str) -> str:
-    """Maak van ``10.0.10.10`` een bruikbare HA-URL.
+def candidate_urls(value: str) -> list[str]:
+    """Kandidaat-URL's voor Home Assistant, in probeervolgorde.
 
-    Zonder schema wordt ``http`` gebruikt; zonder poort wordt voor http de
-    HA-standaard 8123 toegevoegd. Een expliciet https-adres (reverse proxy)
-    blijft ongemoeid.
+    * ``10.0.10.10`` (geen schema) → eerst ``:8123``, dan poort 80;
+    * ``http://10.0.10.10`` (expliciet http, geen poort) → eerst poort 80,
+      dan ``:8123``;
+    * ``https://…`` of een expliciete poort → alleen die URL.
     """
     text = str(value or "").strip().rstrip("/")
     if not text:
-        return ""
+        return []
     if "://" not in text:
-        text = f"http://{text}"
+        try:
+            bare_port = urlsplit(f"//{text}").port
+        except ValueError:
+            return [f"http://{text}"]
+        if bare_port is not None:
+            return [f"http://{text}"]
+        return [f"http://{text}:8123", f"http://{text}"]
     try:
         parts = urlsplit(text)
         port = parts.port
     except ValueError:
-        return text
-    if parts.scheme == "http" and port is None and parts.path in ("", "/"):
-        text = f"{text}:8123"
-    return text
+        return [text]
+    if parts.scheme != "http":
+        return [text]
+    if port is None and parts.path in ("", "/"):
+        return [f"http://{parts.netloc}", f"http://{parts.netloc}:8123"]
+    if port == 8123:
+        return [text, f"http://{parts.hostname}"]
+    if port == 80:
+        return [text, f"http://{parts.hostname}:8123"]
+    return [text]
+
+
+def normalize_url(value: str) -> str:
+    """Eerste kandidaat: bruikbare URL zonder de gebruiker te laten raden."""
+    candidates = candidate_urls(value)
+    return candidates[0] if candidates else ""
 
 
 class HADiscoveryError(RuntimeError):
@@ -241,6 +260,7 @@ async def discover_device(
 
 __all__ = [
     "HADiscoveryError",
+    "candidate_urls",
     "discover_device",
     "fetch_states",
     "list_devices",

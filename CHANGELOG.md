@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.31.2] — 2026-12-03
+
+### Opgelost
+
+- **HA-bridge op poort 80**: een URL zonder poort kreeg altijd 8123. De bridge
+  probeert nu beide standaardpoorten (8123 en 80) en respecteert een expliciet
+  schema of poort. `http://10.0.10.10` betekent poort 80;
+  `10.0.10.10` probeert eerst 8123 en daarna 80.
+
 ## [1.31.1] — 2026-12-03
 
 ### Opgelost

@@ -10,7 +10,9 @@ binnen zonder dat je entity-ID's hoeft over te typen.
    (Profiel → Beveiliging → Langlevende toegangstokens).
 2. **Instellingen → Apparaten & adapters → Apparaat toevoegen**.
 3. Kies **Warmtepomp → Home Assistant Bridge**.
-4. Vul de HA-URL (bijvoorbeeld `http://homeassistant.local:8123`) en het token in.
+4. Vul de HA-URL en het token in. Zonder poort probeert de bridge eerst 8123 en
+   daarna poort 80; met `http://…` respecteert hij de standaardpoort van dat
+   schema. Draait HA op poort 80, dan is `http://10.0.10.10` dus genoeg.
 5. Klik **Integraties ophalen** en kies de integratie, bijvoorbeeld
    **Weheat · Blackbird P60 · 21 entiteiten**.
 6. De wizard toont de herkende velden (vermogen, COP, aanvoer, buiten) en slaat
