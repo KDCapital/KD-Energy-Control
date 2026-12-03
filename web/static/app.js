@@ -1413,7 +1413,7 @@ const ADAPTER_FIELDS = {
     { key: "token", label: "Langlevend token", type: "password" },
   ],
   weheat: [
-    { key: "account", label: "Weheat-account", type: "text" },
+    { key: "client_id", label: "Weheat client ID", type: "text" },
     { key: "poll_interval_s", label: "Pollinterval (s)", type: "number", step: "10" },
     { key: "max_power_w", label: "Max. vermogen grafiek (W)", type: "number", step: "100" },
   ],
@@ -1804,7 +1804,7 @@ function renderDeviceConnection() {
   const container = $("#deviceConnectionFields");
   if (!container || !setup.plugin) return;
   const plugin = setup.plugin;
-  if (plugin.setup?.mode === "account") {
+  if (plugin.setup?.mode === "oauth" || plugin.setup?.mode === "account" || plugin.connection === "cloud") {
     renderAccountConnection(plugin);
     return;
   }
@@ -2220,7 +2220,7 @@ async function selectDevicePlugin(plugin) {
   state.setup.oauthState = "";
   stopWeheatPolling();
   const accountDefaults = {};
-  if (plugin.setup?.mode === "account") {
+  if (plugin.setup?.mode === "oauth" || plugin.setup?.mode === "account" || plugin.connection === "cloud") {
     (plugin.setup.fields || []).forEach((field) => { accountDefaults[field.key] = field.default ?? ""; });
   }
   state.setup.values = {

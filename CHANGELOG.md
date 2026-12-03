@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.30.2] — 2026-12-03
+
+### Opgelost
+
+- De setupwizard toonde bij Weheat toch **IP-adres en poort** in plaats van de
+  OAuth-velden: de nieuwe modus `oauth` werd niet als accountpad herkend. Elke
+  cloudplugin (`connection = "cloud"`) gebruikt nu altijd het accountpad.
+- De instellingenkaart van Weheat toont **client ID** in plaats van het
+  vervallen accountveld.
+
 ## [1.30.1] — 2026-12-03
 
 ### Opgelost
