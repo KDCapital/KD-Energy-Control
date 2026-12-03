@@ -115,6 +115,7 @@ class HemsRuntime:
         self._ev_phase_switch_at = 0.0
         self.battery_zero_export = BatteryZeroExportPolicy()
         self._zero_export_last = 0.0
+        self._zero_export_task: asyncio.Task[Any] | None = None
         self._last_active_session_refresh = 0.0
         self.vehicle_soc = VehicleSocService()
         self._active_vehicle_override: str | None = None
@@ -150,10 +151,10 @@ class HemsRuntime:
             asyncio.create_task(self._discovery_loop(), name="hems-discovery"),
             asyncio.create_task(self._ev_control_loop(), name="hems-ev"),
             asyncio.create_task(self._soc_loop(), name="hems-soc"),
-            asyncio.create_task(self._zero_export_loop(), name="hems-zero-export"),
         ]
         for task in self._tasks:
             task.add_done_callback(self._task_done)
+        self._sync_zero_export_task()
         logger.info("HEMS runtime gestart (demo=%s, adapters=%s)", self.demo, list(self.adapters.adapters))
 
     async def stop(self) -> None:
@@ -163,6 +164,12 @@ class HemsRuntime:
         if self._tasks:
             await asyncio.gather(*self._tasks, return_exceptions=True)
         self._tasks.clear()
+        zero_task = self._zero_export_task
+        self._zero_export_task = None
+        if zero_task is not None:
+            zero_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await asyncio.gather(zero_task, return_exceptions=True)
         try:
             await self.adapters.safe_defaults()
         except Exception:
@@ -917,8 +924,45 @@ class HemsRuntime:
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._stop.wait(), timeout=max(0.5, interval - elapsed))
 
+    def _zero_export_applicable(self) -> bool:
+        cfg = self.config.battery
+        if not cfg.zero_export_enabled or not cfg.enabled:
+            return False
+        asset = self.config.asset(cfg.asset_id)
+        adapter = (
+            next((item for item in self.config.adapters if item.id == asset.adapter), None)
+            if asset is not None
+            else None
+        )
+        return not (
+            adapter is not None
+            and adapter.type == "deye"
+            and cfg.local_self_consumption
+        )
+
+    def _sync_zero_export_task(self) -> None:
+        if not self._running or self._stop.is_set():
+            return
+        if not self._zero_export_applicable():
+            task = self._zero_export_task
+            self._zero_export_task = None
+            if task is not None and not task.done():
+                task.cancel()
+            return
+        if self._zero_export_task is None or self._zero_export_task.done():
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                return
+            self._zero_export_task = asyncio.create_task(
+                self._zero_export_loop(), name="hems-zero-export"
+            )
+            self._zero_export_task.add_done_callback(self._task_done)
+
     async def _zero_export_loop(self) -> None:
         while not self._stop.is_set():
+            if not self._zero_export_applicable():
+                break
             started = time.monotonic()
             try:
                 await self._zero_export_step()
@@ -1338,6 +1382,7 @@ class HemsRuntime:
         self.ledger.config = config
         self.ledger.ev_costs.config = config
         self.restart_required = restart
+        self._sync_zero_export_task()
         return restart
 
     async def apply_config(self, config: HemsConfig) -> bool:

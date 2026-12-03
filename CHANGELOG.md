@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.50.1] — 2026-12-03
+
+### Gewijzigd
+
+- De generieke zero-exportregelaar is een **aparte module** en draait alleen
+  als hij is ingeschakeld én de batterij geen lokale CT-lus gebruikt. Staat hij
+  uit of gebruikt de omvormer zijn eigen zero-export, dan is er geen
+  achtergrondtaak en geen rekenwerk. Bij het live wijzigen van de instelling
+  start/stopt de taak automatisch.
+
 ## [1.50.0] — 2026-12-03
 
 ### Toegevoegd
