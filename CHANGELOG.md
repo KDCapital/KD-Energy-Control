@@ -3,6 +3,19 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.39.1] — 2026-12-03
+
+### Gewijzigd
+
+- **Laden-tabblad** toont nu de actuele/laatste sessie met kosten, E-Flux-
+  laadvergoeding en netto resultaat, een sessietabel en een ERE-jaaroverzicht
+  (uitbetaald, verwacht, nog te verkopen en marktprijs).
+- De handmatige **declaratiegenerator** (werkgever, maandperiode, CSV/PDF) is
+  uit het tabblad verwijderd; de vergoeding en ERE worden automatisch
+  bijgehouden. De configuratie blijft onder **Instellingen → Laadvergoeding &
+  ERE**.
+- Versie 1.39.1.
+
 ## [1.39.0] — 2026-12-03
 
 ### Toegevoegd

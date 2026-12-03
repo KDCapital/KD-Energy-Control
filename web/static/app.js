@@ -13,7 +13,6 @@ const state = {
   forecast: null,
   costs: null,
   sessions: [],
-  declaration: null,
   tab: "overzicht",
   settingsSection: "algemeen",
   alertDismissed: false,
@@ -73,7 +72,6 @@ function isoLocalInput(date) {
   const pad = (n) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
-function currentMonth() { return isoLocalInput(new Date()).slice(0, 7); }
 
 function toast(message, kind = "ok", timeout = 3600) {
   const stack = $("#toastStack");
@@ -1109,83 +1107,113 @@ async function loadSessions() {
     const data = await api("ev/sessions?limit=50");
     state.sessions = data.sessions || [];
     renderSessions();
+    loadEreSummary();
   } catch (error) { toast(error.message, "err"); }
 }
+
+function evStatusLabel(status) {
+  return status === "active" ? "Bezig" : status === "completed" ? "Afgerond" : status || "—";
+}
+
 function renderSessions() {
   const body = $("#sessionTable tbody");
-  $("#sessionCount").textContent = `${state.sessions.length} sessie(s)`;
-  if (!state.sessions.length) { body.innerHTML = `<tr><td colspan="8" class="empty">Nog geen laadsessies.</td></tr>`; return; }
-  body.innerHTML = state.sessions.map((session) => `<tr class="clickable" data-session="${esc(session.session_id)}">
+  const sessions = state.sessions || [];
+  $("#sessionCount").textContent = `${sessions.length} sessie(s)`;
+  const active = sessions.find((session) => session.status === "active") || sessions[0] || null;
+  $("#evSessionEnergy").textContent = active ? `${num(active.energy_kwh, 1)} kWh` : "—";
+  $("#evSessionCost").textContent = active ? euro(active.cost?.total_eur) : "—";
+  $("#evSessionComp").textContent = active ? euro(active.compensation_eur) : "—";
+  $("#evSessionNet").textContent = active ? euro(active.cost?.net_eur) : "—";
+
+  const completed = sessions.filter((session) => session.status !== "active");
+  const totalKwh = completed.reduce((sum, session) => sum + Number(session.energy_kwh || 0), 0);
+  const totalCost = completed.reduce((sum, session) => sum + Number(session.cost?.total_eur || 0), 0);
+  const totalComp = completed.reduce((sum, session) => sum + Number(session.compensation_eur || 0), 0);
+  $("#sessionTotals").textContent = completed.length
+    ? `Recent: ${completed.length} afgeronde sessie(s) · ${num(totalKwh, 1)} kWh · ${euro(totalCost)} kosten · ${euro(totalComp)} E-Flux · ${euro(totalCost - totalComp)} netto.`
+    : "Nog geen afgeronde sessies.";
+
+  if (!sessions.length) {
+    body.innerHTML = `<tr><td colspan="7" class="empty">Nog geen laadsessies.</td></tr>`;
+    return;
+  }
+  body.innerHTML = sessions.map((session) => `<tr class="clickable" data-session="${esc(session.session_id)}">
     <td>${dateTimeLabel(session.started_at)}</td>
     <td>${esc(session.vehicle || "—")}</td>
-    <td>${esc(session.tag || "—")}</td>
-    <td>${num(session.energy_kwh, 2)}</td>
+    <td>${num(session.energy_kwh, 1)}</td>
     <td>${euro(session.cost?.total_eur)}</td>
     <td>${euro(session.compensation_eur)}</td>
     <td>${euro(session.cost?.net_eur)}</td>
-    <td>${session.cost?.detail?.mid_meter ? `<span class="badge mid">MID</span>` : `<span class="badge">sessie</span>`}</td>
+    <td><span class="badge">${esc(evStatusLabel(session.status))}</span></td>
   </tr>`).join("");
   $$("#sessionTable tbody tr[data-session]").forEach((row) => row.addEventListener("click", () => loadSessionDetail(row.dataset.session)));
 }
+
 async function loadSessionDetail(sessionId) {
   try {
     const data = await api(`ev/sessions/${encodeURIComponent(sessionId)}`);
     const session = data.session;
     const cost = session.cost || {};
+    const rate = cost.detail?.compensation?.rate_eur_kwh;
     $("#sessionDetailBody").innerHTML = `
       <div class="declaration-summary">
         <div><span>Energie</span><strong>${num(session.energy_kwh, 2)} kWh</strong></div>
-        <div><span>Kostprijs</span><strong>${euro(cost.total_eur)}</strong></div>
-        <div><span>Laadvergoeding</span><strong>${euro(session.compensation_eur)}</strong></div>
+        <div><span>Kosten</span><strong>${euro(cost.total_eur)}</strong></div>
+        <div><span>E-Flux vergoeding</span><strong>${euro(session.compensation_eur)}</strong></div>
         <div><span>Netto</span><strong>${euro(cost.net_eur)}</strong></div>
       </div>
-      <p class="form-note">Herkomst: net ${num(cost.grid_kwh, 2)} kWh · zon ${num(cost.solar_kwh, 2)} kWh · batterij ${num(cost.battery_kwh, 2)} kWh. Effectieve prijs ${num(cost.effective_price_eur_kwh * 100, 2)} ct/kWh.</p>
+      <p class="form-note">Herkomst: net ${num(cost.grid_kwh, 2)} kWh · zon ${num(cost.solar_kwh, 2)} kWh · batterij ${num(cost.battery_kwh || 0, 2)} kWh. Effectieve prijs ${num(cost.effective_price_eur_kwh * 100, 2)} ct/kWh${rate !== undefined && rate !== null ? ` · vergoeding ${num(rate * 100, 2)} ct/kWh` : ""}.</p>
+      <p class="form-note">ERE-certificaten worden jaarlijks en portfoliobreed via Joulo verrekend; ze zijn niet aan één laadsessie toe te wijzen.</p>
       <div class="table-wrap"><table class="data-table compact"><thead><tr><th>Tijd</th><th>Meterstand</th><th>Vermogen</th><th>SoC</th></tr></thead><tbody>
       ${(data.meter_values || []).map((row) => `<tr><td>${dateTimeLabel(row.ts)}</td><td>${num(row.meter_kwh, 3)} kWh</td><td>${num(row.power_w)} W</td><td>${num(row.soc_pct, 0)}%</td></tr>`).join("") || `<tr><td colspan="4" class="empty">Geen MeterValues vastgelegd.</td></tr>`}
       </tbody></table></div>`;
   } catch (error) { toast(error.message, "err"); }
 }
-function declarationPeriodValue() {
-  return $("#declarationPeriod").value || currentMonth();
-}
-function declarationQuery() {
-  const params = new URLSearchParams({
-    period: declarationPeriodValue(),
-    employee: $("#declarationEmployee").value || "",
-    vehicle: $("#declarationVehicle").value || "",
-    apply_compensation: $("#declarationCompensation").checked ? "true" : "false",
-    market_doorlevering: $("#declarationMarket").checked ? "true" : "false",
-  });
-  return params.toString();
-}
-async function loadDeclaration(event) {
-  if (event) event.preventDefault();
+
+async function loadEreSummary(force = false) {
+  const box = $("#ereSummary");
+  if (!box) return;
+  const cfg = state.config?.ere;
+  if (!cfg?.api_token_set) {
+    box.textContent = "Joulo is niet gekoppeld. Koppel ERE via Instellingen → Laadvergoeding & ERE.";
+    const revenue = $("#evEreRevenue");
+    if (revenue) revenue.textContent = "—";
+    return;
+  }
+  box.textContent = force ? "ERE verversen…" : "ERE laden…";
   try {
-    const report = await api(`ev/declaration?${declarationQuery()}`);
-    state.declaration = report;
-    const sessions = report.sessions || [];
-    $("#declarationBody").innerHTML = `
-      <div class="declaration-summary">
-        <div><span>Totaal kWh</span><strong>${num(report.total_kwh, 2)}</strong></div>
-        <div><span>Integrale kostprijs</span><strong>${euro(report.integral_cost_eur)}</strong></div>
-        <div><span>Laadvergoeding</span><strong>${euro(report.compensation_eur)}</strong></div>
-        <div><span>Netto</span><strong>${euro(report.net_cost_eur)}</strong></div>
-      </div>
-      <div class="table-wrap"><table class="data-table compact"><thead><tr><th>Start</th><th>Voertuig</th><th>kWh</th><th>Kostprijs</th><th>Laadvergoeding</th><th>Netto</th></tr></thead><tbody>
-      ${sessions.map((session) => `<tr><td>${dateTimeLabel(session.started_at)}</td><td>${esc(session.vehicle || "—")}</td><td>${num(session.energy_kwh, 2)}</td><td>${euro(session.cost?.total_eur)}</td><td>${euro(session.compensation_eur)}</td><td>${euro(session.cost?.net_eur)}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">Geen sessies in deze periode.</td></tr>`}
-      </tbody></table></div>
-      <p class="form-note">${(report.notes || []).map(esc).join(" ")}</p>`;
-  } catch (error) { toast(error.message, "err"); }
+    const data = await api(force ? "ere/refresh" : "ere", force ? { method: "POST" } : {});
+    state.ereSummary = data;
+    renderEreSummary(data);
+  } catch (error) {
+    box.textContent = error.message;
+  }
 }
-function downloadDeclaration(kind) {
-  window.location.href = `${API}/ev/declaration.${kind}?${declarationQuery()}`;
+
+function renderEreSummary(data) {
+  const pos = data.position;
+  const box = $("#ereSummary");
+  if (!pos) { box.textContent = "Joulo is niet geconfigureerd."; return; }
+  const paid = Number(pos.paid?.net_eur || 0);
+  const expected = Number(pos.total_expected_eur ?? pos.ytd_expected_eur ?? 0);
+  const unsold = Number(pos.unsold?.ere || 0);
+  const price = data.price?.current?.mid_eur;
+  const year = pos.compliance_year ?? new Date().getFullYear();
+  $("#evEreRevenue").textContent = paid > 0 ? euro(paid) : expected > 0 ? euro(expected) : "—";
+  box.innerHTML = `
+    <div class="declaration-summary">
+      <div><span>Boekjaar</span><strong>${esc(String(year))}</strong></div>
+      <div><span>Uitbetaald</span><strong>${euro(paid)}</strong></div>
+      <div><span>Verwacht dit jaar</span><strong>${euro(expected)}</strong></div>
+      <div><span>Nog te verkopen</span><strong>${num(unsold, 2)} ERE</strong></div>
+      <div><span>Marktprijs</span><strong>${price !== undefined && price !== null ? `${euro(price)}/ERE` : "—"}</strong></div>
+    </div>
+    <p class="form-note">Beschikbaar ${num(pos.allocatable_ere || 0, 2)} ERE · openstaand ${num(pos.pending_ere || 0, 2)} ERE · te ontvangen ${euro(pos.payable?.net_eur || 0)}${data.fetched_at ? ` · opgehaald ${timeLabel(data.fetched_at)}` : ""}. ERE wordt door Joulo jaarlijks verrekend en is niet per laadsessie toe te wijzen.</p>`;
 }
+
 function initEv() {
-  $("#declarationPeriod").value = currentMonth();
-  $("#evRefreshBtn").addEventListener("click", loadSessions);
-  $("#declarationForm").addEventListener("submit", loadDeclaration);
-  $("#downloadCsv").addEventListener("click", () => downloadDeclaration("csv"));
-  $("#downloadPdf").addEventListener("click", () => downloadDeclaration("pdf"));
+  $("#evRefreshBtn").addEventListener("click", () => loadSessions());
+  $("#ereSummaryRefresh")?.addEventListener("click", () => loadEreSummary(true));
 }
 
 /* ------------------------------------------------------------------ */

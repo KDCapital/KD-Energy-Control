@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.39.0">
-  <script src="static/app.js?v=1.39.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.39.1">
+  <script src="static/app.js?v=1.39.1" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -311,8 +311,8 @@
     <!-- ================= LADEN ================= -->
     <section class="tab-page" id="tab-laden">
       <div class="page-head">
-        <div><p class="eyebrow">EV &amp; MID</p><h1>Laadsessies en zakelijke declaratie</h1><p class="lede">MID-meterstanden, integrale kostprijs en laadvergoeding volgens de Nederlandse fiscale kaders.</p></div>
-        <div class="head-actions"><button class="secondary-btn" id="evRefreshBtn">Sessies verversen</button></div>
+        <div><p class="eyebrow">EV &amp; OPBRENGSTEN</p><h1>Laadsessies en opbrengsten</h1><p class="lede">Kosten, E-Flux-laadvergoeding en ERE-certificaten worden automatisch bijgehouden.</p></div>
+        <div class="head-actions"><button class="secondary-btn" id="evRefreshBtn">Verversen</button></div>
       </div>
       <article class="panel" id="evControlPanel">
         <div class="panel-head"><div><h2>Laadmodus</h2><p>Kies hoe de auto laadt: alleen zon, minimum plus zon, snel of volgens het goedkope plan.</p></div><span class="status-pill" id="evControlStatus">—</span></div>
@@ -331,15 +331,23 @@
         </div>
         <p class="form-note" id="evControlReason">—</p>
       </article>
+      <div class="metric-row five">
+        <div class="metric"><span>Sessie-energie</span><strong id="evSessionEnergy">—</strong></div>
+        <div class="metric"><span>Sessiekosten</span><strong id="evSessionCost">—</strong></div>
+        <div class="metric"><span>E-Flux vergoeding</span><strong id="evSessionComp">—</strong></div>
+        <div class="metric"><span>Netto sessie</span><strong id="evSessionNet">—</strong></div>
+        <div class="metric"><span>ERE-certificaten</span><strong id="evEreRevenue">—</strong></div>
+      </div>
       <div class="split-grid wide-left">
         <article class="panel">
           <div class="panel-head"><div><h2>Laadsessies</h2><p>Klik op een sessie voor meterwaarden en kostenspecificatie</p></div><span class="muted" id="sessionCount">—</span></div>
           <div class="table-wrap">
             <table class="data-table" id="sessionTable">
-              <thead><tr><th>Start</th><th>Voertuig</th><th>Tag</th><th>kWh</th><th>Kostprijs</th><th>Laadvergoeding</th><th>Netto</th><th>MID</th></tr></thead>
-              <tbody><tr><td colspan="8" class="empty">Nog geen laadsessies.</td></tr></tbody>
+              <thead><tr><th>Start</th><th>Voertuig</th><th>kWh</th><th>Kosten</th><th>E-Flux</th><th>Netto</th><th>Status</th></tr></thead>
+              <tbody><tr><td colspan="7" class="empty">Nog geen laadsessies.</td></tr></tbody>
             </table>
           </div>
+          <p class="form-note" id="sessionTotals">—</p>
         </article>
         <article class="panel" id="sessionDetail">
           <div class="panel-head"><div><h2>Details</h2><p>Meterstanden en kostenspecificatie</p></div></div>
@@ -347,20 +355,8 @@
         </article>
       </div>
       <article class="panel">
-        <div class="panel-head"><div><h2>Declaratie genereren</h2><p>Maandoverzicht met integrale kostprijs en laadvergoeding als apart veld</p></div></div>
-        <form class="form-grid" id="declarationForm">
-          <label><span>Periode</span><input type="month" id="declarationPeriod" required></label>
-          <label><span>Werknemer</span><input type="text" id="declarationEmployee" placeholder="Naam"></label>
-          <label><span>Voertuig</span><input type="text" id="declarationVehicle" placeholder="Kenteken / omschrijving"></label>
-          <label class="check-line"><input type="checkbox" id="declarationCompensation" checked><span>Laadvergoeding in mindering brengen</span></label>
-          <label class="check-line"><input type="checkbox" id="declarationMarket"><span>Zakelijke doorleveringsafspraak tegen marktprijs</span></label>
-          <div class="form-actions"><button type="submit" class="primary-btn">Toon declaratie</button><button type="button" class="secondary-btn" id="downloadCsv">CSV</button><button type="button" class="secondary-btn" id="downloadPdf">PDF</button></div>
-        </form>
-        <div id="declarationBody" class="declaration-body muted">Nog geen declaratie opgevraagd.</div>
-      </article>
-      <article class="panel legal-note">
-        <h2>Fiscale aandachtspunten</h2>
-        <p>Vergoed als werkgever alleen de werkelijke integrale kostprijs als intermediaire kosten, of maak een marktconforme doorleveringsafspraak. Een vast forfait of CBS-gemiddelde is niet automatisch onbelast. De laadvergoeding is geen loon, maar verlaagt bij integrale kostenvergoeding wel de kostprijs — behalve bij een doorleveringsafspraak. Bewaar per sessie de MID-meterstanden en OCPP MeterValues.</p>
+        <div class="panel-head"><div><h2>ERE-certificaten</h2><p>Jaaroverzicht via Joulo; ERE wordt niet per afzonderlijke laadsessie toegewezen.</p></div><button class="secondary-btn" id="ereSummaryRefresh">Verversen</button></div>
+        <div id="ereSummary" class="muted">—</div>
       </article>
     </section>
 

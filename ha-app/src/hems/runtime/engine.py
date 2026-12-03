@@ -866,13 +866,15 @@ class HemsRuntime:
     async def _ev_control_step(self) -> None:
         if not self.config.ev.enabled:
             return
+        if self.config.optimizer.dry_run:
+            self._ev_status_reason = "dry-run"
+            return
         mode = self.config.ev.mode
         if mode == "smart":
             self._ev_policy.reset()
             self._ev_status_reason = "planning"
-            return
-        if self.config.optimizer.dry_run:
-            self._ev_status_reason = "dry-run"
+            if self._ev_last_current > 0.0:
+                await self._apply_ev_current(0.0, "overdracht aan planner", mode)
             return
         if Capability.SET_CURRENT not in self._asset_capabilities(self.config.ev.asset_id):
             self._ev_status_reason = "laadpaal ondersteunt geen stroomsturing"
@@ -887,19 +889,22 @@ class HemsRuntime:
         changed = abs(decision.current_a - self._ev_last_current) >= 0.4
         if not changed and not (decision.current_a <= 0.0 < self._ev_last_current):
             return
+        await self._apply_ev_current(decision.current_a, decision.reason, mode)
+
+    async def _apply_ev_current(self, current_a: float, reason: str, mode: str) -> None:
         now = datetime.now(UTC)
         command = ControlCommand(
             asset_id=self.config.ev.asset_id,
             action=CommandAction.SET_CURRENT,
-            value=round(decision.current_a, 1),
+            value=round(current_a, 1),
             source=ControlSource.OPTIMIZER,
-            reason=f"EV {mode}: {decision.reason}",
+            reason=f"EV {mode}: {reason}",
             created_at=now,
             valid_until=now + timedelta(seconds=max(15.0, 3.0 * self.config.ev.control_interval_s)),
         )
         result = await self.adapters.apply(command)
         if result.ok:
-            self._ev_last_current = decision.current_a
+            self._ev_last_current = current_a
         with contextlib.suppress(Exception):
             self.store.log_command(command, result)
         if not result.ok:

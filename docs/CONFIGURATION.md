@@ -228,7 +228,7 @@ het tekort.
 | `departure_time` | `HH:MM` lokaal; de volgende voorkomens worden gebruikt. |
 | `deadline_hard` | Harde energie-eis vóór vertrek. |
 | `charge_efficiency` | Laadverlies. |
-| `vehicle` / `tag` | Koppeling met RFID/voertuig voor de declaratie. |
+| `vehicle` / `tag` | Koppeling met RFID/voertuig voor herkenning en administratie. |
 | `mode` | `off`, `pv`, `min_pv`, `fast` of `smart` (standaard `smart`). |
 | `pv_priority` | `ev_first` of `battery_first`: wie krijgt PV-overschot eerst. |
 | `control_interval_s` | Regellus voor PV/min+PV/snel, 2–60 s (standaard 5). |
