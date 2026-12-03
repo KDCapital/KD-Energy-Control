@@ -11,7 +11,7 @@ binnen een kwartier de zekering laat aanspreken.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from ..config import HemsConfig
 from ..core.domain import (
@@ -37,8 +37,6 @@ class SafetyController:
     def __init__(self, config: HemsConfig) -> None:
         self.config = config
         self._ev_limit: float | None = None
-        self._test_limit_a: float | None = None
-        self._test_limit_until: datetime | None = None
         self._dlb_since: datetime | None = None
         self._ev_throttle_target = 0.0
         self._dlb_active = False
@@ -51,22 +49,7 @@ class SafetyController:
 
     @property
     def effective_limit_a(self) -> float:
-        limit = effective_grid_limit_a(self.config)
-        if self._test_limit_a is not None and self._test_limit_until is not None:
-            if datetime.now(UTC) < self._test_limit_until:
-                return min(limit, self._test_limit_a)
-            self._test_limit_a = None
-            self._test_limit_until = None
-        return limit
-
-    def set_test_limit(self, limit_a: float, duration_s: float) -> float:
-        self._test_limit_a = max(1.0, min(100.0, float(limit_a)))
-        self._test_limit_until = datetime.now(UTC) + timedelta(seconds=max(5.0, float(duration_s)))
-        return self.effective_limit_a
-
-    def clear_test_limit(self) -> None:
-        self._test_limit_a = None
-        self._test_limit_until = None
+        return effective_grid_limit_a(self.config)
 
     def evaluate(
         self,

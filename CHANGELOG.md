@@ -3,17 +3,6 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
-## [1.53.0] — 2026-12-03
-
-### Toegevoegd
-
-- **Veilige lasttest voor de zekeringbewaking.** In de Deye-diagnostiek kan de
-  effectieve veiligheidsgrens tijdelijk worden verlaagd (bijvoorbeeld 16 A)
-  zonder de fysieke zekering te wijzigen. Zet de laadpaal op Snel en start
-  Test laden: de EV wordt dan door de DLB teruggetoverd voordat de echte
-  25 A-zekering in gevaar komt. De testgrens vervalt automatisch na de
-  ingestelde duur of met **Testgrens uit**.
-
 ## [1.52.1] — 2026-12-03
 
 ### Toegevoegd

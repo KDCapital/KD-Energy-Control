@@ -3469,26 +3469,6 @@ async function activateVehicle(vehicleId) {
 function initSettings() {
   $$("#settingsNav button").forEach((button) => button.addEventListener("click", () => showSettingsSection(button.dataset.settings)));
   $("#configForm").addEventListener("submit", saveConfig);
-  $("#diagTestLimitBtn")?.addEventListener("click", async () => {
-    try {
-      const data = await api("safety/test-limit", {
-        method: "POST",
-        body: {
-          limit_a: Number($("#diagTestLimit").value || 16),
-          duration_s: Number($("#diagTestDuration").value || 60),
-        },
-      });
-      $("#diagTestLimitStatus").textContent = `Effectieve grens ${num(data.effective_limit_a, 1)} A voor ${num(data.duration_s, 0)} s`;
-      toast(`Testgrens ${num(data.effective_limit_a, 1)} A actief; fysieke zekering ongewijzigd.`, "ok", 6000);
-    } catch (error) { toast(error.message, "err"); }
-  });
-  $("#diagTestLimitStop")?.addEventListener("click", async () => {
-    try {
-      const data = await api("safety/test-limit", { method: "DELETE" });
-      $("#diagTestLimitStatus").textContent = `Effectieve grens ${num(data.effective_limit_a, 1)} A`;
-      toast("Testgrens opgeheven.", "ok");
-    } catch (error) { toast(error.message, "err"); }
-  });
   $("#configForm [data-config=\"battery.dynamic_target\"]")?.addEventListener("change", updateBatteryTargetVisibility);
   $("#saveConfigBtn").addEventListener("click", saveConfig);
   $$("#configForm [data-add-device]").forEach((button) => button.addEventListener("click", () => openDeviceSetup(button.dataset.addDevice, button.dataset.deviceSection)));

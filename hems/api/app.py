@@ -103,11 +103,6 @@ class StrategyRequest(BaseModel):
     strategy: StrategyName
 
 
-class SafetyTestLimitRequest(BaseModel):
-    limit_a: float = Field(default=16.0, ge=1.0, le=100.0)
-    duration_s: float = Field(default=60.0, ge=5.0, le=300.0)
-
-
 class EvModeRequest(BaseModel):
     mode: Literal["off", "pv", "min_pv", "fast", "smart"]
 
@@ -1472,22 +1467,6 @@ def create_app(
         start = end - timedelta(days=days)
         result = await asyncio.to_thread(run_backtest, store, runtime.config, start, end)
         return _model(result)
-
-    @app.post("/api/safety/test-limit")
-    async def set_safety_test_limit(body: SafetyTestLimitRequest) -> dict[str, Any]:
-        effective = runtime.safety.set_test_limit(body.limit_a, body.duration_s)
-        store.audit("ui", "safety_test_limit", {"limit_a": body.limit_a, "duration_s": body.duration_s})
-        return {
-            "ok": True,
-            "effective_limit_a": effective,
-            "duration_s": body.duration_s,
-            "note": "Alleen de effectieve veiligheidsgrens is tijdelijk verlaagd; de fysieke zekering blijft ongewijzigd.",
-        }
-
-    @app.delete("/api/safety/test-limit")
-    async def clear_safety_test_limit() -> dict[str, Any]:
-        runtime.safety.clear_test_limit()
-        return {"ok": True, "effective_limit_a": runtime.safety.effective_limit_a}
 
     @app.post("/api/safety/safe")
     async def safe_defaults() -> dict[str, Any]:
