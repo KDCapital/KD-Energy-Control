@@ -11,6 +11,7 @@ from hems.core.domain import (
     AssetState,
     BatteryState,
     Capability,
+    CommandAction,
     ForecastPoint,
     ForecastSeries,
     MeterReading,
@@ -81,6 +82,55 @@ async def _fake_forecast(slots):
         baseload_series=base_series,
         weather_source="test",
     )
+
+
+def test_safety_controller_reduces_battery_charge_when_ev_does_not_follow() -> None:
+    from datetime import timedelta
+
+    from hems.core.domain import EvState
+    from hems.runtime.safety import SafetyController
+
+    config = DEFAULT_CONFIG.model_copy(deep=True)
+    config.grid.fuse_a = 25
+    config.grid.safety_margin_a = 1
+    config.safety.ev_throttle_grace_s = 3.0
+    if not any(asset.id == "battery" for asset in config.assets):
+        config.assets.append(
+            AssetConfig(
+                id="battery",
+                name="Batterij",
+                kind=AssetKind.BATTERY,
+                adapter="deye",
+                capabilities=[Capability.SET_POWER],
+            )
+        )
+    controller = SafetyController(config)
+    now = datetime.now(UTC)
+    meter = MeterReading(
+        ts=now,
+        power_import_w=8000.0,
+        current_l1_a=30.0,
+        current_l2_a=20.0,
+        current_l3_a=20.0,
+        phases=3,
+    )
+    ev = EvState(asset_id="ev_charger", connected=True, current_a=16.0, phases=3, soc_pct=50)
+    battery = AssetState(
+        asset_id="battery",
+        kind=AssetKind.BATTERY,
+        online=True,
+        power_w=5000.0,
+        soc_pct=50.0,
+    )
+    controller.evaluate(meter, ev, None, [battery], now=now)
+    _, commands = controller.evaluate(
+        meter, ev, None, [battery], now=now + timedelta(seconds=4)
+    )
+    battery_commands = [
+        command for command in commands if command.asset_id == "battery" and command.action is CommandAction.SET_POWER
+    ]
+    assert battery_commands
+    assert battery_commands[0].value is not None and battery_commands[0].value < 5000.0
 
 
 def test_safety_controller_reduces_ev_current(tmp_path) -> None:

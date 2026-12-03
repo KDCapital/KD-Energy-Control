@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.44.0] — 2026-12-03
+
+### Toegevoegd
+
+- **DLB-terugkoppeling op de EV-lader.** De veiligheidslaag controleert na een
+  EV-verlaging of de lader daadwerkelijk volgt. Volgt hij niet binnen
+  `safety.ev_throttle_grace_s` (standaard 3 s), dan wordt eerst de
+  **batterijlaadstroom** verlaagd; pas daarna worden niet-kritieke lasten
+  afgeschakeld en als laatste redmiddel de batterij ontladen. Zo blijft de
+  hoofdzekering beschermd zonder dat de batterij onnodig wordt leeggetrokken.
+
 ## [1.43.3] — 2026-12-03
 
 ### Opgelost

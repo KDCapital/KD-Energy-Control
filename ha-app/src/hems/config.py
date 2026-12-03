@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.43.3"
+VERSION = "1.44.0"
 
 
 # ---------------------------------------------------------------------------
@@ -547,6 +547,7 @@ class SafetyConfig(BaseModel):
     deadman_timeout_s: int = 300
     write_throttle_s: float = 30.0
     ev_reduction_step_a: float = 1.0
+    ev_throttle_grace_s: float = 3.0
     max_ev_pause_s: int = 900
     watchdog_enabled: bool = True
 

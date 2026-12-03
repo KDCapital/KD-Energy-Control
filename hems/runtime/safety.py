@@ -37,6 +37,8 @@ class SafetyController:
     def __init__(self, config: HemsConfig) -> None:
         self.config = config
         self._ev_limit: float | None = None
+        self._dlb_since: datetime | None = None
+        self._ev_throttle_target = 0.0
         self._dlb_active = False
         self._last_action = ""
         self._shed: dict[str, datetime] = {}
@@ -92,9 +94,16 @@ class SafetyController:
 
         if max_current > limit + 0.05:
             self._dlb_active = True
+            if self._dlb_since is None:
+                self._dlb_since = now
             excess = max_current - limit
             remaining_excess = excess
             actions.append(f"Fasecurrent {max_current:.1f} A boven grens {limit:.1f} A.")
+            ev_not_following = (
+                (now - self._dlb_since).total_seconds()
+                >= max(1.0, float(self.config.safety.ev_throttle_grace_s))
+                and current_ev > self._ev_throttle_target + 0.5
+            )
 
             if ev_connected and current_ev > 0:
                 target = max(0.0, current_ev - excess - 0.2)
@@ -113,8 +122,12 @@ class SafetyController:
                         )
                     )
                     self._ev_limit = target
+                    self._ev_throttle_target = target
                     actions.append(f"EV-laadstroom verlaagd naar {target:.1f} A.")
-                    remaining_excess = max(0.0, excess - (current_ev - target))
+                    if ev_not_following:
+                        actions.append("EV volgt de verlaging niet; batterijlaadstroom wordt begrensd.")
+                    else:
+                        remaining_excess = max(0.0, excess - (current_ev - target))
 
             if remaining_excess > 0.05 and not ev_connected:
                 remaining_excess = excess
@@ -145,8 +158,42 @@ class SafetyController:
                     if remaining_excess <= 0.05:
                         break
 
-            # Laatste redmiddel: batterij ontladen om de netafname te verlagen.
+            battery_charge_reduced = False
             if remaining_excess > 0.05:
+                battery_state = next((state for state in states if state.kind is AssetKind.BATTERY), None)
+                battery_asset = (
+                    self.config.asset(battery_state.asset_id) if battery_state is not None else None
+                )
+                if (
+                    battery_state is not None
+                    and battery_state.online
+                    and battery_state.power_w > 0
+                    and battery_asset is not None
+                    and Capability.SET_POWER in battery_asset.capabilities
+                ):
+                    reduce_w = min(
+                        float(battery_state.power_w),
+                        remaining_excess * phases * voltage,
+                    )
+                    new_power = max(0.0, float(battery_state.power_w) - reduce_w)
+                    commands.append(
+                        ControlCommand(
+                            asset_id=battery_state.asset_id,
+                            action=CommandAction.SET_POWER,
+                            value=round(new_power, 1),
+                            source=ControlSource.SAFETY,
+                            reason="DLB: batterijlaadstroom verlagen",
+                            created_at=now,
+                        )
+                    )
+                    actions.append(f"Batterijlaadstroom verlaagd naar {new_power:.0f} W.")
+                    remaining_excess = max(
+                        0.0, remaining_excess - (float(battery_state.power_w) - new_power) / (phases * voltage)
+                    )
+                    battery_charge_reduced = True
+
+            # Laatste redmiddel: batterij ontladen om de netafname te verlagen.
+            if remaining_excess > 0.05 and not battery_charge_reduced:
                 battery_state = next((state for state in states if state.kind is AssetKind.BATTERY), None)
                 battery_asset = (
                     self.config.asset(battery_state.asset_id) if battery_state is not None else None
@@ -198,6 +245,8 @@ class SafetyController:
                     actions.append(f"EV-laadstroom hersteld naar {target:.1f} A.")
             if max_current < limit - 2.0:
                 self._dlb_active = False
+                self._dlb_since = None
+                self._ev_throttle_target = 0.0
             if self._ev_limit is not None and plan_ev <= 0 and current_ev > 0:
                 commands.append(
                     ControlCommand(
