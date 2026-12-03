@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -13,11 +13,13 @@ from hems.core.domain import (
     ForecastPoint,
     ForecastSeries,
     MeterReading,
+    Plan,
+    PlanSlot,
     PriceSlot,
 )
 from hems.core.forecasting.service import ForecastBundle
 from hems.core.ledger import LedgerStore
-from hems.core.timeutil import UTC
+from hems.core.timeutil import UTC, floor_to
 from hems.runtime.engine import HemsRuntime
 from hems.storage.database import Database
 
@@ -198,3 +200,40 @@ async def test_thermal_state_works_for_read_only_heat_pump(tmp_path) -> None:
     # Alleen meten: de optimizer mag de pomp niet inplannen zonder schrijfcapability.
     params = runtime._optimizer_params(None)
     assert params.heat_pump_enabled is False
+
+
+
+@pytest.mark.asyncio
+async def test_quarter_dispatcher_applies_new_slot_without_waiting_for_mpc(
+    tmp_path, monkeypatch
+) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'dispatch.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    config = DEFAULT_CONFIG.model_copy(deep=True)
+    config.optimizer.dry_run = False
+    runtime = HemsRuntime(settings, config, store)
+    start = floor_to(datetime.now(UTC), 15)
+    plan = Plan(
+        plan_id="a" * 32,
+        horizon_start=start,
+        horizon_end=start + timedelta(minutes=30),
+        slots=[
+            PlanSlot(start=start, end=start + timedelta(minutes=15)),
+            PlanSlot(
+                start=start + timedelta(minutes=15),
+                end=start + timedelta(minutes=30),
+            ),
+        ],
+    )
+    runtime.plan = plan
+    applied: list[datetime] = []
+
+    async def fake_apply(_plan: Plan, slot: PlanSlot) -> None:
+        applied.append(slot.start)
+
+    monkeypatch.setattr(runtime, "_apply_slot", fake_apply)
+    await runtime._dispatch_quarter(start + timedelta(seconds=5))
+    await runtime._dispatch_quarter(start + timedelta(seconds=20))
+    assert applied == [start]
+    await runtime._dispatch_quarter(start + timedelta(minutes=16))
+    assert applied == [start, start + timedelta(minutes=15)]

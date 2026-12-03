@@ -36,6 +36,7 @@ from ..core.domain import (
     OptimizationParams,
     OptimizerStatus,
     Plan,
+    PlanSlot,
     PriceSeries,
     PriceSlot,
     RuntimeStatus,
@@ -102,6 +103,7 @@ class HemsRuntime:
         self._last_sample = 0.0
         self._last_forecast_at: datetime | None = None
         self._next_mpc_at: datetime | None = None
+        self._last_dispatch_quarter: datetime | None = None
         self._safe_applied = False
         self._running = False
 
@@ -559,11 +561,37 @@ class HemsRuntime:
             use_milp=cfg.optimizer.use_milp,
         )
 
-    async def _apply_plan(self, plan: Plan) -> None:
-        slot = plan.first_slot
+    @staticmethod
+    def _slot_at(plan: Plan, moment: datetime) -> PlanSlot | None:
+        return next((slot for slot in plan.slots if slot.start <= moment < slot.end), None)
+
+    async def _dispatch_quarter(self, now: datetime) -> None:
+        """Pas het plan voor het nieuwe kwartier toe zonder op de MPC-run te wachten.
+
+        De MPC-lus start niet noodzakelijk op de kwartiergrens. Zonder deze
+        dispatcher verloopt de laatste opdracht halverwege het kwartier en gaat
+        de batterij enkele minuten op hold voordat de volgende run komt.
+        """
+        if self.config.optimizer.dry_run or self.plan is None:
+            return
+        quarter = floor_to(now, 15)
+        if self._last_dispatch_quarter == quarter:
+            return
+        slot = self._slot_at(self.plan, now)
         if slot is None:
             return
+        self._last_dispatch_quarter = quarter
+        await self._apply_slot(self.plan, slot)
+
+    async def _apply_plan(self, plan: Plan) -> None:
+        slot = self._slot_at(plan, datetime.now(UTC)) or plan.first_slot
+        if slot is None:
+            return
+        await self._apply_slot(plan, slot)
+
+    async def _apply_slot(self, plan: Plan, slot: PlanSlot) -> None:
         now = datetime.now(UTC)
+        self._last_dispatch_quarter = floor_to(now, 15)
         commands: list[ControlCommand] = []
         if self.config.ev.enabled and self.house.ev and self.house.ev.connected:
             commands.append(
@@ -661,6 +689,7 @@ class HemsRuntime:
             try:
                 await self.refresh_house()
                 now = datetime.now(UTC)
+                await self._dispatch_quarter(now)
                 ev = self.house.ev
                 status, commands = self.safety.evaluate(
                     self.house.meter, ev, self.plan, self.house.assets, now

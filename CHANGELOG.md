@@ -3,6 +3,24 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.37.0] — 2026-12-03
+
+### Opgelost
+
+- **Batterij bleef enkele minuten op hold na een kwartiergrens.** De laatste
+  opdracht liep tot het einde van het kwartier; de volgende MPC-run startte
+  door drift pas enkele minuten later. Een kwartierdispatcher past nu op elke
+  kwartiergrens het plan voor dat kwartier toe, zonder op de MPC-run te
+  wachten. De batterij schakelt daardoor direct om (bijv. 1 kW → 10,5 kW).
+
+### Toegevoegd
+
+- **Read-only werkmodusdiagnostiek voor Deye**: registers 141 (energy
+  management), 142 (limit control), 145 (solar sell) en 146 (TOU) worden
+  uitgelezen en getoond in **Ruwe data → work_mode**, inclusief het label
+  `sell` / `zero export to load` / `zero export to CT`. De plugin schrijft deze
+  registers nooit.
+
 ## [1.36.0] — 2026-12-03
 
 ### Toegevoegd

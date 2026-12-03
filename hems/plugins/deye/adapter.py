@@ -99,6 +99,7 @@ class DeyeAdapter(Adapter):
         self._last_warnings: list[str] = []
         self._stale_remote_checked = False
         self._startup_notice = ""
+        self._work_mode_raw: dict[int, int] = {}
         self._byte_swap = False
         self._test_lock = asyncio.Lock()
 
@@ -191,6 +192,13 @@ class DeyeAdapter(Adapter):
                         with contextlib.suppress(Exception):
                             optional = await self._transport.read_holding(optional_address, 1)
                             raw[optional_address] = int(optional[0])
+
+                    # 141-146: werkmodus, zero-export/CT-rol, solar sell en TOU.
+                    # Alleen lezen; de plugin schrijft deze registers nooit.
+                    with contextlib.suppress(Exception):
+                        mode_values = await self._transport.read_holding(141, 6)
+                        for offset, value in enumerate(mode_values):
+                            self._work_mode_raw[141 + offset] = int(value)
 
                     if self.control_enabled and self._controller is not None:
                         control = self._controller.control
@@ -1115,6 +1123,17 @@ class DeyeAdapter(Adapter):
                 "port": self.port,
                 "last_read_at": self._last_ok.isoformat() if self._last_ok else None,
                 "startup_notice": self._startup_notice,
+                "work_mode": {
+                    "energy_management": self._work_mode_raw.get(141),
+                    "limit_control": self._work_mode_raw.get(142),
+                    "solar_sell": self._work_mode_raw.get(145),
+                    "tou": self._work_mode_raw.get(146),
+                    "limit_control_label": {
+                        0: "sell",
+                        1: "zero export to load",
+                        2: "zero export to CT",
+                    }.get(self._work_mode_raw.get(142, -1), "onbekend"),
+                },
                 "read_only": not self.control_enabled,
                 "stale_remote_checked": self._stale_remote_checked,
                 "byte_swap": self._byte_swap,
