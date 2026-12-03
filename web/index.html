@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.46.2">
-  <script src="static/app.js?v=1.46.2" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.46.3">
+  <script src="static/app.js?v=1.46.3" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -393,24 +393,40 @@
         </nav>
         <form class="settings-form" id="configForm">
           <section class="settings-section active" data-section="algemeen">
-            <h2>Woning en netaansluiting</h2>
-            <div class="form-grid">
-              <label><span>Naam woning</span><input type="text" data-config="site.name"></label>
-              <label><span>Netbeheerder</span><select data-config="grid.operator"><option value="liander">Liander</option><option value="enexis">Enexis</option><option value="stedin">Stedin</option><option value="custom">Anders</option></select></label>
-              <label><span>Aansluiting</span><input type="text" data-config="grid.connection"></label>
-              <label><span>Fasen</span><select data-config="grid.phases"><option value="1">1-fase</option><option value="3">3-fase</option></select></label>
-              <label><span>Hoofdzekering (A)</span><input type="number" step="1" data-config="grid.fuse_a"></label>
-              <label><span>Veiligheidsmarge (A)</span><input type="number" step="0.5" data-config="grid.safety_margin_a"></label>
-              <label class="check-line"><input type="checkbox" data-config="optimizer.dry_run"><span>Dry-run (alleen plannen, niet schakelen)</span></label>
-              <label class="check-line"><input type="checkbox" data-config="optimizer.allow_curtailment"><span>Curtailment van zonnepanelen toestaan</span></label>
-            </div>
-          
-<div class="panel-head device-section-head">
+            <div class="panel-head"><div><p class="eyebrow">Installatie</p><h2>Woning en net</h2><p class="settings-lede">Basisgegevens van de woning, de netaansluiting en de veiligheidsmarges.</p></div></div>
+
+            <div class="panel-head device-section-head">
               <div><h3>Apparaten</h3><p>P1-/netmeter en slimme stekkers.</p></div>
               <div class="head-actions"><button class="secondary-btn" type="button" data-add-device="grid_meter" data-device-section="algemeen">Netmeter toevoegen</button><button class="secondary-btn" type="button" data-add-device="smart_plug" data-device-section="algemeen">Slimme stekker</button></div>
             </div>
             <div id="deviceCards-algemeen" class="device-card-list"></div>
             <div data-device-wizard-slot="algemeen" class="device-wizard-slot"></div>
+
+            <div class="settings-group">
+              <div class="settings-group-head"><div><h3>Woning</h3><p>Naam die op het dashboard wordt getoond.</p></div></div>
+              <div class="form-grid"><label><span>Naam woning</span><input type="text" data-config="site.name"></label></div>
+            </div>
+
+            <div class="settings-group">
+              <div class="settings-group-head"><div><h3>Netaansluiting</h3><p>Netbeheerder, fasen en hoofdzekering bepalen de veiligheidsgrens.</p></div></div>
+              <div class="form-grid">
+                <label><span>Netbeheerder</span><select data-config="grid.operator"><option value="liander">Liander</option><option value="enexis">Enexis</option><option value="stedin">Stedin</option><option value="custom">Anders</option></select></label>
+                <label><span>Aansluiting</span><input type="text" data-config="grid.connection"></label>
+                <label><span>Fasen</span><select data-config="grid.phases"><option value="1">1-fase</option><option value="3">3-fase</option></select></label>
+                <label><span>Hoofdzekering (A)</span><input type="number" step="1" data-config="grid.fuse_a"></label>
+                <label><span>Veiligheidsmarge (A)</span><input type="number" step="0.5" data-config="grid.safety_margin_a"></label>
+              </div>
+              <p class="form-note">De veiligheidslaag gebruikt hoofdzekering minus marge als harde grens per fase.</p>
+            </div>
+
+            <div class="settings-group">
+              <div class="settings-group-head"><div><h3>Planning</h3><p>Algemene schakelaars voor de optimizer.</p></div></div>
+              <div class="form-grid">
+                <label class="check-line"><input type="checkbox" data-config="optimizer.dry_run"><span>Dry-run (alleen plannen, niet schakelen)</span></label>
+                <label class="check-line"><input type="checkbox" data-config="optimizer.allow_curtailment"><span>Curtailment van zonnepanelen toestaan</span></label>
+              </div>
+            </div>
+
             <details class="advanced-config">
               <summary>Geavanceerd: apparaten &amp; adapters</summary>
               <p class="form-note">Handmatige adapters, ruwe diagnostiek en netwerkdetectie. Voor normaal gebruik voeg je apparaten via de tabs hierboven toe.</p>
@@ -565,24 +581,34 @@
           </section>
 
 <section class="settings-section" data-section="ev">
-            <h2>Laadpaal</h2>
-            <div class="form-grid">
-              <label class="check-line"><input type="checkbox" data-config="ev.enabled"><span>EV-laden aansturen</span></label>
-              <label><span>Min. laadstroom (A)</span><input type="number" step="1" data-config="ev.min_current_a"></label>
-              <label><span>Max. laadstroom (A)</span><input type="number" step="1" data-config="ev.max_current_a"></label>
-              <label><span>Fasen (handmatig)</span><select data-config="ev.phases"><option value="1">1-fase</option><option value="3">3-fase</option></select></label>
-              <label class="check-line"><input type="checkbox" data-config="ev.auto_phases"><span>Automatisch 1/3-fase (PV, PV+min, Snel)</span></label>
-              <label><span>Batterij-ontlaadvloer voor EV (%)</span><input type="number" step="1" min="0" max="100" data-config="ev.battery_discharge_floor_pct"></label>
-              <label><span>Laadrendement</span><input type="number" step="0.01" data-config="ev.charge_efficiency"></label>
-              <label><span>PV-prioriteit</span><select data-config="ev.pv_priority"><option value="ev_first">EV eerst</option><option value="battery_first">Accu eerst</option></select></label>
-            </div>
-          
-<div class="panel-head device-section-head">
-              <div><h3>Laadpaal</h3><p>Voeg de laadpaal toe of wijzig de koppeling.</p></div>
+            <div class="panel-head"><div><p class="eyebrow">Mobiliteit</p><h2>Laadpaal</h2><p class="settings-lede">Koppel de laadpaal en bepaal de laadgrenzen en PV-prioriteit.</p></div></div>
+
+            <div class="panel-head device-section-head">
+              <div><h3>Apparaten</h3><p>Voeg de laadpaal toe of wijzig de koppeling.</p></div>
               <button class="secondary-btn" type="button" data-add-device="ev_charger" data-device-section="ev">Laadpaal toevoegen</button>
             </div>
             <div id="deviceCards-ev" class="device-card-list"></div>
             <div data-device-wizard-slot="ev" class="device-wizard-slot"></div>
+
+            <div class="settings-group">
+              <div class="settings-group-head"><div><h3>Laadgedrag</h3><p>Fysieke grenzen en fasekeuze van de lader.</p></div></div>
+              <div class="form-grid">
+                <label class="check-line"><input type="checkbox" data-config="ev.enabled"><span>EV-laden aansturen</span></label>
+                <label><span>Min. laadstroom (A)</span><input type="number" step="1" data-config="ev.min_current_a"></label>
+                <label><span>Max. laadstroom (A)</span><input type="number" step="1" data-config="ev.max_current_a"></label>
+                <label><span>Fasen (handmatig)</span><select data-config="ev.phases"><option value="1">1-fase</option><option value="3">3-fase</option></select></label>
+                <label class="check-line"><input type="checkbox" data-config="ev.auto_phases"><span>Automatisch 1/3-fase (PV, PV+min, Snel)</span></label>
+                <label><span>Batterij-ontlaadvloer voor EV (%)</span><input type="number" step="1" min="0" max="100" data-config="ev.battery_discharge_floor_pct"></label>
+                <label><span>Laadrendement</span><input type="number" step="0.01" data-config="ev.charge_efficiency"></label>
+              </div>
+              <p class="form-note">Onder 6 A kan de auto niet laden. Bij 3 fase is dat ongeveer 4,1 kW, bij 1 fase 1,4 kW.</p>
+            </div>
+
+            <div class="settings-group">
+              <div class="settings-group-head"><div><h3>PV-prioriteit</h3><p>Wie krijgt PV-overschot eerst: de auto of de thuisaccu?</p></div></div>
+              <div class="form-grid"><label><span>Prioriteit</span><select data-config="ev.pv_priority"><option value="ev_first">EV eerst</option><option value="battery_first">Accu eerst</option></select></label></div>
+              <p class="form-note">Dit geldt voor PV-overschot, niet voor netladen.</p>
+            </div>
           </section><section class="settings-section" data-section="auto">
             <div class="panel-head">
               <div><p class="eyebrow">Auto's</p><h2>Auto-profielen</h2><p class="form-note">Per auto: capaciteit, doel-SoC, HA-entiteiten en een weekschema met vertrektijden.</p></div>
@@ -647,7 +673,7 @@
           </section>
 
                     <section class="settings-section" data-section="warmtepomp">
-            <div class="panel-head"><div><p class="eyebrow">Warmtepomp</p><h2>Warmtepomp</h2><p class="form-note">Koppel een warmtepomp of SG-Ready-aansturing.</p></div></div>
+            <div class="panel-head"><div><p class="eyebrow">Verwarming</p><h2>Warmtepomp</h2><p class="settings-lede">Koppel een warmtepomp of SG-Ready-aansturing.</p></div></div>
             <div class="panel-head device-section-head">
               <div><h3>Apparaten</h3><p>Warmtepomp of SG-Ready-koppeling.</p></div>
               <button class="secondary-btn" type="button" data-add-device="heat_pump" data-device-section="warmtepomp">Warmtepomp toevoegen</button>
@@ -657,37 +683,69 @@
           </section>
 
 <section class="settings-section" data-section="optimizer">
-            <h2>MPC en MILP</h2>
-            <div class="form-grid">
-              <label><span>Standaardstrategie</span><select data-config="optimizer.strategy"><option value="cost_minimization">Kostenminimalisatie</option><option value="max_self_consumption">Maximale zelfconsumptie</option><option value="peak_guard">Piekbewaking</option><option value="comfort">Comfort</option></select></label>
-              <label><span>Interval (seconden)</span><input type="number" step="60" min="60" max="3600" data-config="optimizer.interval_s"></label>
-              <label><span>Horizon (uur)</span><input type="number" step="1" min="4" max="72" data-config="optimizer.horizon_h"></label>
-              <label><span>Solver-tijdslimiet (s)</span><input type="number" step="1" data-config="optimizer.time_limit_s"></label>
-              <label><span>MIP-gap</span><input type="number" step="0.001" data-config="optimizer.mip_gap"></label>
-              <label><span>Zelfconsumptiebonus (€/kWh)</span><input type="number" step="0.001" data-config="optimizer.self_consumption_weight_eur_kwh"></label>
-              <label><span>Piekboete (€/kW)</span><input type="number" step="0.1" data-config="optimizer.peak_penalty_eur_kw"></label>
-              <label class="check-line"><input type="checkbox" data-config="optimizer.use_milp"><span>MILP gebruiken (anders heuristiek)</span></label>
-            </div>
-          </section>
+            <div class="panel-head"><div><p class="eyebrow">Planning</p><h2>MPC en MILP</h2><p class="settings-lede">Bepaal hoe vaak en hoe ver vooruit de optimizer rekent.</p></div></div>
 
-          <section class="settings-section" data-section="voorspelling">
-            <h2>Zon, weer en baseload</h2>
-            <div class="form-grid">
-              <label><span>PV-bron</span><select data-config="forecast.pv_provider"><option value="open_meteo">Open-Meteo + PVLib</option><option value="forecast_solar">Forecast.Solar</option><option value="solcast">Solcast</option><option value="knmi">KNMI (via Open-Meteo)</option><option value="manual">Handmatig</option></select></label>
-              <label><span>Weerbron</span><select data-config="forecast.weather_provider"><option value="open_meteo">Open-Meteo</option><option value="knmi">KNMI</option><option value="manual">Geen (clear-sky)</option></select></label>
-              <label><span>PV-piekvermogen (kWp)</span><input type="number" step="0.1" data-config="forecast.pv_kwp"></label>
-              <label><span>Dakhelling (°)</span><input type="number" step="1" data-config="forecast.tilt_deg"></label>
-              <label><span>Oriëntatie (°, 180 = zuid)</span><input type="number" step="1" data-config="forecast.azimuth_deg"></label>
-              <label><span>Breedtegraad</span><input type="number" step="0.0001" data-config="forecast.latitude"></label>
-              <label><span>Lengtegraad</span><input type="number" step="0.0001" data-config="forecast.longitude"></label>
-              <label><span>Systeemverlies (%)</span><input type="number" step="1" data-config="forecast.system_loss_pct"></label>
-              <label><span>Solcast API-sleutel</span><input type="password" data-config="forecast.solcast_api_key" autocomplete="off"></label>
-              <label><span>Solcast site-id</span><input type="text" data-config="forecast.solcast_site_id"></label>
+            <div class="settings-group">
+              <div class="settings-group-head"><div><h3>Strategie</h3><p>De standaardafweging voor elk plan.</p></div></div>
+              <div class="form-grid"><label><span>Standaardstrategie</span><select data-config="optimizer.strategy"><option value="cost_minimization">Kostenminimalisatie</option><option value="max_self_consumption">Maximale zelfconsumptie</option><option value="peak_guard">Piekbewaking</option><option value="comfort">Comfort</option></select></label></div>
             </div>
-          </section>
 
-                    <section class="settings-section" data-section="pv">
-            <div class="panel-head"><div><p class="eyebrow">PV</p><h2>PV zonder accu</h2><p class="form-note">Gebruik deze tab alleen voor een PV-omvormer zonder batterij. Heeft de omvormer wel een accu, voeg hem dan toe onder <strong>Batterij</strong>.</p></div></div>
+            <div class="settings-group">
+              <div class="settings-group-head"><div><h3>Rekeninstellingen</h3><p>Horizon, interval en solvergrenzen.</p></div></div>
+              <div class="form-grid">
+                <label><span>Interval (seconden)</span><input type="number" step="60" min="60" max="3600" data-config="optimizer.interval_s"></label>
+                <label><span>Horizon (uur)</span><input type="number" step="1" min="4" max="72" data-config="optimizer.horizon_h"></label>
+                <label><span>Solver-tijdslimiet (s)</span><input type="number" step="1" data-config="optimizer.time_limit_s"></label>
+                <label><span>MIP-gap</span><input type="number" step="0.001" data-config="optimizer.mip_gap"></label>
+                <label class="check-line"><input type="checkbox" data-config="optimizer.use_milp"><span>MILP gebruiken (anders heuristiek)</span></label>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <div class="settings-group-head"><div><h3>Sturing</h3><p>Extra weging voor zelfconsumptie en piekbelasting.</p></div></div>
+              <div class="form-grid">
+                <label><span>Zelfconsumptiebonus (€/kWh)</span><input type="number" step="0.001" data-config="optimizer.self_consumption_weight_eur_kwh"></label>
+                <label><span>Piekboete (€/kW)</span><input type="number" step="0.1" data-config="optimizer.peak_penalty_eur_kw"></label>
+              </div>
+            </div>
+          </section><section class="settings-section" data-section="voorspelling">
+            <div class="panel-head"><div><p class="eyebrow">Voorspelling</p><h2>Zon, weer en baseload</h2><p class="settings-lede">Bepaal welke bronnen en locatiegegevens de voorspelling gebruiken.</p></div></div>
+
+            <div class="settings-group">
+              <div class="settings-group-head"><div><h3>Bronnen</h3><p>PV- en weersvoorspelling.</p></div></div>
+              <div class="form-grid">
+                <label><span>PV-bron</span><select data-config="forecast.pv_provider"><option value="open_meteo">Open-Meteo + PVLib</option><option value="forecast_solar">Forecast.Solar</option><option value="solcast">Solcast</option><option value="knmi">KNMI (via Open-Meteo)</option><option value="manual">Handmatig</option></select></label>
+                <label><span>Weerbron</span><select data-config="forecast.weather_provider"><option value="open_meteo">Open-Meteo</option><option value="knmi">KNMI</option><option value="manual">Geen (clear-sky)</option></select></label>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <div class="settings-group-head"><div><h3>PV-systeem</h3><p>Afmetingen en oriëntatie van de panelen.</p></div></div>
+              <div class="form-grid">
+                <label><span>PV-piekvermogen (kWp)</span><input type="number" step="0.1" data-config="forecast.pv_kwp"></label>
+                <label><span>Dakhelling (°)</span><input type="number" step="1" data-config="forecast.tilt_deg"></label>
+                <label><span>Oriëntatie (°, 180 = zuid)</span><input type="number" step="1" data-config="forecast.azimuth_deg"></label>
+                <label><span>Systeemverlies (%)</span><input type="number" step="1" data-config="forecast.system_loss_pct"></label>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <div class="settings-group-head"><div><h3>Locatie</h3><p>Breedte- en lengtegraad voor zon en weer.</p></div></div>
+              <div class="form-grid">
+                <label><span>Breedtegraad</span><input type="number" step="0.0001" data-config="forecast.latitude"></label>
+                <label><span>Lengtegraad</span><input type="number" step="0.0001" data-config="forecast.longitude"></label>
+              </div>
+            </div>
+
+            <div class="settings-group">
+              <div class="settings-group-head"><div><h3>Solcast</h3><p>Alleen nodig als je Solcast als PV-bron kiest.</p></div></div>
+              <div class="form-grid">
+                <label><span>API-sleutel</span><input type="password" data-config="forecast.solcast_api_key" autocomplete="off"></label>
+                <label><span>Site-id</span><input type="text" data-config="forecast.solcast_site_id"></label>
+              </div>
+            </div>
+          </section><section class="settings-section" data-section="pv">
+            <div class="panel-head"><div><p class="eyebrow">Opwek</p><h2>PV zonder accu</h2><p class="settings-lede">Gebruik deze tab alleen voor een PV-omvormer zonder batterij. Heeft de omvormer wel een accu, voeg hem dan toe onder <strong>Batterij</strong>.</p></div></div>
             <div class="panel-head device-section-head">
               <div><h3>Apparaten</h3><p>PV-omvormer zonder batterij.</p></div>
               <button class="secondary-btn" type="button" data-add-device="pv_inverter" data-device-section="pv">PV-omvormer toevoegen</button>

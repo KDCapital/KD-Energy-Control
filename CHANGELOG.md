@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.46.3] — 2026-12-03
+
+### Gewijzigd
+
+- Dezelfde gegroepeerde opbouw als Thuisbatterij nu ook voor **Woning en net**,
+  **Laadpaal**, **Optimizer** en **Voorspelling**: kop met uitleg, apparaatkaarten
+  bovenaan waar van toepassing, daarna groepen met korte toelichting.
+- Warmtepomp en PV hebben nu dezelfde kopstijl.
+
 ## [1.46.2] — 2026-12-03
 
 ### Gewijzigd
