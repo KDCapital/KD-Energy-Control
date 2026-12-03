@@ -187,9 +187,14 @@ batterij het setpoint volgt. `1100` blijft de daadwerkelijke
 Remote-Mode-activatie; `228` is alleen de toestemmingsbit.
 
 De standaardwerkmodus is zero export. De plugin laat 141/142/145/146 ongemoeid
-en gebruikt een gesloten laadlimiter op het gemeten netvermogen om netladen te
-voorkomen. Netladen is in deze versie niet ondersteund. Bij een storing of
-procescrash valt de omvormer via de watchdog terug op zijn lokale regeling.
+en gebruikt standaard een gesloten laadlimiter op het gemeten netvermogen om
+netladen te voorkomen. Netladen is opt-in: zet in de batterijconfiguratie
+zowel `allow_grid_charge` als `grid_charge_tax_ack` aan. De optimizer plant dan
+netladen en de controller schakelt voor die laadopdracht de zero-export-
+laadlimiter uit. De omvormer moet zelf netladen toestaan (register 130) en een
+voldoende netlaadstroom (128) hebben; de plugin schrijft die registers niet.
+Bij een storing of procescrash valt de omvormer via de watchdog terug op zijn
+lokale regeling.
 
 ### WiFi-logger
 

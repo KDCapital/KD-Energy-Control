@@ -123,6 +123,7 @@ class DeyeRemoteController:
         self._applied_w = 0.0
         self._target_until: datetime | None = None
         self._charge_limit_w = 0.0
+        self._allow_grid_charge = False
         self._grid_import_streak = 0
         self._grid_export_streak = 0
         self._grid_zero_streak = 0
@@ -220,6 +221,7 @@ class DeyeRemoteController:
         source: ControlSource = ControlSource.OPTIMIZER,
         reason: str = "",
         respect_charge_limiter: bool = True,
+        allow_grid_charge: bool = False,
     ) -> ControlOutcome:
         if not self.ready:
             return ControlOutcome(False, False, self._readiness_error())
@@ -237,13 +239,17 @@ class DeyeRemoteController:
         self._target_until = valid_until
         try:
             target = self._clamp_target(requested)
+            self._allow_grid_charge = bool(allow_grid_charge and target > 0)
             if target > 0:
-                # Begin conservatief; de laadlimiter regelt daarna bij op
-                # basis van het gemeten netvermogen. De test mag de volledige
-                # gevraagde laadstap zetten.
-                self._charge_limit_w = (
-                    min(target, 300.0) if respect_charge_limiter else target
-                )
+                # Netladen is expliciet toegestaan: dan geen zero-export-
+                # laadlimiter, want de energie mag van het net komen. Anders
+                # beginnen we conservatief en regelt de limiter bij.
+                if self._allow_grid_charge:
+                    self._charge_limit_w = target
+                else:
+                    self._charge_limit_w = (
+                        min(target, 300.0) if respect_charge_limiter else target
+                    )
                 target = self._charge_limit_w
             else:
                 self._charge_limit_w = 0.0
@@ -321,8 +327,9 @@ class DeyeRemoteController:
                 with contextlib.suppress(Exception):
                     await self._set_hold("max. SOC bereikt")
                 return
-            with contextlib.suppress(Exception):
-                await self._regulate_charge(values)
+            if not self._allow_grid_charge:
+                with contextlib.suppress(Exception):
+                    await self._regulate_charge(values)
         elif self._last_direction == "discharge" and self._requested_w < 0:  # noqa: SIM102
             if soc is not None and float(soc) <= self.reserve_soc_pct + 0.5:
                 self._requested_w = 0.0
@@ -362,6 +369,7 @@ class DeyeRemoteController:
             "last_heartbeat": self._last_heartbeat.isoformat() if self._last_heartbeat else None,
             "last_write": self._last_write.isoformat() if self._last_write else None,
             "charge_limit_w": round(self._charge_limit_w, 1),
+            "allow_grid_charge": self._allow_grid_charge,
             "mismatch_count": self._mismatch_count,
             "last_error": self._last_error,
             "audit": list(self._audit)[-20:],
@@ -481,6 +489,8 @@ class DeyeRemoteController:
         self._pending_check_at = datetime.now(UTC)
 
     async def _regulate_charge(self, values: dict[str, float]) -> None:
+        if self._allow_grid_charge:
+            return
         grid = values.get("grid_power")
         if grid is None:
             new_limit = 0.0
@@ -610,6 +620,7 @@ class DeyeRemoteController:
         self._last_direction = "hold"
         self._requested_w = 0.0
         self._applied_w = 0.0
+        self._allow_grid_charge = False
         self._target_until = None
         self._state = ControlState.IDLE
         self._audit_append("release", reason)

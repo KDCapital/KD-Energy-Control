@@ -363,6 +363,22 @@ async def test_zero_export_limiter_reduces_on_import() -> None:
 
 
 @pytest.mark.asyncio
+async def test_grid_charge_bypasses_zero_export_limiter() -> None:
+    controller, transport, values = _controller()
+    await controller.start()
+    await controller.set_power(3600, allow_grid_charge=True)
+    assert transport.written_signed(1109)[-1] == -300
+    values["grid_power"] = 500.0
+    values["remote_mode_raw"] = 1.0
+    await controller.observe(values)
+    await controller.observe(values)
+    assert controller.status()["allow_grid_charge"] is True
+    assert controller.status()["charge_limit_w"] == 3600.0
+    assert transport.written_signed(1109)[-1] == -300
+    await controller.release()
+
+
+@pytest.mark.asyncio
 async def test_read_only_adapter_does_not_write() -> None:
     registers = base_registers()
     registers.update({588: 55, 590: 0x0000, 672: 1200, 625: 0, 690: 0})
@@ -475,7 +491,11 @@ def test_plugin_configure_config_sets_battery_and_ct() -> None:
         "control_enabled": True,
         "ct_as_grid_meter": True,
     }
+    config.battery.allow_grid_charge = True
+    config.battery.grid_charge_tax_ack = True
     PLUGIN.configure_config(config, options, "deye")
+    assert config.battery.allow_grid_charge is True
+    assert config.battery.grid_charge_tax_ack is True
     battery = next(asset for asset in config.assets if asset.kind is AssetKind.BATTERY)
     assert battery.limits.capacity_kwh == 20
     assert Capability.SET_POWER in battery.capabilities

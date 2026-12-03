@@ -342,9 +342,8 @@ class DeyePlugin(DevicePlugin):
             config.battery.max_soc_pct = max_soc
         if reserve_soc is not None and reserve_soc >= 0:
             config.battery.reserve_soc_pct = reserve_soc
-        # v1 doet geen netladen; de plugin begrenst laden op PV-overschot.
-        config.battery.allow_grid_charge = False
-        config.battery.grid_charge_tax_ack = False
+        # Netladen blijft een expliciete gebruikerskeuze in de globale
+        # batterijconfiguratie; de setup mag die keuze niet overschrijven.
 
         grid_assets = [asset for asset in own_assets if asset.kind is AssetKind.GRID_METER]
         if _bool(options.get("ct_as_grid_meter"), False):

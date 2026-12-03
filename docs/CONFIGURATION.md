@@ -126,9 +126,10 @@ ondersteund.
 | `control_enabled` | Standaard `false`. Vereist `Allow_Remote` in het omvormermenu. |
 | `watchdog_s` | Remote-Mode-watchdog; standaard 120 s. |
 
-De plugin schrijft geen TOU- of configuratieregisters en doet in deze versie
-geen netladen. Zie [`PLUGINS.md`](PLUGINS.md) voor de transport- en
-WiFi-loggerkeuze.
+De plugin schrijft geen TOU- of configuratieregisters. Netladen is opt-in via
+`battery.allow_grid_charge` en `battery.grid_charge_tax_ack`; de omvormer moet
+zelf netladen toestaan (register 130) en voldoende netlaadstroom (128) hebben.
+Zie [`PLUGINS.md`](PLUGINS.md) voor de transport- en WiFi-loggerkeuze.
 
 ### Apparaatplugins
 

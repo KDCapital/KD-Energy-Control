@@ -521,6 +521,7 @@ class DeyeAdapter(Adapter):
                 valid_until=command.valid_until,
                 source=command.source,
                 reason=command.reason,
+                allow_grid_charge=bool(command.payload.get("allow_grid_charge", False)),
             )
             return self._result(
                 command,

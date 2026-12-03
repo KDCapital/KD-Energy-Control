@@ -581,6 +581,10 @@ class HemsRuntime:
             and self.house.battery
             and self.house.battery.online
         ):
+            grid_charge_allowed = bool(
+                self.config.battery.allow_grid_charge
+                and self.config.battery.grid_charge_tax_ack
+            )
             commands.append(
                 ControlCommand(
                     asset_id=self.config.battery.asset_id,
@@ -588,6 +592,7 @@ class HemsRuntime:
                     value=round(slot.battery_charge_w - slot.battery_discharge_w, 1),
                     source=ControlSource.OPTIMIZER,
                     reason=f"MPC {plan.strategy.value}",
+                    payload={"allow_grid_charge": grid_charge_allowed},
                     created_at=now,
                     valid_until=slot.end,
                 )

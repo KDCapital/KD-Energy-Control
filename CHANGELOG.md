@@ -3,6 +3,24 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.34.0] — 2026-12-03
+
+### Toegevoegd
+
+- **Netladen via de optimizer voor Deye.** Als in de batterijconfiguratie
+  zowel `allow_grid_charge` als `grid_charge_tax_ack` aan staan, plant de
+  optimizer laden tijdens goedkope uren en geeft de Deye-adapter die
+  toestemming per `SET_POWER` mee. De controller schakelt dan de zero-export-
+  laadlimiter uit; SOC- en maximumlaadgrenzen blijven actief.
+- De Deye-setup overschrijft de globale netlaadvlaggen niet meer.
+- De omvormer moet zelf netladen toestaan (register 130) en een voldoende
+  netlaadstroom (128) hebben; de plugin wijzigt die registers niet.
+
+### Opgelost
+
+- De productiecontroller kon netladen niet uitvoeren doordat de laadlimiter
+  elke laadopdracht bij netimport terugregelde naar 0.
+
 ## [1.33.9] — 2026-12-03
 
 ### Opgelost
