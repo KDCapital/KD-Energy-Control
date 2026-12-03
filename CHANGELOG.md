@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.46.2] — 2026-12-03
+
+### Gewijzigd
+
+- **Thuisbatterij-instellingen gegroepeerd**: eerst de apparaatkoppeling, daarna
+  **Batterijgedrag**, **Terugleveren en netladen** en **Dynamisch laaddoel**.
+- Het dynamische laaddoel klapt pas open als het is ingeschakeld; de velden
+  voor venster, marge, maximumprijs en EV zijn anders verborgen.
+- Kortere, duidelijkere labels en extra uitleg over reserve-SOC, netladen en
+  terugleveren.
+
 ## [1.46.1] — 2026-12-03
 
 ### Gewijzigd

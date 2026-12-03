@@ -668,3 +668,11 @@ canvas { width: 100%; display: block; }
 .device-card > div:first-child span { color: var(--muted-2); font-size: 11px; }
 .device-card-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .device-wizard-slot:empty { display: none; }
+
+
+/* ---------- Gegroepeerde instellingen ---------- */
+.settings-group { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 18px; }
+.settings-group-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 12px; }
+.settings-group-head h3 { margin: 0 0 3px; font-size: 15px; }
+.settings-group-head p { margin: 0; color: var(--muted-2); font-size: 11.5px; line-height: 1.45; }
+.settings-group .form-note { margin-top: 10px; }

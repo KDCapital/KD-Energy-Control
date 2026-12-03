@@ -1590,6 +1590,7 @@ function renderSettings() {
   renderDeviceSections();
   if (!state.config) return;
   fillConfigInputs();
+  updateBatteryTargetVisibility();
   renderAdapterForms();
   renderWizard();
   const saved = localStorage.getItem("hems-settings-section") || "algemeen";
@@ -1736,6 +1737,12 @@ async function openAdvancedAdapters() {
   moveDeviceWizard("adapters");
   showSettingsSection("adapters");
   await loadDeviceSetup();
+}
+
+function updateBatteryTargetVisibility() {
+  const toggle = $("#configForm [data-config=\"battery.dynamic_target\"]");
+  const fields = $("#batteryTargetFields");
+  if (toggle && fields) fields.classList.toggle("hidden", !toggle.checked);
 }
 
 function renderAdapterForms() {
@@ -3295,6 +3302,7 @@ async function activateVehicle(vehicleId) {
 function initSettings() {
   $$("#settingsNav button").forEach((button) => button.addEventListener("click", () => showSettingsSection(button.dataset.settings)));
   $("#configForm").addEventListener("submit", saveConfig);
+  $("#configForm [data-config=\"battery.dynamic_target\"]")?.addEventListener("change", updateBatteryTargetVisibility);
   $("#saveConfigBtn").addEventListener("click", saveConfig);
   $$("#configForm [data-add-device]").forEach((button) => button.addEventListener("click", () => openDeviceSetup(button.dataset.addDevice, button.dataset.deviceSection)));
   $("#openAdvancedAdapters")?.addEventListener("click", openAdvancedAdapters);

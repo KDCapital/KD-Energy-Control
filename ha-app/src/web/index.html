@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.46.1">
-  <script src="static/app.js?v=1.46.1" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.46.2">
+  <script src="static/app.js?v=1.46.2" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -511,37 +511,60 @@
           </section>
 
           <section class="settings-section" data-section="batterij">
-            <h2>Thuisbatterij</h2>
-            <div class="form-grid">
-              <label class="check-line"><input type="checkbox" data-config="battery.enabled"><span>Batterij aansturen</span></label>
-              <label><span>Capaciteit (kWh)</span><input type="number" step="0.1" data-config="battery.capacity_kwh"></label>
-              <label><span>Max. laden (W)</span><input type="number" step="100" data-config="battery.max_charge_w"></label>
-              <label><span>Max. ontladen (W)</span><input type="number" step="100" data-config="battery.max_discharge_w"></label>
-              <label><span>Rendement (0–1)</span><input type="number" step="0.01" data-config="battery.efficiency"></label>
-              <label><span>Min. SoC (%)</span><input type="number" step="1" data-config="battery.min_soc_pct"></label>
-              <label><span>Max. SoC (%)</span><input type="number" step="1" data-config="battery.max_soc_pct"></label>
-              <label><span>Reserve-SoC (%)</span><input type="number" step="1" data-config="battery.reserve_soc_pct"></label>
-              <label><span>Degradatiekosten (€/kWh)</span><input type="number" step="0.001" data-config="battery.degradation_cost_eur_kwh"></label>
-              <label class="check-line"><input type="checkbox" data-config="battery.allow_export"><span>Batterij mag terugleveren (uit = alleen eigen verbruik)</span></label>
-              <label class="check-line"><input type="checkbox" data-config="battery.local_self_consumption"><span>Lokale self-consumption (omvormer regelt restvermogen; Deye)</span></label>
-              <label class="check-line"><input type="checkbox" data-config="battery.allow_grid_charge"><span>Netladen toestaan</span></label>
-              <label class="check-line"><input type="checkbox" data-config="battery.grid_charge_tax_ack"><span>Ik heb de fiscale implicaties van netladen gecontroleerd</span></label>
-              <label class="check-line"><input type="checkbox" data-config="battery.dynamic_target"><span>Dynamisch laaddoel</span></label>
-              <label><span>Dure periode (uur)</span><input type="number" step="0.25" min="0.25" max="12" data-config="battery.target_window_h"></label>
-              <label><span>Doelmarge (%)</span><input type="number" step="1" min="0" max="100" data-config="battery.target_margin_pct"></label>
-              <label><span>Max. laadprijs (€/kWh, 0 = geen grens)</span><input type="number" step="0.01" min="0" data-config="battery.max_charge_price_eur_kwh"></label>
-              <label class="check-line"><input type="checkbox" data-config="battery.target_include_ev"><span>EV meenemen in laaddoel</span></label>
+            <div class="panel-head">
+              <div><p class="eyebrow">Energieopslag</p><h2>Thuisbatterij</h2><p class="settings-lede">Koppel de omvormer en bepaal hoe de accu laadt, ontlaadt en teruglevert.</p></div>
             </div>
-            <p class="form-note">Het dynamische laaddoel dekt de duurste aaneengesloten periode (standaard 4 uur) op basis van de actuele forecast. De warmtepomp wordt automatisch meegenomen als hij actief is; de EV alleen als je die hierboven aanvinkt. Het doel wordt elke MPC-run opnieuw berekend.</p>
-            <p class="form-note">Net-naar-net arbitrage is zonder vrijstelling fiscaal ongunstig: energiebelasting en btw zijn niet terugvorderbaar. De optimizer laadt alleen van het net als beide vinkjes aan staan.</p>
-          
-<div class="panel-head device-section-head">
+
+            <div class="panel-head device-section-head">
               <div><h3>Apparaten</h3><p>Thuisbatterij of hybride omvormer met accu.</p></div>
               <button class="secondary-btn" type="button" data-add-device="hybrid_inverter" data-device-section="batterij">Accu/omvormer toevoegen</button>
             </div>
             <div id="deviceCards-batterij" class="device-card-list"></div>
             <div data-device-wizard-slot="batterij" class="device-wizard-slot"></div>
-          </section><section class="settings-section" data-section="ev">
+
+            <div class="settings-group">
+              <div class="settings-group-head"><div><h3>Batterijgedrag</h3><p>Capaciteit, vermogen en veilige SOC-grenzen.</p></div></div>
+              <div class="form-grid">
+                <label class="check-line"><input type="checkbox" data-config="battery.enabled"><span>Batterij aansturen</span></label>
+                <label><span>Capaciteit (kWh)</span><input type="number" step="0.1" data-config="battery.capacity_kwh"></label>
+                <label><span>Max. laden (W)</span><input type="number" step="100" data-config="battery.max_charge_w"></label>
+                <label><span>Max. ontladen (W)</span><input type="number" step="100" data-config="battery.max_discharge_w"></label>
+                <label><span>Rendement (0–1)</span><input type="number" step="0.01" data-config="battery.efficiency"></label>
+                <label><span>Min. SOC (%)</span><input type="number" step="1" data-config="battery.min_soc_pct"></label>
+                <label><span>Max. SOC (%)</span><input type="number" step="1" data-config="battery.max_soc_pct"></label>
+                <label><span>Reserve-SOC (%)</span><input type="number" step="1" data-config="battery.reserve_soc_pct"></label>
+                <label><span>Degradatiekosten (€/kWh)</span><input type="number" step="0.001" data-config="battery.degradation_cost_eur_kwh"></label>
+              </div>
+              <p class="form-note">De reserve-SOC blijft altijd behouden; daaronder ontlaadt de optimizer niet.</p>
+            </div>
+
+            <div class="settings-group">
+              <div class="settings-group-head"><div><h3>Terugleveren en netladen</h3><p>Bepaal of de accu mag verkopen en of hij van het net mag laden.</p></div></div>
+              <div class="form-grid">
+                <label class="check-line"><input type="checkbox" data-config="battery.allow_export"><span>Batterij mag terugleveren</span></label>
+                <label class="check-line"><input type="checkbox" data-config="battery.local_self_consumption"><span>Lokale self-consumption (omvormer regelt restvermogen)</span></label>
+                <label class="check-line"><input type="checkbox" data-config="battery.allow_grid_charge"><span>Netladen toestaan</span></label>
+                <label class="check-line"><input type="checkbox" data-config="battery.grid_charge_tax_ack"><span>Fiscale implicaties gecontroleerd</span></label>
+              </div>
+              <p class="form-note">Net-naar-net arbitrage is zonder vrijstelling fiscaal ongunstig: energiebelasting en btw zijn niet terugvorderbaar. De optimizer laadt alleen van het net als <strong>Netladen toestaan</strong> en de fiscale bevestiging beide aan staan.</p>
+            </div>
+
+            <div class="settings-group">
+              <div class="settings-group-head">
+                <div><h3>Dynamisch laaddoel</h3><p>Laat de accu vooraf laden voor de duurste periode van de dag.</p></div>
+                <label class="check-line"><input type="checkbox" data-config="battery.dynamic_target"><span>Inschakelen</span></label>
+              </div>
+              <div class="form-grid" id="batteryTargetFields">
+                <label><span>Dure periode (uur)</span><input type="number" step="0.25" min="0.25" max="12" data-config="battery.target_window_h"></label>
+                <label><span>Veiligheidsmarge (%)</span><input type="number" step="1" min="0" max="100" data-config="battery.target_margin_pct"></label>
+                <label><span>Max. laadprijs (€/kWh)</span><input type="number" step="0.01" min="0" data-config="battery.max_charge_price_eur_kwh" placeholder="0 = geen grens"></label>
+                <label class="check-line"><input type="checkbox" data-config="battery.target_include_ev"><span>EV meenemen in laaddoel</span></label>
+              </div>
+              <p class="form-note">Het doel dekt de verwachte baseload, de warmtepomp en optioneel de EV, minus PV. Het wordt elke MPC-run opnieuw berekend. Een maximale laadprijs van 0 betekent geen grens.</p>
+            </div>
+          </section>
+
+<section class="settings-section" data-section="ev">
             <h2>Laadpaal</h2>
             <div class="form-grid">
               <label class="check-line"><input type="checkbox" data-config="ev.enabled"><span>EV-laden aansturen</span></label>
