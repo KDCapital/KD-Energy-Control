@@ -3,6 +3,12 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.46.1] — 2026-12-03
+
+### Gewijzigd
+
+- De instellingentab **EV-laden** heet nu **Laadpaal**.
+
 ## [1.46.0] — 2026-12-03
 
 ### Gewijzigd
