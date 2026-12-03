@@ -944,15 +944,23 @@ function renderPlanTable() {
   }).join("");
 }
 
+let strategyBusy = false;
 async function changeStrategy(strategy) {
+  if (strategyBusy) return;
+  strategyBusy = true;
   try {
     await api("strategy", { method: "PUT", body: { strategy } });
     state.status.strategy = strategy;
     if (state.config) state.config.optimizer.strategy = strategy;
     updateStrategyUI();
     toast("Strategie gewijzigd. Nieuwe planning wordt berekend…", "ok");
-    setTimeout(() => refreshAll(), 1200);
+    // De strategiewijziging alleen opslaan is niet genoeg: het bestaande
+    // plan blijft anders van de oude strategie. Forceer daarom een nieuwe
+    // optimalisatie voordat we het plan opnieuw laden.
+    await api("plan/run", { method: "POST" });
+    await refreshAll();
   } catch (error) { toast(error.message, "err"); }
+  finally { strategyBusy = false; }
 }
 function updateStrategyUI() {
   const strategy = state.config?.optimizer?.strategy || state.status?.strategy || "cost_minimization";

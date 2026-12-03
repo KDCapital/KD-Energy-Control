@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.33.9] — 2026-12-03
+
+### Opgelost
+
+- Na het wisselen van strategie werd het bestaande plan niet opnieuw
+  berekend. Daardoor bleef het plan van de vorige strategie staan; bij
+  terugwisselen leek het alsof de oorspronkelijke strategie geen export meer
+  plande. De UI start nu direct een nieuwe optimalisatie en laadt daarna het
+  nieuwe plan.
+
 ## [1.33.8] — 2026-12-03
 
 ### Gewijzigd
