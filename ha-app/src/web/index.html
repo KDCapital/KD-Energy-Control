@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.49.0">
-  <script src="static/app.js?v=1.49.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.50.0">
+  <script src="static/app.js?v=1.50.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -564,7 +564,10 @@
                 <label class="check-line"><input type="checkbox" data-config="battery.local_self_consumption"><span>Lokale self-consumption (omvormer regelt restvermogen)</span></label>
                 <label class="check-line"><input type="checkbox" data-config="battery.allow_grid_charge"><span>Netladen toestaan</span></label>
                 <label class="check-line"><input type="checkbox" data-config="battery.grid_charge_tax_ack"><span>Fiscale implicaties gecontroleerd</span></label>
+                <label class="check-line"><input type="checkbox" data-config="battery.zero_export_enabled"><span>Generieke zero-exportregeling (batterijen zonder eigen CT-lus)</span></label>
+                <label><span>Zero-export dode band (W)</span><input type="number" step="5" min="0" data-config="battery.zero_export_deadband_w"></label>
               </div>
+              <p class="form-note">De generieke regelaar corrigeert elke paar seconden op de P1-meter en is alleen actief in kwartieren zonder geplande export of netlading. Deye gebruikt normaal zijn eigen lokale CT-lus.</p>
               <p class="form-note">Net-naar-net arbitrage is zonder vrijstelling fiscaal ongunstig: energiebelasting en btw zijn niet terugvorderbaar. De optimizer laadt alleen van het net als <strong>Netladen toestaan</strong> en de fiscale bevestiging beide aan staan.</p>
             </div>
 

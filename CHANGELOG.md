@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.50.0] — 2026-12-03
+
+### Toegevoegd
+
+- **Generieke battery-zero-exportregeling** (`battery.zero_export_enabled`)
+  voor batterijen zonder eigen CT/zero-exportlus. De regelaar leest de
+  P1-meter, corrigeert het batterijsetpoint met een dode band en gain, en is
+  alleen actief in kwartieren zonder geplande export of netlading. SOC- en
+  vermogensgrenzen blijven leidend; Deye met lokale self-consumption slaat de
+  generieke regelaar over.
+
 ## [1.49.0] — 2026-12-03
 
 ### Gewijzigd

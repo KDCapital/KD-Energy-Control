@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.49.0"
+VERSION = "1.50.0"
 
 
 # ---------------------------------------------------------------------------
@@ -279,6 +279,10 @@ class BatteryConfig(BaseModel):
     target_margin_pct: float = 15.0
     target_include_ev: bool = False
     max_charge_price_eur_kwh: float = 0.0
+    zero_export_enabled: bool = False
+    zero_export_deadband_w: float = 40.0
+    zero_export_interval_s: float = 3.0
+    zero_export_gain: float = 0.8
 
     @field_validator("target_window_h")
     @classmethod

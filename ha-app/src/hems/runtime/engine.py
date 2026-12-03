@@ -51,6 +51,7 @@ from ..core.pricing.engine import PriceService, TariffEngine
 from ..core.pricing.providers import MarketPrice
 from ..core.timeutil import DEFAULT_TZ, UTC, ensure_utc, floor_to, slot_grid
 from ..plugins.discovery import DiscoveryManager
+from .battery_zero_export import BatteryZeroExportPolicy
 from .deadman import DeadmanSwitch
 from .ev_control import EvDecision, EvLoadpointPolicy, desired_phases
 from .manager import AdapterManager, AggregatedSnapshot, grid_state, meter_from_grid_state
@@ -112,6 +113,8 @@ class HemsRuntime:
         self._ev_last_current = 0.0
         self._ev_status_reason = ""
         self._ev_phase_switch_at = 0.0
+        self.battery_zero_export = BatteryZeroExportPolicy()
+        self._zero_export_last = 0.0
         self._last_active_session_refresh = 0.0
         self.vehicle_soc = VehicleSocService()
         self._active_vehicle_override: str | None = None
@@ -147,6 +150,7 @@ class HemsRuntime:
             asyncio.create_task(self._discovery_loop(), name="hems-discovery"),
             asyncio.create_task(self._ev_control_loop(), name="hems-ev"),
             asyncio.create_task(self._soc_loop(), name="hems-soc"),
+            asyncio.create_task(self._zero_export_loop(), name="hems-zero-export"),
         ]
         for task in self._tasks:
             task.add_done_callback(self._task_done)
@@ -912,6 +916,75 @@ class HemsRuntime:
             elapsed = time.monotonic() - started
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._stop.wait(), timeout=max(0.5, interval - elapsed))
+
+    async def _zero_export_loop(self) -> None:
+        while not self._stop.is_set():
+            started = time.monotonic()
+            try:
+                await self._zero_export_step()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Zero-exportregellus fout")
+            interval = max(1.0, float(self.config.battery.zero_export_interval_s))
+            elapsed = time.monotonic() - started
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), timeout=max(0.5, interval - elapsed))
+
+    async def _zero_export_step(self) -> None:
+        cfg = self.config.battery
+        if not cfg.zero_export_enabled or self.config.optimizer.dry_run:
+            return
+        if not cfg.enabled or Capability.SET_POWER not in self._asset_capabilities(cfg.asset_id):
+            return
+        battery = self.house.battery
+        if battery is None or not battery.online or self.house.meter is None:
+            return
+        if self.safety_status.dlb_active:
+            return
+        asset = self.config.asset(cfg.asset_id)
+        adapter = next((item for item in self.config.adapters if item.id == asset.adapter), None) if asset else None
+        if adapter is not None and adapter.type == "deye" and cfg.local_self_consumption:
+            return
+        slot = self._slot_at(self.plan, datetime.now(UTC)) if self.plan is not None else None
+        if slot is None:
+            return
+        decision = self.battery_zero_export.decide(
+            enabled=True,
+            net_power_w=float(self.house.meter.net_power_w),
+            plan_power_w=float(slot.battery_charge_w) - float(slot.battery_discharge_w),
+            soc_pct=float(battery.soc_pct),
+            reserve_pct=float(cfg.reserve_soc_pct),
+            min_soc_pct=float(cfg.min_soc_pct),
+            max_soc_pct=float(cfg.max_soc_pct),
+            max_charge_w=float(cfg.max_charge_w),
+            max_discharge_w=float(cfg.max_discharge_w),
+            deadband_w=float(cfg.zero_export_deadband_w),
+            gain=float(cfg.zero_export_gain),
+            export_planned=float(slot.grid_export_w) > 50.0,
+            charge_planned=float(slot.battery_charge_w) > 50.0,
+        )
+        if decision is None:
+            return
+        if abs(decision.power_w - self._zero_export_last) < 25.0:
+            return
+        now = datetime.now(UTC)
+        command = ControlCommand(
+            asset_id=cfg.asset_id,
+            action=CommandAction.SET_POWER,
+            value=round(decision.power_w, 1),
+            source=ControlSource.OPTIMIZER,
+            reason=f"Zero-export: {decision.reason}",
+            created_at=now,
+            valid_until=now + timedelta(seconds=max(10.0, 3.0 * cfg.zero_export_interval_s)),
+        )
+        result = await self.adapters.apply(command)
+        with contextlib.suppress(Exception):
+            self.store.log_command(command, result)
+        if result.ok:
+            self._zero_export_last = decision.power_w
+        else:
+            self.warnings.append(f"Zero-exportcommando mislukt: {result.message}")
 
     async def _soc_loop(self) -> None:
         while not self._stop.is_set():
