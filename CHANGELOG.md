@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.46.4] — 2026-12-03
+
+### Opgelost
+
+- **Na een update bleef de Deye-besturing soms weg tot een handmatige
+  herstart.** De identiteit werd 60 seconden gecacht; als de eerste meting na
+  de update nog geen gesloten netrelais zag, werd de controller niet aangemaakt
+  en pas na de cacheperiode opnieuw geprobeerd. Zolang de controller ontbreekt,
+  wordt de identiteit nu bij elke poll opnieuw gelezen, zodat Remote Mode
+  meteen aansluit zodra de omvormer klaar is.
+
 ## [1.46.3] — 2026-12-03
 
 ### Gewijzigd

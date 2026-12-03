@@ -259,10 +259,12 @@ class DeyeAdapter(Adapter):
 
     async def _refresh_identity(self) -> None:
         now = datetime.now(UTC)
+        controller_missing = self.control_enabled and self._controller is None
         if (
             self._identity is not None
             and self._last_identity_at is not None
             and (now - self._last_identity_at).total_seconds() < IDENTITY_REFRESH_S
+            and not controller_missing
         ):
             return
         async with self._io_lock:
