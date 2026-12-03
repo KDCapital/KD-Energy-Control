@@ -3,6 +3,14 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.52.1] — 2026-12-03
+
+### Toegevoegd
+
+- **Acknowledge-knop (×) bij planwaarschuwingen** op de planningspagina.
+  Weggeklikte planmeldingen blijven verborgen zolang dezelfde melding
+  terugkomt; verdwijnt de melding, dan wordt de onthouding gewist.
+
 ## [1.52.0] — 2026-12-03
 
 ### Gewijzigd

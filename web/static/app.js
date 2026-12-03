@@ -147,6 +147,7 @@ function initNav() {
   window.addEventListener("hashchange", route);
   $("#themeToggle").addEventListener("click", toggleTheme);
   $("#refreshBtn").addEventListener("click", () => refreshAll(true));
+  $("#planWarningsClose")?.addEventListener("click", acknowledgePlanWarnings);
   $("#alertClose").addEventListener("click", () => {
     const text = $("#alertText").textContent || "";
     if (text) localStorage.setItem("hems-dismissed-warning", text);
@@ -1152,12 +1153,29 @@ function redrawCharts() {
 function reasonLabel(reason) {
   return { price: "prijs", self_consumption: "eigen zon", peak: "piek", comfort: "comfort", reserve: "reserve", idle: "rust", curtail: "curtail", grid_charge: "netladen" }[reason] || reason || "—";
 }
+function dismissedPlanWarnings() {
+  try { return JSON.parse(localStorage.getItem("hems-dismissed-plan-warnings") || "[]"); }
+  catch { return []; }
+}
+
 function renderPlanWarnings() {
   const box = $("#planWarnings");
-  if (!box) return;
+  const items = $("#planWarningsItems");
+  if (!box || !items) return;
   const warnings = state.plan?.warnings || [];
-  box.innerHTML = warnings.map((warning) => `<div class="warning-item">${esc(warning)}</div>`).join("");
-  box.classList.toggle("hidden", !warnings.length);
+  if (!warnings.length) localStorage.removeItem("hems-dismissed-plan-warnings");
+  const dismissed = new Set(dismissedPlanWarnings());
+  const visible = warnings.filter((warning) => !dismissed.has(warning));
+  items.innerHTML = visible.map((warning) => `<div class="warning-item">${esc(warning)}</div>`).join("");
+  box.classList.toggle("hidden", !visible.length);
+}
+
+function acknowledgePlanWarnings() {
+  const warnings = state.plan?.warnings || [];
+  const dismissed = new Set(dismissedPlanWarnings());
+  warnings.forEach((warning) => dismissed.add(warning));
+  localStorage.setItem("hems-dismissed-plan-warnings", JSON.stringify([...dismissed]));
+  renderPlanWarnings();
 }
 
 function renderPlanSummary() {
