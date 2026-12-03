@@ -212,6 +212,18 @@ De optimizer kan niet onder 6 A laden: bij 3 fase is dat ongeveer 4,14 kW, bij 1
 `cop`, `comfort_band_c`. De huidige modellering dekt ruimteverwarming; tapwater wordt niet
 onderbroken.
 
+`enabled` betekent "de optimizer mag deze pomp plannen". Dat kan alleen als het
+asset `SET_ON_OFF` of `SG_READY` als capability heeft. Een alleen-lezen
+koppeling (zoals Weheat) levert wel een `ThermalState` en dashboardwaarden,
+maar krijgt geen plan en geen dead-man-commando. Zolang de pomp niet
+bestuurbaar is, telt haar gemeten verbruik mee in de baseload-forecast; anders
+plant de MPC alsof de pomp niets gebruikt.
+
+Voor Weheat zijn er adapteropties `poll_interval_s` (standaard 120, minimum 60),
+`energy_interval_s` (1800), `api_base`, `client_id` en `max_power_w`. De
+accountgegevens staan niet in `config.json`: die worden eenmalig in de wizard
+gebruikt en alleen tokens worden bewaard, in `data/weheat-<adapter>.json`.
+
 ## Optimizer
 
 | Veld | Betekenis |

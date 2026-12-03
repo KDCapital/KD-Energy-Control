@@ -4,9 +4,11 @@ from datetime import datetime
 
 import pytest
 
-from hems.config import DEFAULT_CONFIG, Settings
+from hems.config import APP_DEFAULT_CONFIG, DEFAULT_CONFIG, Settings
 from hems.core.domain import (
+    AssetConfig,
     AssetKind,
+    AssetState,
     Capability,
     ForecastPoint,
     ForecastSeries,
@@ -156,3 +158,43 @@ async def test_read_only_battery_is_not_planned(tmp_path) -> None:
         assert params.battery_enabled is False
     finally:
         await runtime.adapters.stop_all()
+
+
+@pytest.mark.asyncio
+async def test_thermal_state_works_for_read_only_heat_pump(tmp_path) -> None:
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'thermal.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
+    config.heat_pump.enabled = True
+    config.assets.append(
+        AssetConfig(
+            id="heat_pump",
+            name="Weheat",
+            kind=AssetKind.HEAT_PUMP,
+            adapter="weheat_x",
+            capabilities=[Capability.MEASURE_POWER, Capability.READ_TEMPERATURE],
+        )
+    )
+    runtime = HemsRuntime(settings, config, store)
+    state = AssetState(
+        asset_id="heat_pump",
+        kind=AssetKind.HEAT_PUMP,
+        power_w=900.0,
+        extra={
+            "indoor_temp_c": 20.5,
+            "outdoor_temp_c": 4.0,
+            "buffer_temp_c": 38.0,
+            "dhw_temp_c": 50.0,
+            "setpoint_c": 21.0,
+            "on": True,
+        },
+    )
+    thermal = runtime._thermal_state([state])
+    assert thermal is not None
+    assert thermal.power_w == 900.0
+    assert thermal.indoor_temp_c == 20.5
+    assert thermal.outdoor_temp_c == 4.0
+
+    # Alleen meten: de optimizer mag de pomp niet inplannen zonder schrijfcapability.
+    params = runtime._optimizer_params(None)
+    assert params.heat_pump_enabled is False

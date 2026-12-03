@@ -1,0 +1,13 @@
+{
+  "heatPumpId": "00000000-0000-4000-8000-000000000001",
+  "timestamp": "2026-12-03T11:55:00Z",
+  "state": 999,
+  "cmMassPowerIn": 850,
+  "cmMassPowerOut": 2100,
+  "tWaterIn": 31.5,
+  "tWaterOut": 35.0,
+  "tAirIn": 7.2,
+  "rpm": 1500,
+  "centralHeatingFlow": 255,
+  "isOnline": true
+}

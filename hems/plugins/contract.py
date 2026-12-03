@@ -48,6 +48,14 @@ class PluginManifest(BaseModel):
     transports: list[dict[str, Any]] = Field(default_factory=list)
     capabilities: tuple[Capability, ...] = ()
     discovery: bool = False
+    #: ``cloud`` betekent: geen lokaal IP. De setupwizard vraagt dan
+    #: accountgegevens in plaats van host/poort en de API staat een lege host toe.
+    connection: Literal["local", "cloud"] = "local"
+    #: Generieke beschrijving van de setupwizard (velden, actie, keuze).
+    #: Zie ``docs/PLUGINS.md``; leeg betekent: gebruik het bestaande pad.
+    setup: dict[str, Any] = Field(default_factory=dict)
+    #: Weergavehint voor de UI, bijvoorbeeld ``{"panel": "heat_pump"}``.
+    display: dict[str, Any] = Field(default_factory=dict)
     docs_url: str = ""
     option_schema: dict[str, Any] = Field(default_factory=dict)
     built_in: bool = True

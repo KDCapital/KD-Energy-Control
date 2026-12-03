@@ -7,7 +7,8 @@ from datetime import date, datetime, timedelta
 import httpx
 import pytest
 
-from hems.config import DEFAULT_CONFIG
+from hems.config import APP_DEFAULT_CONFIG, DEFAULT_CONFIG
+from hems.core.domain import AssetConfig, AssetKind, AssetLimits, Capability
 from hems.core.forecasting.baseload import BaseloadForecaster, default_profile_w
 from hems.core.forecasting.service import ForecastService
 from hems.core.forecasting.thermal import ThermalModel
@@ -151,3 +152,24 @@ def test_thermal_model_heats_and_cools() -> None:
     schedule = model.simulate_indoor(19.0, [5.0] * 8, [0.0] * 8)
     assert len(schedule) == 9
     assert schedule[-1] < schedule[0]
+
+
+def test_read_only_heat_pump_counts_towards_baseload() -> None:
+    config = APP_DEFAULT_CONFIG.model_copy(deep=True)
+    config.assets.append(
+        AssetConfig(
+            id="heat_pump",
+            name="Weheat",
+            kind=AssetKind.HEAT_PUMP,
+            adapter="weheat_x",
+            capabilities=[Capability.MEASURE_POWER, Capability.READ_TEMPERATURE],
+            limits=AssetLimits(phases=1),
+        )
+    )
+    row = {"baseload_kwh": 1.0, "heat_pump_kwh": 2.0}
+    forecaster = BaseloadForecaster(config)
+    assert forecaster._target_kwh(row) == pytest.approx(3.0)
+
+    config.assets[-1].capabilities = [Capability.SET_ON_OFF]
+    controllable = BaseloadForecaster(config)
+    assert controllable._target_kwh(row) == pytest.approx(1.0)

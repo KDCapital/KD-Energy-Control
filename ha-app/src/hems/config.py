@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.29.9"
+VERSION = "1.30.0"
 
 
 # ---------------------------------------------------------------------------
@@ -801,6 +801,21 @@ def load_config(path: Path | None = None) -> HemsConfig:
     except (OSError, json.JSONDecodeError):
         return APP_DEFAULT_CONFIG.model_copy(deep=True)
     return normalize_homewizard_config(strip_simulated_devices(config_from_dict(raw)))
+
+
+def heat_pump_is_controllable(config: HemsConfig) -> bool:
+    """Of een warmtepomp-asset daadwerkelijk door de optimizer bestuurd kan worden.
+
+    Een alleen-lezen koppeling (zoals Weheat) heeft geen ``SET_ON_OFF`` of
+    ``SG_READY``. Zo'n pomp hoort in de vaste last van de forecast en niet in de
+    planner; anders plant de MPC alsof de pomp niets verbruikt.
+    """
+    for asset in config.assets:
+        if asset.kind is not AssetKind.HEAT_PUMP:
+            continue
+        if Capability.SET_ON_OFF in asset.capabilities or Capability.SG_READY in asset.capabilities:
+            return True
+    return False
 
 
 def save_config(config: HemsConfig, path: Path | None = None) -> None:

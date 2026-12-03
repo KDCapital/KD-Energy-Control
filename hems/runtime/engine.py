@@ -269,8 +269,8 @@ class HemsRuntime:
         return ev
 
     def _thermal_state(self, states: list[AssetState]) -> ThermalState | None:
-        if not self.config.heat_pump.enabled:
-            return None
+        # Meten staat los van besturen: een alleen-lezen pomp (bijvoorbeeld
+        # Weheat) levert wel temperaturen en vermogen, maar krijgt geen plan.
         state = next((item for item in states if item.asset_id == self.config.heat_pump.asset_id), None)
         if state is None:
             state = next((item for item in states if item.kind is AssetKind.HEAT_PUMP), None)
@@ -592,7 +592,12 @@ class HemsRuntime:
                     valid_until=slot.end,
                 )
             )
-        if self.config.heat_pump.enabled and self.house.thermal:
+        hp_caps = self._asset_capabilities(self.config.heat_pump.asset_id)
+        if (
+            self.config.heat_pump.enabled
+            and self.house.thermal
+            and Capability.SET_ON_OFF in hp_caps
+        ):
             commands.append(
                 ControlCommand(
                     asset_id=self.config.heat_pump.asset_id,

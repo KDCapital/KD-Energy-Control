@@ -24,6 +24,15 @@ hems/plugins/
 ├── registry.py          automatische discovery van pluginmappen
 ├── discovery.py         DiscoveryManager voor alle plugins
 ├── legacy.py            dunne wrapper voor bestaande adapters
+├── _common/             gedeelde, merkloze bouwstenen (geen plugin)
+│   ├── heatpump.py      COP, PWM -> m³/h, statuslabels, veroudering
+│   └── tokens.py        tokenbestand mode 0600, atomair
+├── weheat/              warmtepomp via de Weheat-cloud (alleen lezen)
+│   ├── plugin.py
+│   ├── auth.py
+│   ├── client.py
+│   ├── models.py
+│   └── adapter.py
 ├── homewizard_p1/       volledige plugin (discovery, pairing, adapter)
 │   ├── plugin.py
 │   ├── discovery.py
@@ -110,6 +119,40 @@ System** zijn gekozen. Een Eve Double heeft twee Modbus-unit-ID's: 1 en 2.
 De plugin leest status, vermogen, energie, stromen en spanningen en kan
 laadstroom en 1P/3P-fasekeuze schrijven. Er is een heartbeat van 25 seconden,
 zoals Alfen vereist. Zie `hems/plugins/alfen/`.
+
+## Weheat warmtepomp
+
+De Weheat-plugin leest Blackbird P80/P60, Sparrow P60, Flint P40 en toekomstige
+modellen via de Weheat-cloud-API. De koppeling is **alleen-lezen**: er is geen
+setpoint, aan/uit of SG-Ready-stand. De optimizer ziet de pomp als vaste last en
+de veiligheidslus kan hem niet afschakelen.
+
+Kenmerken:
+
+- **Model-agnostisch.** Het modelnummer is alleen een label. Onbekende modellen,
+  ontbrekende velden en onbekende statuscodes degraderen naar "onbekend" zonder
+  warning of exception.
+- **Wizard-only accountgegevens.** E-mail en wachtwoord worden eenmalig in de
+  setupwizard gebruikt voor de tokenruil en daarna weggegooid. Alleen tokens
+  blijven in `data/weheat-<adapter>.json` (mode `0600`), nooit in
+  `config.json`.
+- **Rustig pollen.** Standaard elke 120 s per pomp (minimum 60). `429` wordt met
+  `Retry-After` gerespecteerd, `5xx` met backoff; een `401` ververst het token
+  één keer, daarna vraagt de adapter om opnieuw in te loggen.
+- **Meetwaarden.** Vermogen in/uit, COP (actueel en seizoen), aanvoer/retour,
+  buiten, kamer met setpoint, tapwater boven/onder, flows,
+  compressorpercentage, bedrijfsstatus en de energietotalen per modus.
+- **Grootboek en paneel.** `heat_pump_kwh` en kosten per kwartier, een
+  dashboardkaart en een eigen paneel met 24-uursgrafiek.
+
+Opties: `poll_interval_s` (120), `energy_interval_s` (1800), `api_base`
+(`https://api.weheat.nl`), `client_id` (`WeheatCommunityAPI`), `token_file` en
+`max_power_w`. Voor de third-party-route (eigen client van Weheat support)
+gelden `api_base=https://api.weheat.nl/third_party` en een eigen `client_id`;
+het secret wordt in het tokenbestand bewaard, niet in de configuratie.
+
+Zie [`hems/plugins/weheat/README.md`](../hems/plugins/weheat/README.md) en
+[`docs/PLAN-WEHEAT.md`](PLAN-WEHEAT.md).
 
 ## Deye hybride omvormers
 
@@ -285,11 +328,49 @@ redigeert tokens en wachtwoorden.
 
 ## Nieuwe plugin toevoegen
 
-1. Maak `hems/plugins/<naam>/`.
+1. Maak `hems/plugins/<naam>/` (een map met een leidend streepje, zoals
+   `_common`, is gedeelde code en wordt niet als plugin geladen).
 2. Voeg `plugin.py` toe met `PLUGIN = MijnPlugin()`.
 3. Implementeer minimaal `manifest` en `build_adapter`.
 4. Voeg optioneel `discover`, `pair` en `default_assets` toe.
 5. Voeg tests toe voor parser, mapping, fouten en levenscyclus.
+
+### Cloud- of accountplugin
+
+Een plugin zonder lokaal IP zet `connection="cloud"` in het manifest. De API
+staat dan een lege host toe en de wizard gebruikt `manifest.setup` in plaats van
+host/poort:
+
+```json
+"setup": {
+  "mode": "account",
+  "fields": [{"key": "account", "type": "email", "label": "E-mail", "required": true},
+             {"key": "password", "type": "password", "label": "Wachtwoord", "secret": true}],
+  "action": {"id": "login", "label": "Inloggen"},
+  "selection": {"source": "pumps", "key": "heat_pump_id", "label": "Kies het apparaat"}
+}
+```
+
+Velden met `"secret": true` worden nooit in `config.json` opgeslagen; de API
+stript ze vóór het opslaan. Tokens horen in een bestand met mode `0600`, via
+`_common/tokens.py`. `display` kiest het paneel (bijvoorbeeld
+`{"panel": "heat_pump"}`); het warmtepomppaneel leest het gedeelde
+extra-vocabulaire en toont alleen wat aanwezig is.
+
+### Checklist: warmtepompmerk toevoegen
+
+1. Map `hems/plugins/<merk>/` met `plugin.py`, `auth.py` (of lokale
+   verbinding), `client.py`, `models.py`, `adapter.py`.
+2. Manifest: `kind=heat_pump`, `capabilities` alleen meten (tenzij het merk
+   schrijven ondersteunt), `connection`, `setup`, `display`.
+3. Map de merkvelden op het gedeelde vocabulaire (`indoor_temp_c`,
+   `outdoor_temp_c`, `buffer_temp_c`, `dhw_temp_c`, setpoints, `cop`,
+   `power_out_w`) en gebruik `_common/heatpump.py` voor COP, flow en statussen.
+4. `adapter.read()` doet geen I/O en `apply()` blijft de veilige afwijzing.
+5. Fixtures van een onbekend model en ontbrekende velden toevoegen; die moeten
+   zonder warning slagen.
+6. Geen wijziging nodig in `hems/core`, `hems/runtime`, `hems/api` of
+   `web/static/app.js`.
 
 De registry vindt de map automatisch. Verwijder de map om de ondersteuning te
 verwijderen; bestaande configuraties met dat type worden dan bij het bouwen

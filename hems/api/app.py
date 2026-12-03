@@ -11,6 +11,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import hmac
+import itertools
+import json
 import logging
 import os
 import time
@@ -243,6 +245,17 @@ def _period(period: str | None, tz=DEFAULT_TZ) -> tuple[datetime, datetime]:
         return period_bounds(period or "today")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _integrate_kwh(points: list[tuple[datetime, float]]) -> float:
+    """Integreer een vermogensreeks naar kWh met trapeziumregel."""
+    total = 0.0
+    ordered = sorted(points, key=lambda item: item[0])
+    for (t0, v0), (t1, v1) in itertools.pairwise(ordered):
+        hours = (t1 - t0).total_seconds() / 3600.0
+        if hours > 0:
+            total += (v0 + v1) / 2.0 * hours / 1000.0
+    return round(total, 3)
 
 
 def _standing_charges(runtime: HemsRuntime, start: datetime, end: datetime) -> float:
@@ -603,6 +616,93 @@ def create_app(
             )
         return {"devices": items, "adapters": runtime.adapters.health_map()}
 
+    @app.get("/api/heatpump")
+    async def heatpump() -> dict[str, Any]:
+        """Actuele warmtepomp, dag- en seizoenscijfers en een 24-uursreeks."""
+        empty: dict[str, Any] = {
+            "asset": None,
+            "state": None,
+            "extra": {},
+            "health": "unknown",
+            "read_only": True,
+            "today": {"electric_kwh": 0.0, "heat_kwh": 0.0, "cost_eur": 0.0, "cop": None},
+            "season": {"electric_kwh": None, "heat_kwh": None, "cop": None},
+            "series": {"ts": [], "power_w": [], "cop": []},
+            "warnings": [],
+        }
+        asset = next(
+            (item for item in runtime.config.assets if item.kind is AssetKind.HEAT_PUMP), None
+        )
+        if asset is None:
+            return empty
+
+        state = next((item for item in runtime.house.assets if item.asset_id == asset.id), None)
+        start, _ = _period("today", runtime.tz)
+        now = datetime.now(UTC)
+        allocations = store.allocations_between(start, now, asset.id)
+        electric_kwh = round(sum(float(row["total_kwh"] or 0.0) for row in allocations), 3)
+        cost_eur = round(sum(float(row["cost_eur"] or 0.0) for row in allocations), 3)
+
+        rows = store.asset_samples_between(now - timedelta(hours=24), now)
+        heat_points: list[tuple[datetime, float]] = []
+        series: list[tuple[str, float, float | None]] = []
+        for row in rows:
+            if str(row["asset_id"]) != asset.id:
+                continue
+            try:
+                ts = parse_datetime(str(row["ts"]))
+            except (TypeError, ValueError):
+                continue
+            power = float(row["power_w"] or 0.0)
+            payload: dict[str, Any] = {}
+            with contextlib.suppress(ValueError, TypeError):
+                payload = json.loads(row["extra_json"] or "{}")
+            if isinstance(payload, dict) and payload.get("power_out_w") is not None:
+                heat_points.append((ts, float(payload["power_out_w"])))
+            cop_raw = payload.get("cop") if isinstance(payload, dict) else None
+            cop_value = round(float(cop_raw), 2) if isinstance(cop_raw, (int, float)) else None
+            series.append((ts.isoformat(), round(power, 1), cop_value))
+
+        step = max(1, len(series) // 480)
+        series = series[::step]
+        heat_today = _integrate_kwh(heat_points)
+        extra = dict(state.extra) if state is not None else {}
+        adapter = runtime.adapters.adapters.get(asset.adapter)
+        write_caps = {
+            Capability.SET_POWER,
+            Capability.SET_CURRENT,
+            Capability.SET_ON_OFF,
+            Capability.SET_CHARGING_PROFILE,
+            Capability.SET_SOC_TARGET,
+            Capability.SET_PHASE_MODE,
+            Capability.CURTAIL,
+            Capability.SG_READY,
+        }
+        return {
+            "asset": _model(asset),
+            "state": _model(state) if state is not None else None,
+            "extra": extra,
+            "health": adapter.health().value if adapter is not None else "unknown",
+            "read_only": not (write_caps & set(asset.capabilities)),
+            "today": {
+                "electric_kwh": electric_kwh,
+                "heat_kwh": heat_today,
+                "cost_eur": cost_eur,
+                "cop": round(heat_today / electric_kwh, 2) if electric_kwh > 0 else None,
+            },
+            "season": {
+                "electric_kwh": extra.get("energy_electric_kwh"),
+                "heat_kwh": extra.get("energy_heat_kwh"),
+                "cop": extra.get("cop_seasonal"),
+            },
+            "series": {
+                "ts": [item[0] for item in series],
+                "power_w": [item[1] for item in series],
+                "cop": [item[2] for item in series],
+            },
+            "warnings": list(adapter.warnings[-5:]) if adapter is not None else [],
+        }
+
     @app.post("/api/devices/{asset_id}/command")
     async def device_command(asset_id: str, body: CommandRequest) -> dict[str, Any]:
         asset = runtime.config.asset(asset_id)
@@ -765,6 +865,45 @@ def create_app(
         store.audit("ui", "asset_deleted", {"asset_id": asset_id})
         return {"ok": True, "asset_id": asset_id, "restart_required": restart, "config": _public_config(config)}
 
+    def _setup_options(plugin: Any, body: Any, existing: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Bouw adapteropties voor de setup, generiek voor lokale en cloudplugins.
+
+        Velden die het manifest als ``secret`` markeert (wachtwoorden) worden
+        nooit bewaard; ze zijn alleen tijdens de preview nodig. ``data_dir``
+        gaat mee zodat de plugin zijn tokenbestand op de juiste plek zet.
+        """
+        current = dict(existing or {})
+        secret_keys = {
+            str(field.get("key"))
+            for field in plugin.manifest.setup.get("fields", [])
+            if field.get("secret")
+        }
+        incoming = {
+            key: value
+            for key, value in (body.options or {}).items()
+            if key not in secret_keys
+        }
+        port = body.port or current.get("port") or (
+            8899 if body.transport.startswith("solarman") else 502
+        )
+        options = {
+            **current,
+            **incoming,
+            "host": body.host or current.get("host", ""),
+            "port": port,
+            "transport": body.transport or current.get("transport", ""),
+            "unit_id": body.unit_id,
+            "device": body.device,
+            "baudrate": body.baudrate,
+            "parity": body.parity,
+            "stopbits": body.stopbits,
+            "token": body.token or str(current.get("token", "")),
+            "api_version": body.api_version,
+        }
+        if plugin.manifest.connection == "cloud":
+            options["data_dir"] = str(settings.data_dir)
+        return options
+
     @app.put("/api/setup/devices/{adapter_id}")
     async def setup_update(adapter_id: str, body: SetupUpdateRequest) -> dict[str, Any]:
         plugin = plugin_for(body.plugin_id)
@@ -774,22 +913,7 @@ def create_app(
         adapter = next((item for item in config.adapters if item.id == adapter_id), None)
         if adapter is None:
             raise HTTPException(status_code=404, detail="Adapter niet gevonden")
-        existing = dict(adapter.options)
-        existing_token = str(existing.get("token", ""))
-        options = {
-            **existing,
-            **body.options,
-            "host": body.host,
-            "port": body.port or existing.get("port") or 502,
-            "transport": body.transport or existing.get("transport", ""),
-            "unit_id": body.unit_id,
-            "device": body.device,
-            "baudrate": body.baudrate,
-            "parity": body.parity,
-            "stopbits": body.stopbits,
-            "token": body.token or existing_token,
-            "api_version": body.api_version,
-        }
+        options = _setup_options(plugin, body, dict(adapter.options))
         adapter.options = options
         adapter.enabled = body.enabled
         own_assets = [asset for asset in config.assets if asset.adapter == adapter_id]
@@ -937,6 +1061,7 @@ def create_app(
             raise HTTPException(status_code=404, detail="Onbekende plugin")
         options = {
             **body.options,
+            "data_dir": str(settings.data_dir),
             "host": body.host,
             "port": body.port
             or (8899 if body.transport.startswith("solarman") else 502),
@@ -956,32 +1081,34 @@ def create_app(
         plugin = plugin_for(body.plugin_id)
         if plugin is None:
             raise HTTPException(status_code=404, detail="Onbekende plugin")
-        if not body.host and not body.device:
+        cloud = plugin.manifest.connection == "cloud"
+        if not cloud and not body.host and not body.device:
             raise HTTPException(status_code=400, detail="Host/IP of seriële poort ontbreekt")
         config = runtime.config.model_copy(deep=True)
-        identifier = body.host or body.device
+        if cloud:
+            identifier = str(
+                body.options.get("heat_pump_id")
+                or body.options.get("serial")
+                or body.options.get("account")
+                or "account"
+            )
+        else:
+            identifier = body.host or body.device
         suffix = "".join(ch for ch in identifier.lower() if ch.isalnum())[-8:] or "device"
         adapter_id = f"{body.plugin_id.split('_')[0]}_{suffix}"
         index = 2
         while any(adapter.id == adapter_id for adapter in config.adapters):
             adapter_id = f"{body.plugin_id.split('_')[0]}_{suffix}_{index}"
             index += 1
-        options = {
-            **body.options,
-            "host": body.host,
-            "port": body.port
-            or (8899 if body.transport.startswith("solarman") else 502),
-            "transport": body.transport,
-            "unit_id": body.unit_id,
-            "device": body.device,
-            "baudrate": body.baudrate,
-            "parity": body.parity,
-            "stopbits": body.stopbits,
-            "token": body.token,
-            "api_version": body.api_version,
-        }
+        options = _setup_options(plugin, body)
         config.adapters.append(AdapterConfig(id=adapter_id, type=body.plugin_id, enabled=True, options=options))
-        device = DiscoveredDevice(plugin_id=body.plugin_id, device_id=suffix, host=body.host, port=body.port)
+        device = DiscoveredDevice(
+            plugin_id=body.plugin_id,
+            device_id=suffix,
+            host=body.host or "",
+            port=body.port,
+            metadata={**body.options},
+        )
         assets = plugin.default_assets(device)
         created: list[str] = []
         for asset in assets:

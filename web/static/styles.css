@@ -550,6 +550,11 @@ canvas { width: 100%; display: block; }
 .connection-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
 .connection-grid label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: var(--muted); }
 .connection-grid input, .connection-grid select { width: 100%; padding: 9px 10px; font-size: 12px; }
+.connection-grid .wide { grid-column: 1 / -1; }
+.connection-grid .field-label { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
+.account-action { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pump-list { display: flex; flex-direction: column; gap: 8px; }
+.pump-list .pump-option { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
 .device-preview { border: 1px solid var(--line); border-radius: 12px; background: var(--panel-solid); padding: 13px; margin: 12px 0; font-size: 12px; }
 .device-preview .preview-values { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
 .device-preview .preview-values div { background: var(--panel-2); border-radius: 9px; padding: 8px; }

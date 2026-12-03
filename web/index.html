@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.27.0">
-  <script src="static/app.js?v=1.27.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.30.0">
+  <script src="static/app.js?v=1.30.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -24,6 +24,7 @@
       <button class="nav-btn active" data-tab="overzicht">Overzicht</button>
       <button class="nav-btn" data-tab="planning">Planning</button>
       <button class="nav-btn" data-tab="kosten">Kosten</button>
+      <button class="nav-btn hidden" data-tab="warmtepomp" id="navWarmtepomp">Warmtepomp</button>
       <button class="nav-btn" data-tab="laden">Laden &amp; declaratie</button>
       <button class="nav-btn" data-tab="instellingen">Instellingen</button>
     </nav>
@@ -164,6 +165,71 @@
           <div class="warning-list" id="warningList"></div>
         </article>
       </div>
+    </section>
+
+    <!-- ================= WARMTEPOMP ================= -->
+    <section class="tab-page" id="tab-warmtepomp">
+      <div class="page-head">
+        <div>
+          <p class="eyebrow">Warmtepomp</p>
+          <h1>Warmtepomp in detail</h1>
+          <p class="lede">Vermogen, COP, temperaturen en energie. Alleen meten — de Weheat-API kan niet sturen.</p>
+        </div>
+        <div class="head-actions">
+          <span class="status-pill" id="hpStatusPill">—</span>
+          <span class="muted small" id="hpUpdated">—</span>
+        </div>
+      </div>
+
+      <div class="metric-row five">
+        <div class="metric"><span>Elektrisch vermogen</span><strong id="hpElectric">—</strong></div>
+        <div class="metric"><span>Warmtevermogen</span><strong id="hpHeat">—</strong></div>
+        <div class="metric"><span>COP nu</span><strong id="hpCop">—</strong></div>
+        <div class="metric"><span>COP seizoen</span><strong id="hpSeasonCop">—</strong></div>
+        <div class="metric"><span>Kosten vandaag</span><strong id="hpCost">—</strong></div>
+      </div>
+
+      <div class="split-grid">
+        <article class="panel chart-panel">
+          <div class="panel-head">
+            <div><h2>Vermogen en COP</h2><p id="hpChartSub">Laatste 24 uur</p></div>
+            <div class="legend"><span class="legend-dot blue"></span>vermogen <span class="legend-dot amber"></span>COP</div>
+          </div>
+          <div class="chart-wrap"><canvas id="hpChart" height="260" aria-label="Warmtepompvermogen en COP"></canvas></div>
+        </article>
+        <article class="panel">
+          <div class="panel-head"><div><h2>Temperaturen</h2><p>Water, lucht en tapwater</p></div></div>
+          <div class="table-wrap">
+            <table class="data-table compact" id="hpTempTable">
+              <thead><tr><th>Meting</th><th>Waarde</th></tr></thead>
+              <tbody><tr><td colspan="2" class="empty">Nog geen meting.</td></tr></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+
+      <div class="split-grid">
+        <article class="panel">
+          <div class="panel-head"><div><h2>Vandaag</h2><p>Uit het grootboek en de energietotalen</p></div></div>
+          <div class="metric-row">
+            <div class="metric"><span>Elektrisch</span><strong id="hpTodayKwh">—</strong></div>
+            <div class="metric"><span>Warmte</span><strong id="hpTodayHeat">—</strong></div>
+            <div class="metric"><span>Dag-COP</span><strong id="hpTodayCop">—</strong></div>
+            <div class="metric"><span>Kosten</span><strong id="hpTodayCost">—</strong></div>
+          </div>
+          <p class="muted small" id="hpModeNote"></p>
+        </article>
+        <article class="panel">
+          <div class="panel-head"><div><h2>Status en techniek</h2><p>Wat de pomp zelf meldt</p></div></div>
+          <ul class="status-list" id="hpTechList"></ul>
+        </article>
+      </div>
+
+      <article class="panel">
+        <div class="panel-head"><div><h2>Alleen lezen</h2><p>De Weheat-API ondersteunt geen schrijfopdrachten.</p></div></div>
+        <p class="muted" id="hpReadOnlyNote">De optimizer ziet deze warmtepomp als vaste last en kan hem niet aansturen. De veiligheidslus kan hem niet afschakelen; die blijft op de P1-meter. Wil je later toch sturen, dan kan dat via een SG-Ready-ingang of een toekomstige schrijf-API.</p>
+        <div class="warning-list" id="hpWarnings"></div>
+      </article>
     </section>
 
     <!-- ================= PLANNING ================= -->

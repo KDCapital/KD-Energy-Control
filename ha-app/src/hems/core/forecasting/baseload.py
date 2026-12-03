@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 
 import numpy as np
 
-from ...config import HemsConfig
+from ...config import HemsConfig, heat_pump_is_controllable
 from ..domain import ForecastPoint, ForecastSeries
 from ..ledger.store import LedgerStore
 from ..timeutil import DEFAULT_TZ, ensure_utc
@@ -46,7 +46,7 @@ class BaseloadForecaster:
             except ValueError:
                 continue
             local = ts
-            kwh = float(row["baseload_kwh"])
+            kwh = self._target_kwh(row)
             if kwh <= 0:
                 continue
             features.append(_features(local, 12.0))
@@ -54,6 +54,18 @@ class BaseloadForecaster:
         if not features:
             return np.empty((0, 8)), np.empty((0,))
         return np.asarray(features, dtype=float), np.asarray(targets, dtype=float)
+
+    def _target_kwh(self, row: dict) -> float:
+        """Vaste last per kwartier voor de training.
+
+        Een alleen-lezen warmtepomp wordt niet door de optimizer gepland en
+        hoort dus bij de vaste last. Anders leert het model een woning zonder
+        warmtepomp en plant de MPC structureel te weinig inkoop.
+        """
+        value = float(row["baseload_kwh"] or 0.0)
+        if not heat_pump_is_controllable(self.config):
+            value += float(row.get("heat_pump_kwh") or 0.0)
+        return value
 
     def _fit(self, temperatures: list[float] | None = None) -> bool:
         features, targets = self._training_rows()
@@ -82,7 +94,7 @@ class BaseloadForecaster:
                 ts = datetime.fromisoformat(str(row["interval_start"]).replace("Z", "+00:00")).astimezone(DEFAULT_TZ)
             except ValueError:
                 continue
-            kwh = float(row["baseload_kwh"])
+            kwh = self._target_kwh(row)
             if kwh <= 0:
                 continue
             key = (int(ts.weekday() >= 5), ts.hour, ts.minute // 15)

@@ -31,7 +31,11 @@ def builtin_plugin_modules() -> tuple[str, ...]:
     """
     root = Path(__file__).parent
     return tuple(
-        sorted(info.name for info in pkgutil.iter_modules([str(root)]) if info.ispkg)
+        sorted(
+            info.name
+            for info in pkgutil.iter_modules([str(root)])
+            if info.ispkg and not info.name.startswith("_")
+        )
     )
 
 

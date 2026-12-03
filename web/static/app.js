@@ -36,7 +36,7 @@ const state = {
   setup: {
     categories: [], plugins: [], models: [], step: "category",
     category: "", plugin: null, model: "", transport: "", values: {}, preview: null,
-    editingAdapterId: "", assetNames: {},
+    pumps: [], editingAdapterId: "", assetNames: {},
   },
 };
 
@@ -126,14 +126,16 @@ function hideLogin() { $("#loginModal").classList.add("hidden"); }
 
 function route() {
   const hash = (location.hash || "#overzicht").replace("#", "");
-  const allowed = ["overzicht", "planning", "kosten", "laden", "instellingen"];
+  const allowed = ["overzicht", "planning", "kosten", "laden", "warmtepomp", "instellingen"];
   state.tab = allowed.includes(hash) ? hash : "overzicht";
+  if (state.tab === "warmtepomp" && !hasHeatPump()) state.tab = "overzicht";
   $$(".nav-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === state.tab));
   $$(".tab-page").forEach((page) => page.classList.toggle("active", page.id === `tab-${state.tab}`));
   if (state.tab === "kosten") loadCosts();
   if (state.tab === "laden") loadSessions();
   if (state.tab === "instellingen") renderSettings();
   if (state.tab === "planning") { renderPlanSummary(); renderPlanTable(); drawFullPlan(); }
+  if (state.tab === "warmtepomp") loadHeatPump();
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
@@ -179,6 +181,7 @@ async function loadConfig() {
   state.wizardInterval = data.config.tariffs?.contract_type === "dynamic_hour" ? "60m" : "15m";
   state.wizardSourceChosen = Boolean(data.config.setup_completed);
   updateStrategyUI();
+  updateHeatPumpNav();
 }
 async function loadStatus() {
   state.status = await api("status");
@@ -317,7 +320,11 @@ function renderStatus(status) {
 
   if (thermal) {
     setCardValue("hpNow", num(hp));
-    $("#hpSub").textContent = thermal.on ? `actief · buffer ${num(thermal.buffer_temp_c, 0)} °C` : "stand-by";
+    const hpExtra = state.heatpump?.extra || {};
+    const hpParts = [thermal.on ? "actief" : "stand-by"];
+    if (hpExtra.cop !== undefined && hpExtra.cop !== null) hpParts.push(`COP ${num(hpExtra.cop, 1)}`);
+    if (thermal.buffer_temp_c !== undefined && thermal.buffer_temp_c !== null) hpParts.push(`buffer ${num(thermal.buffer_temp_c, 0)} °C`);
+    $("#hpSub").textContent = hpParts.join(" · ");
     $("#hpBar").style.width = `${pct(hp, 3000)}%`;
   } else {
     setCardValue("hpNow", "—");
@@ -360,6 +367,195 @@ function renderStatus(status) {
     $("#alertBanner").classList.remove("hidden");
   } else if (!warnings.length) {
     $("#alertBanner").classList.add("hidden");
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Warmtepomp                                                        */
+/* ------------------------------------------------------------------ */
+function hasHeatPump() {
+  return Boolean((state.config?.assets || []).some((asset) => asset.kind === "heat_pump"));
+}
+
+function updateHeatPumpNav() {
+  const button = $("#navWarmtepomp");
+  const present = hasHeatPump();
+  if (button) button.classList.toggle("hidden", !present);
+  if (!present && state.tab === "warmtepomp") location.hash = "overzicht";
+}
+
+async function loadHeatPump() {
+  try {
+    state.heatpump = await api("heatpump");
+  } catch (error) {
+    console.warn("Warmtepomp:", error);
+    state.heatpump = null;
+  }
+  renderHeatPump();
+  try { drawHeatPumpChart(); } catch (error) { console.error("Warmtepompgrafiek:", error); }
+  if (state.status) renderStatus(state.status);
+}
+
+function renderHeatPump() {
+  const data = state.heatpump;
+  if (!data) return;
+  const extra = data.extra || {};
+  const current = data.state || {};
+  const today = data.today || {};
+  const season = data.season || {};
+
+  const pill = $("#hpStatusPill");
+  if (pill) {
+    pill.textContent = extra.state || "onbekend";
+    const healthy = data.health === "online" || data.health === "degraded";
+    pill.className = `status-pill ${healthy ? "ok" : "warn"}`;
+  }
+  const updated = $("#hpUpdated");
+  if (updated) {
+    if (extra.measured_at) {
+      const age = extra.age_s === undefined || extra.age_s === null ? null : Math.round(Number(extra.age_s));
+      updated.textContent = `meting ${timeLabel(extra.measured_at)}${age !== null ? ` · ${age} s oud` : ""}`;
+    } else {
+      updated.textContent = data.health === "online" ? "wacht op eerste meting" : "geen meting";
+    }
+  }
+
+  setCardValue("hpElectric", `${num(current.power_w)} W`);
+  setCardValue("hpHeat", `${num(extra.power_out_w)} W`);
+  setCardValue("hpCop", num(extra.cop, 1));
+  setCardValue("hpSeasonCop", num(season.cop ?? extra.cop_seasonal, 2));
+  setCardValue("hpCost", euro(today.cost_eur || 0));
+
+  const rows = [
+    ["Aanvoer", extra.water_out_c, "°C"],
+    ["Retour", extra.water_in_c, "°C"],
+    ["Huis-in (CV)", extra.water_house_in_c, "°C"],
+    ["Buiten", extra.outdoor_temp_c, "°C"],
+    ["Kamer", extra.indoor_temp_c, "°C"],
+    ["Kamer-setpoint", extra.setpoint_c, "°C"],
+    ["Tapwater boven", extra.dhw_top_c, "°C"],
+    ["Tapwater onder", extra.dhw_bottom_c, "°C"],
+    ["Tapwater-setpoint", extra.dhw_setpoint_c, "°C"],
+    ["CV-flow", extra.ch_flow_m3h, "m³/h"],
+    ["Tapwaterflow", extra.dhw_flow_m3h, "m³/h"],
+  ].filter(([, value]) => value !== undefined && value !== null);
+  const tempBody = $("#hpTempTable tbody");
+  if (tempBody) {
+    tempBody.innerHTML = rows.length
+      ? rows.map(([label, value, unit]) => `<tr><td>${esc(label)}</td><td><strong>${num(value, 1)}</strong> ${esc(unit)}</td></tr>`).join("")
+      : `<tr><td colspan="2" class="empty">Nog geen temperaturen.</td></tr>`;
+  }
+
+  setCardValue("hpTodayKwh", `${num(today.electric_kwh, 2)} kWh`);
+  setCardValue("hpTodayHeat", `${num(today.heat_kwh, 1)} kWh`);
+  setCardValue("hpTodayCop", num(today.cop, 2));
+  setCardValue("hpTodayCost", euro(today.cost_eur || 0));
+  const modeNote = $("#hpModeNote");
+  if (modeNote) {
+    const parts = [];
+    if (season.electric_kwh !== undefined && season.electric_kwh !== null) {
+      parts.push(`levenslang ${num(season.electric_kwh, 1)} kWh elektrisch en ${num(season.heat_kwh, 1)} kWh warmte`);
+    }
+    if (extra.gas_boiler) parts.push("gasboiler actief; gasverbruik wordt niet gemeten");
+    modeNote.textContent = parts.join(" · ");
+  }
+
+  const tech = [
+    ["Status", extra.state || "—"],
+    ["Compressor", extra.compressor_pct !== undefined && extra.compressor_pct !== null ? `${num(extra.compressor_pct, 0)} %` : "—"],
+    ["Toerental", extra.rpm !== undefined && extra.rpm !== null ? `${num(extra.rpm)} rpm` : "—"],
+    ["CV-flow", extra.ch_flow_m3h !== undefined && extra.ch_flow_m3h !== null ? `${num(extra.ch_flow_m3h, 2)} m³/h` : "—"],
+    ["Model", extra.model || data.asset?.model || "—"],
+    ["Serienummer", extra.serial || "—"],
+    ["Firmware", extra.firmware || "—"],
+    ["Laatste meting", extra.measured_at ? timeLabel(extra.measured_at) : "—"],
+  ];
+  const techList = $("#hpTechList");
+  if (techList) techList.innerHTML = tech.map(([label, value]) => `<li><span>${esc(label)}</span><strong>${esc(value)}</strong></li>`).join("");
+
+  const warnBox = $("#hpWarnings");
+  if (warnBox) {
+    const warnings = data.warnings || [];
+    warnBox.innerHTML = warnings.map((warning) => `<div class="warning-item">${esc(warning)}</div>`).join("");
+  }
+}
+
+function drawHeatPumpChart() {
+  const canvas = $("#hpChart");
+  const setup = setupCanvas(canvas);
+  if (!setup) return;
+  const { ctx, width, height } = setup;
+  const series = state.heatpump?.series || { ts: [], power_w: [], cop: [] };
+  if (!series.ts || !series.ts.length) {
+    drawEmpty(ctx, width, height, "Nog geen metingen");
+    const emptySub = $("#hpChartSub");
+    if (emptySub) emptySub.textContent = "Laatste 24 uur";
+    return;
+  }
+  const pad = { left: 46, right: 40, top: 16, bottom: 24 };
+  const powerKw = series.power_w.map((value) => Number(value || 0) / 1000);
+  const pmax = Math.max(0.5, ...powerKw);
+  const cops = series.cop.map((value) => (value === null || value === undefined ? null : Number(value)));
+  const knownCops = cops.filter((value) => value !== null && Number.isFinite(value));
+  const cmax = Math.max(2, ...knownCops);
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+  const x = (index) => pad.left + (plotW * index) / (powerKw.length - 1 || 1);
+  const yPower = (value) => pad.top + plotH * (1 - clamp(value, 0, pmax) / pmax);
+  const yCop = (value) => pad.top + plotH * (1 - clamp(value, 0, cmax) / cmax);
+
+  ctx.clearRect(0, 0, width, height);
+  drawGrid(ctx, width, height, pad, 0, pmax, 4);
+
+  ctx.beginPath();
+  powerKw.forEach((value, index) => {
+    const px = x(index);
+    const py = yPower(value);
+    if (index === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  });
+  ctx.strokeStyle = cssVar("--blue");
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.lineTo(x(powerKw.length - 1), yPower(0));
+  ctx.lineTo(x(0), yPower(0));
+  ctx.closePath();
+  ctx.fillStyle = cssVar("--blue");
+  ctx.globalAlpha = 0.12;
+  ctx.fill();
+  ctx.globalAlpha = 1;
+
+  ctx.beginPath();
+  let started = false;
+  cops.forEach((value, index) => {
+    if (value === null || !Number.isFinite(value)) { started = false; return; }
+    const px = x(index);
+    const py = yCop(value);
+    if (!started) { ctx.moveTo(px, py); started = true; } else ctx.lineTo(px, py);
+  });
+  ctx.strokeStyle = cssVar("--amber");
+  ctx.lineWidth = 1.8;
+  ctx.setLineDash([4, 4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = cssVar("--muted-2");
+  ctx.font = "10px " + cssVar("--font");
+  ctx.textAlign = "left";
+  ctx.fillText("kW", 8, pad.top + 6);
+  ctx.textAlign = "right";
+  ctx.fillText("COP", width - 6, pad.top + 6);
+  ctx.fillText(cmax.toFixed(1), width - 6, yCop(cmax) + 3);
+  ctx.fillText("0", width - 6, height - pad.bottom);
+  ctx.textAlign = "center";
+  const step = Math.max(1, Math.ceil(series.ts.length / 6));
+  series.ts.forEach((ts, index) => {
+    if (index % step) return;
+    ctx.fillText(timeLabel(ts), x(index), height - 8);
+  });
+
+  const sub = $("#hpChartSub");
+  if (sub) {
+    sub.textContent = `${series.ts.length} metingen · ${timeLabel(series.ts[0])}–${timeLabel(series.ts[series.ts.length - 1])}`;
   }
 }
 
@@ -645,6 +841,7 @@ function drawCostChart(days) {
 function redrawCharts() {
   drawPriceChart(); drawPlanChart(); drawFullPlan();
   if (state.costs?.days) drawCostChart(state.costs.days);
+  if (state.heatpump) drawHeatPumpChart();
 }
 
 /* ------------------------------------------------------------------ */
@@ -1215,6 +1412,11 @@ const ADAPTER_FIELDS = {
     { key: "url", label: "Home Assistant-URL", type: "text" },
     { key: "token", label: "Langlevend token", type: "password" },
   ],
+  weheat: [
+    { key: "account", label: "Weheat-account", type: "text" },
+    { key: "poll_interval_s", label: "Pollinterval (s)", type: "number", step: "10" },
+    { key: "max_power_w", label: "Max. vermogen grafiek (W)", type: "number", step: "100" },
+  ],
   sg_ready: [
     { key: "relay_1_entity", label: "Relais 1-entiteit", type: "text" },
     { key: "relay_2_entity", label: "Relais 2-entiteit", type: "text" },
@@ -1469,7 +1671,7 @@ function collectConfig() {
       if (input.dataset.option === "entities") {
         try { value = JSON.parse(input.value); } catch { value = adapter.options?.entities || {}; }
       } else if (input.type === "number") value = value === "" ? null : Number(value);
-      else if (["port", "baudrate", "default_profile_a", "max_current_a", "phases", "unit_id", "max_charge_w", "poll_interval_s", "stale_after_s"].includes(input.dataset.option)) value = Number(value);
+      else if (["port", "baudrate", "default_profile_a", "max_current_a", "phases", "unit_id", "max_charge_w", "max_power_w", "poll_interval_s", "stale_after_s"].includes(input.dataset.option)) value = Number(value);
       if (!adapter.options) adapter.options = {};
       adapter.options[input.dataset.option] = value;
     });
@@ -1602,6 +1804,10 @@ function renderDeviceConnection() {
   const container = $("#deviceConnectionFields");
   if (!container || !setup.plugin) return;
   const plugin = setup.plugin;
+  if (plugin.setup?.mode === "account") {
+    renderAccountConnection(plugin);
+    return;
+  }
   const transports = plugin.transports || [];
   if (!setup.transport && transports.length) setup.transport = transports[0].id;
   const isHomeWizard = plugin.id === "homewizard_p1";
@@ -1648,6 +1854,121 @@ function renderDeviceConnection() {
   });
 }
 
+function pluginSetupOptions(setup, values) {
+  const options = {};
+  (setup.plugin?.setup?.fields || []).forEach((field) => {
+    if (field.secret) return;
+    if (values[field.key] !== undefined && values[field.key] !== null) options[field.key] = values[field.key];
+  });
+  if (values.heat_pump_id) options.heat_pump_id = values.heat_pump_id;
+  if (values.pump) options.pump = values.pump;
+  return { ...options, ...deyeSetupOptions(setup, values) };
+}
+
+function renderPreviewResult(result) {
+  const setup = state.setup;
+  const box = $("#devicePreview");
+  if (!box) return;
+  const valuesHtml = Object.entries(result.values || {}).map(([key, value]) =>
+    `<div><strong>${esc(num(value, 2))}</strong><span>${esc(key)}</span></div>`
+  ).join("");
+  const note = result.message ? `<p class="muted small">${esc(result.message)}</p>` : "";
+  box.innerHTML = `<strong>Verbinding OK · ${esc(result.model || setup.model)}</strong>${note}<div class="preview-values">${valuesHtml}</div>`;
+}
+
+function renderAccountConnection(plugin) {
+  const setup = state.setup;
+  const container = $("#deviceConnectionFields");
+  if (!container) return;
+  const fields = plugin.setup?.fields || [];
+  const inputs = fields.map((field) => {
+    const key = esc(field.key);
+    const value = field.secret ? "" : (setup.values[field.key] ?? field.default ?? "");
+    const type = field.type === "email" ? "email" : field.type === "password" ? "password" : field.type === "number" ? "number" : "text";
+    const placeholder = field.secret && setup.values.logged_in
+      ? "laat leeg om de bestaande login te houden"
+      : (field.placeholder || "");
+    const minimum = type === "number" && field.minimum !== undefined ? `min="${esc(field.minimum)}"` : "";
+    return `<label><span>${esc(field.label)}${field.required ? " *" : ""}</span><input type="${type}" id="deviceField-${key}" value="${esc(value)}" placeholder="${esc(placeholder)}" ${minimum} autocomplete="${esc(field.autocomplete || "off")}"></label>
+      ${field.help ? `<p class="muted small wide">${esc(field.help)}</p>` : ""}`;
+  }).join("");
+  const pumps = setup.pumps || [];
+  const pumpList = pumps.length
+    ? `<div class="wide pump-list"><span class="field-label">${esc(plugin.setup?.selection?.label || "Kies de warmtepomp")}</span>${pumps.map((pump) => `
+        <label class="check-line pump-option">
+          <input type="radio" name="devicePump" value="${esc(pump.id)}" ${setup.values.heat_pump_id === pump.id ? "checked" : ""}>
+          <span><strong>${esc(pump.name || pump.model)}</strong> · ${esc(pump.model)} · ${esc(pump.serial || "")} · ${esc(pump.state_label || "")}</span>
+        </label>`).join("")}</div>`
+    : "";
+  container.innerHTML = `
+    ${inputs}
+    <div class="wide account-action">
+      <button class="secondary-btn" type="button" id="deviceLoginBtn">${esc(plugin.setup?.action?.label || "Inloggen")}</button>
+      <span class="muted small" id="deviceLoginState">${setup.values.logged_in ? "Ingelogd; kies een pomp." : "Nog niet ingelogd."}</span>
+    </div>
+    ${pumpList}
+    <p class="muted small wide">Deze koppeling is alleen-lezen: KD Energy Control meet de pomp, maar kan hem niet aansturen.</p>
+  `;
+  $("#deviceLoginBtn")?.addEventListener("click", loginDeviceAccount);
+  $$('input[name="devicePump"]').forEach((input) => input.addEventListener("change", () => {
+    setup.values.heat_pump_id = input.value;
+    setup.values.pump = pumps.find((pump) => pump.id === input.value) || null;
+    renderDeviceReview();
+  }));
+}
+
+async function loginDeviceAccount() {
+  const setup = state.setup;
+  const account = $("#deviceField-account")?.value?.trim() || "";
+  const password = $("#deviceField-password")?.value || "";
+  const pollRaw = $("#deviceField-poll_interval_s")?.value;
+  const box = $("#devicePreview");
+  if (!account) { toast("Vul het Weheat-e-mailadres in.", "err"); return; }
+  if (!password) {
+    toast(setup.values.logged_in ? "Vul het wachtwoord in om opnieuw in te loggen." : "Vul het wachtwoord in.", "err");
+    return;
+  }
+  const button = $("#deviceLoginBtn");
+  if (button) button.disabled = true;
+  if (box) box.innerHTML = `<p class="muted">Inloggen bij Weheat…</p>`;
+  try {
+    const options = pluginSetupOptions(setup, {
+      ...setup.values,
+      account,
+      poll_interval_s: pollRaw === undefined || pollRaw === "" ? setup.values.poll_interval_s : Number(pollRaw),
+    });
+    if (password) options.password = password;
+    if (options.poll_interval_s !== undefined) setup.values.poll_interval_s = options.poll_interval_s;
+    const result = await api("setup/preview", {
+      method: "POST",
+      body: { plugin_id: setup.plugin.id, options },
+    });
+    if (!result.ok) {
+      if (box) box.innerHTML = `<p class="muted">${esc(result.message || "Inloggen mislukt.")}</p>`;
+      toast(result.message || "Inloggen mislukt.", "err", 7000);
+      return;
+    }
+    setup.pumps = result.pumps || [];
+    setup.preview = result;
+    setup.values.account = account;
+    setup.values.logged_in = true;
+    if (!setup.values.heat_pump_id && setup.pumps.length) {
+      setup.values.heat_pump_id = setup.pumps[0].id;
+      setup.values.pump = setup.pumps[0];
+    }
+    const passwordField = $("#deviceField-password");
+    if (passwordField) passwordField.value = "";
+    renderDeviceConnection();
+    renderDeviceReview();
+    renderPreviewResult(result);
+    toast("Ingelogd bij Weheat.", "ok", 4000);
+  } catch (error) {
+    if (box) box.innerHTML = `<p class="muted">${esc(error.message)}</p>`;
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 function optionalDeviceNumber(selector) {
   const raw = $(selector)?.value;
   if (raw === undefined || raw === "") return null;
@@ -1682,6 +2003,20 @@ function collectDeviceConnection() {
     setup.values.battery_max_soc_pct = optionalDeviceNumber("#deviceBatteryMaxSoc");
     setup.values.battery_reserve_soc_pct = optionalDeviceNumber("#deviceBatteryReserveSoc");
   }
+  (setup.plugin?.setup?.fields || []).forEach((field) => {
+    if (field.secret) return;
+    const input = $(`#deviceField-${field.key}`);
+    if (!input) return;
+    const raw = input.value;
+    setup.values[field.key] = field.type === "number"
+      ? (raw === "" ? (field.default ?? null) : Number(raw))
+      : raw.trim();
+  });
+  const checkedPump = document.querySelector('input[name="devicePump"]:checked');
+  if (checkedPump) {
+    setup.values.heat_pump_id = checkedPump.value;
+    setup.values.pump = (setup.pumps || []).find((pump) => pump.id === checkedPump.value) || null;
+  }
   return setup.values;
 }
 
@@ -1710,13 +2045,18 @@ function renderDeviceReview() {
   const plugin = setup.plugin;
   const model = (plugin?.models || []).find((item) => item.id === setup.model);
   const category = setup.categories.find((item) => item.id === setup.category);
+  const cloud = plugin?.connection === "cloud";
   container.innerHTML = `
     <div><span>Type</span><strong>${esc(category?.label || "—")}</strong></div>
     <div><span>Merk</span><strong>${esc(plugin?.name || "—")}</strong></div>
     <div><span>Model</span><strong>${esc(model?.name || model?.model || "—")}</strong></div>
-    <div><span>Verbinding</span><strong>${esc(setup.transport || "—")}</strong></div>
-    <div><span>Host</span><strong>${esc(setup.values.host || "—")}</strong></div>
-    <div><span>Modus</span><strong>${model?.read_only ? "Alleen lezen" : "Standaard"}</strong></div>
+    <div><span>Verbinding</span><strong>${esc(cloud ? "Cloud-account" : (setup.transport || "—"))}</strong></div>
+    ${cloud
+      ? `<div><span>Account</span><strong>${esc(setup.values.account || "—")}</strong></div>
+         <div><span>Warmtepomp</span><strong>${esc(setup.values.pump?.name || setup.values.pump?.model || (setup.values.heat_pump_id ? "gekoppeld" : "—"))}</strong></div>
+         <div><span>Pollinterval</span><strong>${esc(setup.values.poll_interval_s || 120)} s</strong></div>`
+      : `<div><span>Host</span><strong>${esc(setup.values.host || "—")}</strong></div>`}
+    <div><span>Modus</span><strong>${model?.read_only || cloud ? "Alleen lezen" : "Standaard"}</strong></div>
     ${plugin?.id === "deye" ? `
       <div><span>Batterij</span><strong>${setup.values.battery_capacity_kwh ? `${esc(setup.values.battery_capacity_kwh)} kWh` : "—"}</strong></div>
       <div><span>Netmeter</span><strong>${setup.values.ct_as_grid_meter ? "Deye CT" : "P1"}</strong></div>
@@ -1747,9 +2087,16 @@ async function selectDevicePlugin(plugin) {
   state.setup.models = plugin.models || [];
   state.setup.model = state.setup.models[0]?.id || "";
   state.setup.transport = plugin.transports?.[0]?.id || "";
+  state.setup.pumps = [];
+  state.setup.preview = null;
+  const accountDefaults = {};
+  if (plugin.setup?.mode === "account") {
+    (plugin.setup.fields || []).forEach((field) => { accountDefaults[field.key] = field.default ?? ""; });
+  }
   state.setup.values = {
-    port: plugin.transports?.[0]?.default_port || 502,
+    port: plugin.connection === "cloud" ? 0 : (plugin.transports?.[0]?.default_port || 502),
     api_version: "1",
+    ...accountDefaults,
     ...(plugin.id === "deye" ? {
       unit_id: 1,
       logger_serial: 0,
@@ -1783,9 +2130,12 @@ async function openDeviceEdit(adapterId) {
     const transport = adapter.type === "homewizard_p1"
       ? (options.api_version === "1" ? "v1" : "v2")
       : (options.transport || transports[0]?.id || "");
-    const defaultPort = adapter.type === "deye"
-      ? (transport === "solarman_v5" ? 8899 : 502)
-      : (adapter.type === "homewizard_p1" ? (options.api_version === "1" ? 80 : 443) : 502);
+    const cloudPlugin = plugin.connection === "cloud";
+    const defaultPort = cloudPlugin
+      ? 0
+      : (adapter.type === "deye"
+        ? (transport === "solarman_v5" ? 8899 : 502)
+        : (adapter.type === "homewizard_p1" ? (options.api_version === "1" ? 80 : 443) : 502));
     const assets = (state.config.assets || []).filter((asset) => asset.adapter === adapterId);
     state.setup.editingAdapterId = adapterId;
     state.setup.plugin = plugin;
@@ -1793,6 +2143,8 @@ async function openDeviceEdit(adapterId) {
     state.setup.model = model;
     state.setup.category = plugin.categories?.[0] || "hybrid_inverter";
     state.setup.transport = transport;
+    state.setup.pumps = [];
+    state.setup.preview = null;
     state.setup.values = {
       host: options.host || "",
       port: options.port || defaultPort,
@@ -1804,6 +2156,13 @@ async function openDeviceEdit(adapterId) {
       token: options.token || "",
       api_version: options.api_version || "2",
       enabled: adapter.enabled !== false,
+      ...(cloudPlugin ? {
+        account: options.account || "",
+        poll_interval_s: options.poll_interval_s || 120,
+        heat_pump_id: options.heat_pump_id || "",
+        pump: options.pump || null,
+        logged_in: Boolean(options.heat_pump_id),
+      } : {}),
       ...(adapter.type === "deye" ? {
         logger_serial: options.logger_serial || 0,
         ct_as_grid_meter: Boolean(options.ct_as_grid_meter),
@@ -1825,6 +2184,14 @@ async function openDeviceEdit(adapterId) {
 
 async function previewDevice() {
   const setup = state.setup;
+  if (setup.plugin?.setup?.mode === "account") {
+    if (!setup.values.logged_in || !setup.preview) {
+      toast("Log eerst in bij Weheat.", "err");
+      return;
+    }
+    renderPreviewResult(setup.preview);
+    return;
+  }
   const values = collectDeviceConnection();
   const box = $("#devicePreview");
   box.innerHTML = `<p class="muted">Verbinden…</p>`;
@@ -1844,25 +2211,31 @@ async function previewDevice() {
         stopbits: values.stopbits,
         token: values.token,
         api_version: values.api_version,
-        options: deyeSetupOptions(setup, values),
+        options: pluginSetupOptions(setup, values),
       },
     });
     if (!result.ok) {
       box.innerHTML = `<p class="muted">${esc(result.message || "Geen preview beschikbaar.")}</p>`;
       return;
     }
-    const valuesHtml = Object.entries(result.values || {}).map(([key, value]) =>
-      `<div><strong>${esc(num(value, 2))}</strong><span>${esc(key)}</span></div>`
-    ).join("");
-    const note = result.message ? `<p class="muted small">${esc(result.message)}</p>` : "";
-    box.innerHTML = `<strong>Verbinding OK · ${esc(result.model || setup.model)}</strong>${note}<div class="preview-values">${valuesHtml}</div>`;
+    renderPreviewResult(result);
   } catch (error) { box.innerHTML = `<p class="muted">${esc(error.message)}</p>`; }
 }
 
 async function saveDevice() {
   const setup = state.setup;
   const values = collectDeviceConnection();
-  if (values.transport === "rs485" ? !values.device : !values.host) {
+  const cloud = setup.plugin?.connection === "cloud";
+  if (cloud) {
+    if (!values.account) {
+      toast("Vul het Weheat-e-mailadres in.", "err");
+      return;
+    }
+    if (!values.heat_pump_id) {
+      toast("Log in bij Weheat en kies een warmtepomp.", "err", 7000);
+      return;
+    }
+  } else if (values.transport === "rs485" ? !values.device : !values.host) {
     toast(values.transport === "rs485" ? "Vul een seriële poort in." : "Vul een IP-adres of host in.", "err");
     return;
   }
@@ -1918,7 +2291,7 @@ async function saveDevice() {
         api_version: values.api_version,
         enabled: values.enabled !== false,
         asset_names: state.setup.assetNames || {},
-        options: deyeSetupOptions(setup, values),
+        options: pluginSetupOptions(setup, values),
       },
     });
     toast(editing ? "Apparaat bijgewerkt; de adapter start direct." : `Apparaat toegevoegd als ${result.adapter_id}; de adapter start direct.`, "ok", 7000);
@@ -1928,6 +2301,8 @@ async function saveDevice() {
     state.setup.step = "category";
     state.setup.plugin = null;
     state.setup.values = {};
+    state.setup.pumps = [];
+    state.setup.preview = null;
     state.setup.editingAdapterId = "";
     state.setup.assetNames = {};
     renderDeviceWizard();
@@ -2373,6 +2748,8 @@ async function boot() {
     try { await fn(); } catch (error) { console.error(label, error); }
   }
   state.lastRefresh = Date.now();
+  updateHeatPumpNav();
+  if (hasHeatPump()) await loadHeatPump();
   try { renderSettings(); } catch (error) { console.error("Instellingen:", error); }
   route();
   if (state.config && !state.config.setup_completed) {
@@ -2386,6 +2763,7 @@ async function boot() {
       const age = Date.now() - state.lastRefresh;
       if (age > 60_000) { await loadPrices(); await loadPlan(); state.lastRefresh = Date.now(); }
       if (state.tab === "kosten" && age > 55_000) await loadCosts();
+      if (state.tab === "warmtepomp") await loadHeatPump();
     } catch (error) { console.warn(error); }
   }, 5_000);
 }

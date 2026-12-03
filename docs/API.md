@@ -102,6 +102,18 @@ Toegestane acties: `set_power`, `set_current`, `set_on_off`, `set_charging_profi
 `set_soc_target`, `set_phase_mode`, `curtail`, `sg_ready`, `noop`. De adapter bepaalt of
 de actie fysiek wordt toegepast.
 
+## Warmtepomp
+
+| Methode | Pad | Omschrijving |
+|---|---|---|
+| GET | `/api/heatpump` | Actuele warmtepomp, dag- en seizoenscijfers en een 24-uursreeks. |
+
+Het antwoord bevat `asset`, `state`, `extra` (het gedeelde
+warmtepomp-vocabulaire), `health`, `read_only`, `today` (kWh, warmte, kosten en
+dag-COP uit het grootboek), `season` (levenslange totalen), `series` (tijd,
+vermogen en COP, gedownsampled naar maximaal 480 punten) en `warnings`. Zonder
+warmtepomp-asset is `asset` `null` en zijn de reeksen leeg.
+
 ## Grootboek en kosten
 
 | Methode | Pad | Omschrijving |

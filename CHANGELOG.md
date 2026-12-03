@@ -3,6 +3,37 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.30.0] — 2026-12-03
+
+### Toegevoegd
+
+- **Weheat-warmtepomp-plugin** (alleen lezen): Blackbird P80/P60, Sparrow P60,
+  Flint P40 en toekomstige modellen via de Weheat-cloud-API. Vermogen, COP
+  (actueel en seizoen), temperaturen, flows, compressorpercentage,
+  bedrijfsstatus en energietotalen; `heat_pump_kwh` en kosten in het grootboek.
+- **Warmtepomppaneel** met KPI's, temperaturen, dag- en seizoenscijfers en een
+  24-uursgrafiek; de kaart op het overzicht toont nu ook COP.
+- **Generieke accountwizard**: cloudplugins beschrijven hun velden, loginactie
+  en apparaatkeuze in `manifest.setup`; de frontend rendert die zonder
+  plugin-specifieke branch. `manifest.connection` bepaalt of een host nodig is.
+- **Gedeelde bouwstenen** in `hems/plugins/_common/` (COP, flow, statuslabels,
+  tokenbestand met mode `0600`). De registry slaat `_`-mappen over.
+- `GET /api/heatpump` voor het paneel: actuele staat, dag- en seizoenscijfers en
+  een 24-uursreeks.
+- Tests voor parsing, model-agnostische degradatie, tokenverversing, 401-retry,
+  429, setup zonder host, geheimstriping en de warmtepomp-API.
+
+### Gewijzigd
+
+- `ThermalState` wordt gevuld zodra een `HEAT_PUMP`-asset bestaat, ook als
+  `heat_pump.enabled` uit staat. Meten staat daarmee los van besturen.
+- De optimizer plant een warmtepomp alleen nog als het asset `SET_ON_OFF` heeft;
+  de dead-man stuurt alleen `SG_READY` bij een passende capability.
+- Een alleen-lezen warmtepomp telt mee in de baseload-forecast, zodat de MPC
+  niet plant alsof ze niets verbruikt.
+- Weheat-accountgegevens komen uitsluitend uit de wizard; het wachtwoord wordt
+  nooit opgeslagen, tokens staan in `data/weheat-<adapter>.json`.
+
 ## [1.29.9] — 2026-12-02
 
 ### Gewijzigd

@@ -12,6 +12,7 @@ from ..config import HemsConfig
 from ..core.domain import (
     AssetKind,
     AssetState,
+    Capability,
     CommandAction,
     CommandResult,
     ControlCommand,
@@ -166,7 +167,14 @@ class AdapterManager:
                     created_at=now,
                 )
             )
-        if self.config.heat_pump.enabled:
+        hp_asset = next(
+            (asset for asset in self.config.assets if asset.id == self.config.heat_pump.asset_id),
+            None,
+        )
+        hp_caps = set(hp_asset.capabilities) if hp_asset is not None else set()
+        if self.config.heat_pump.enabled and (
+            Capability.SG_READY in hp_caps or Capability.SET_ON_OFF in hp_caps
+        ):
             commands.append(
                 ControlCommand(
                     asset_id=self.config.heat_pump.asset_id,
