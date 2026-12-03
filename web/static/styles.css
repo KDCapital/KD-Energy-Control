@@ -649,3 +649,22 @@ canvas { width: 100%; display: block; }
 .vehicle-card > div:first-child { display: flex; flex-direction: column; gap: 3px; }
 .vehicle-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .compact-select { max-width: 190px; }
+
+
+/* ---------- Apparaten per tab ---------- */
+.device-section-head { margin-top: 22px; }
+.device-card-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.device-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+.device-card > div:first-child { display: flex; flex-direction: column; gap: 2px; }
+.device-card > div:first-child span { color: var(--muted-2); font-size: 11px; }
+.device-card-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.device-wizard-slot:empty { display: none; }

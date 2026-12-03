@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.46.0] — 2026-12-03
+
+### Gewijzigd
+
+- **Apparaten toevoegen per tab** in plaats van via een aparte
+  Apparaten & adapters-ingang: netmeter/slimme stekkers onder Algemeen,
+  accu/omvormer onder Batterij, laadpaal onder EV-laden, warmtepomp onder
+  Warmtepomp en PV-omvormers zonder accu onder de nieuwe tab **PV**.
+- Elke tab gebruikt dezelfde “huidige setup”-kaart en wizard als Contract &
+  tarief: de categoriestap vervalt en de wizard opent direct bij merk/verbinding.
+- **Apparaten & adapters** staat niet meer in het menu; handmatige adapters en
+  ruwe diagnostiek zijn bereikbaar via **Geavanceerd** onder Algemeen.
+- PV met een accu hoort onder **Batterij**; dat staat ook als uitleg in de PV-tab.
+
 ## [1.45.1] — 2026-12-03
 
 ### Opgelost

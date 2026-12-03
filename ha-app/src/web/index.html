@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.45.1">
-  <script src="static/app.js?v=1.45.1" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.46.0">
+  <script src="static/app.js?v=1.46.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -385,9 +385,10 @@
           <button data-settings="batterij">Batterij</button>
           <button data-settings="ev">EV-laden</button>
           <button data-settings="auto">Auto's</button>
+          <button data-settings="warmtepomp">Warmtepomp</button>
           <button data-settings="optimizer">Optimizer</button>
           <button data-settings="voorspelling">Voorspelling</button>
-          <button data-settings="adapters">Apparaten &amp; adapters</button>
+          <button data-settings="pv">PV</button>
           <button data-settings="declaratie">Laadvergoeding &amp; ERE</button>
         </nav>
         <form class="settings-form" id="configForm">
@@ -403,9 +404,19 @@
               <label class="check-line"><input type="checkbox" data-config="optimizer.dry_run"><span>Dry-run (alleen plannen, niet schakelen)</span></label>
               <label class="check-line"><input type="checkbox" data-config="optimizer.allow_curtailment"><span>Curtailment van zonnepanelen toestaan</span></label>
             </div>
-          </section>
-
-          <section class="settings-section" data-section="tarief">
+          
+<div class="panel-head device-section-head">
+              <div><h3>Apparaten</h3><p>P1-/netmeter en slimme stekkers.</p></div>
+              <div class="head-actions"><button class="secondary-btn" type="button" data-add-device="grid_meter" data-device-section="algemeen">Netmeter toevoegen</button><button class="secondary-btn" type="button" data-add-device="smart_plug" data-device-section="algemeen">Slimme stekker</button></div>
+            </div>
+            <div id="deviceCards-algemeen" class="device-card-list"></div>
+            <div data-device-wizard-slot="algemeen" class="device-wizard-slot"></div>
+            <details class="advanced-config">
+              <summary>Geavanceerd: apparaten &amp; adapters</summary>
+              <p class="form-note">Handmatige adapters, ruwe diagnostiek en netwerkdetectie. Voor normaal gebruik voeg je apparaten via de tabs hierboven toe.</p>
+              <button class="secondary-btn" type="button" id="openAdvancedAdapters">Open geavanceerd adapterbeheer</button>
+            </details>
+          </section><section class="settings-section" data-section="tarief">
             <div class="setup-head">
               <div>
                 <h2>Contract en Nederlandse tarieven</h2>
@@ -523,9 +534,14 @@
             </div>
             <p class="form-note">Het dynamische laaddoel dekt de duurste aaneengesloten periode (standaard 4 uur) op basis van de actuele forecast. De warmtepomp wordt automatisch meegenomen als hij actief is; de EV alleen als je die hierboven aanvinkt. Het doel wordt elke MPC-run opnieuw berekend.</p>
             <p class="form-note">Net-naar-net arbitrage is zonder vrijstelling fiscaal ongunstig: energiebelasting en btw zijn niet terugvorderbaar. De optimizer laadt alleen van het net als beide vinkjes aan staan.</p>
-          </section>
-
-          <section class="settings-section" data-section="ev">
+          
+<div class="panel-head device-section-head">
+              <div><h3>Apparaten</h3><p>Thuisbatterij of hybride omvormer met accu.</p></div>
+              <button class="secondary-btn" type="button" data-add-device="hybrid_inverter" data-device-section="batterij">Accu/omvormer toevoegen</button>
+            </div>
+            <div id="deviceCards-batterij" class="device-card-list"></div>
+            <div data-device-wizard-slot="batterij" class="device-wizard-slot"></div>
+          </section><section class="settings-section" data-section="ev">
             <h2>EV-laadpaal</h2>
             <div class="form-grid">
               <label class="check-line"><input type="checkbox" data-config="ev.enabled"><span>EV-laden aansturen</span></label>
@@ -537,9 +553,14 @@
               <label><span>Laadrendement</span><input type="number" step="0.01" data-config="ev.charge_efficiency"></label>
               <label><span>PV-prioriteit</span><select data-config="ev.pv_priority"><option value="ev_first">EV eerst</option><option value="battery_first">Accu eerst</option></select></label>
             </div>
-          </section>
-
-          <section class="settings-section" data-section="auto">
+          
+<div class="panel-head device-section-head">
+              <div><h3>Laadpaal</h3><p>Voeg de laadpaal toe of wijzig de koppeling.</p></div>
+              <button class="secondary-btn" type="button" data-add-device="ev_charger" data-device-section="ev">Laadpaal toevoegen</button>
+            </div>
+            <div id="deviceCards-ev" class="device-card-list"></div>
+            <div data-device-wizard-slot="ev" class="device-wizard-slot"></div>
+          </section><section class="settings-section" data-section="auto">
             <div class="panel-head">
               <div><p class="eyebrow">Auto's</p><h2>Auto-profielen</h2><p class="form-note">Per auto: capaciteit, doel-SoC, HA-entiteiten en een weekschema met vertrektijden.</p></div>
               <button class="primary-btn" type="button" id="vehicleAddBtn">Auto toevoegen</button>
@@ -602,7 +623,17 @@
             </div>
           </section>
 
-          <section class="settings-section" data-section="optimizer">
+                    <section class="settings-section" data-section="warmtepomp">
+            <div class="panel-head"><div><p class="eyebrow">Warmtepomp</p><h2>Warmtepomp</h2><p class="form-note">Koppel een warmtepomp of SG-Ready-aansturing.</p></div></div>
+            <div class="panel-head device-section-head">
+              <div><h3>Apparaten</h3><p>Warmtepomp of SG-Ready-koppeling.</p></div>
+              <button class="secondary-btn" type="button" data-add-device="heat_pump" data-device-section="warmtepomp">Warmtepomp toevoegen</button>
+            </div>
+            <div id="deviceCards-warmtepomp" class="device-card-list"></div>
+            <div data-device-wizard-slot="warmtepomp" class="device-wizard-slot"></div>
+          </section>
+
+<section class="settings-section" data-section="optimizer">
             <h2>MPC en MILP</h2>
             <div class="form-grid">
               <label><span>Standaardstrategie</span><select data-config="optimizer.strategy"><option value="cost_minimization">Kostenminimalisatie</option><option value="max_self_consumption">Maximale zelfconsumptie</option><option value="peak_guard">Piekbewaking</option><option value="comfort">Comfort</option></select></label>
@@ -632,10 +663,21 @@
             </div>
           </section>
 
-          <section class="settings-section" data-section="adapters">
+                    <section class="settings-section" data-section="pv">
+            <div class="panel-head"><div><p class="eyebrow">PV</p><h2>PV zonder accu</h2><p class="form-note">Gebruik deze tab alleen voor een PV-omvormer zonder batterij. Heeft de omvormer wel een accu, voeg hem dan toe onder <strong>Batterij</strong>.</p></div></div>
+            <div class="panel-head device-section-head">
+              <div><h3>Apparaten</h3><p>PV-omvormer zonder batterij.</p></div>
+              <button class="secondary-btn" type="button" data-add-device="pv_inverter" data-device-section="pv">PV-omvormer toevoegen</button>
+            </div>
+            <div id="deviceCards-pv" class="device-card-list"></div>
+            <div data-device-wizard-slot="pv" class="device-wizard-slot"></div>
+          </section>
+
+<section class="settings-section" data-section="adapters">
             <h2>Apparaten en adapters</h2>
             <p class="form-note">Kies een apparaattype, merk en model. De configuratie wordt daarna voor je ingevuld en direct gestart.</p>
 
+            <div data-device-wizard-slot="adapters" class="device-wizard-slot"></div>
             <div class="wizard device-wizard" id="deviceWizard">
               <div class="setup-head">
                 <div>

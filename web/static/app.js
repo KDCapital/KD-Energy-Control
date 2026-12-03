@@ -39,7 +39,7 @@ const state = {
   compensationEditing: false,
   setup: {
     categories: [], plugins: [], models: [], step: "category",
-    category: "", plugin: null, model: "", transport: "", values: {}, preview: null,
+    category: "", categoryLocked: false, plugin: null, model: "", transport: "", values: {}, preview: null,
     pumps: [], devices: [], discovered: null, editingAdapterId: "", assetNames: {},
   },
 };
@@ -1587,6 +1587,7 @@ function initWizard() {
 
 function renderSettings() {
   renderVehicles();
+  renderDeviceSections();
   if (!state.config) return;
   fillConfigInputs();
   renderAdapterForms();
@@ -1660,6 +1661,83 @@ const ADAPTER_FIELDS = {
     { key: "relay_2_entity", label: "Relais 2-entiteit", type: "text" },
   ],
 };
+const ADAPTER_SECTION_TYPES = {
+  algemeen: ["homewizard_p1", "dsmr_p1"],
+  batterij: ["deye"],
+  ev: ["raedian", "alfen", "ocpp"],
+  warmtepomp: ["weheat", "sg_ready"],
+  pv: ["modbus"],
+};
+
+function deviceSectionForType(type) {
+  return Object.entries(ADAPTER_SECTION_TYPES).find(([, types]) => types.includes(type))?.[0] || "adapters";
+}
+
+function moveDeviceWizard(sectionId) {
+  const wizard = $("#deviceWizard");
+  const slot = document.querySelector(`[data-device-wizard-slot="${sectionId}"]`);
+  if (!wizard || !slot) return;
+  slot.appendChild(wizard);
+}
+
+function renderDeviceSections() {
+  if (!state.config) return;
+  const adapters = state.config.adapters || [];
+  Object.keys(ADAPTER_SECTION_TYPES).forEach((sectionId) => {
+    const box = $(`#deviceCards-${sectionId}`);
+    if (!box) return;
+    const types = ADAPTER_SECTION_TYPES[sectionId] || [];
+    const items = adapters.filter((adapter) => types.includes(adapter.type));
+    box.innerHTML = items.length
+      ? items.map((adapter) => {
+          const assets = (state.config.assets || []).filter((asset) => asset.adapter === adapter.id);
+          return `<div class="device-card">
+            <div><strong>${esc(adapter.id)}</strong><span>${esc(adapter.type)} · ${adapter.enabled ? "actief" : "uit"}</span><span>${assets.length} apparaat/apparaten</span></div>
+            <div class="device-card-actions">
+              <button class="secondary-btn" type="button" data-edit-adapter="${esc(adapter.id)}">Wijzig setup</button>
+              <button class="secondary-btn" type="button" data-diagnostics="${esc(adapter.id)}">Diagnose</button>
+              <button class="danger-btn" type="button" data-delete-adapter="${esc(adapter.id)}">Verwijderen</button>
+            </div>
+          </div>`;
+        }).join("")
+      : `<p class="muted">Nog geen apparaat in deze categorie.</p>`;
+  });
+  $$("#deviceCards-algemeen [data-edit-adapter], #deviceCards-batterij [data-edit-adapter], #deviceCards-ev [data-edit-adapter], #deviceCards-warmtepomp [data-edit-adapter], #deviceCards-pv [data-edit-adapter]").forEach((button) => {
+    button.addEventListener("click", () => openDeviceEdit(button.dataset.editAdapter));
+  });
+  $$("#deviceCards-algemeen [data-diagnostics], #deviceCards-batterij [data-diagnostics], #deviceCards-ev [data-diagnostics], #deviceCards-warmtepomp [data-diagnostics], #deviceCards-pv [data-diagnostics]").forEach((button) => {
+    button.addEventListener("click", () => openDiagnostics(button.dataset.diagnostics));
+  });
+  $$("#deviceCards-algemeen [data-delete-adapter], #deviceCards-batterij [data-delete-adapter], #deviceCards-ev [data-delete-adapter], #deviceCards-warmtepomp [data-delete-adapter], #deviceCards-pv [data-delete-adapter]").forEach((button) => {
+    button.addEventListener("click", () => deleteAdapter(button.dataset.deleteAdapter));
+  });
+}
+
+function openDeviceSetup(category, sectionId) {
+  state.setup.category = category;
+  state.setup.categoryLocked = true;
+  state.setup.plugin = null;
+  state.setup.values = {};
+  state.setup.preview = null;
+  state.setup.pumps = [];
+  state.setup.devices = [];
+  state.setup.discovered = null;
+  state.setup.editingAdapterId = "";
+  state.setup.assetNames = {};
+  state.setup.step = "brand";
+  moveDeviceWizard(sectionId);
+  $("#deviceWizard")?.classList.remove("hidden");
+  loadDeviceBrands();
+}
+
+async function openAdvancedAdapters() {
+  state.setup.categoryLocked = false;
+  state.setup.step = "category";
+  moveDeviceWizard("adapters");
+  showSettingsSection("adapters");
+  await loadDeviceSetup();
+}
+
 function renderAdapterForms() {
   const container = $("#adapterForms");
   if (!state.config) return;
@@ -1991,17 +2069,21 @@ async function saveConfig(event, options = {}) {
   }
 }
 function deviceSteps() {
-  return state.setup.skipModel
+  const steps = state.setup.skipModel
     ? ["category", "brand", "connection", "review"]
     : ["category", "brand", "model", "connection", "review"];
+  return state.setup.categoryLocked ? steps.filter((step) => step !== "category") : steps;
 }
 
 async function loadDeviceSetup() {
   try {
     const data = await api("setup/categories");
     state.setup.categories = data.categories || [];
-    if (!state.setup.category && state.setup.categories.length) {
+    if (!state.setup.categoryLocked && !state.setup.category && state.setup.categories.length) {
       state.setup.category = state.setup.categories[0].id;
+    }
+    if (state.setup.categoryLocked && state.setup.step === "category") {
+      state.setup.step = "brand";
     }
     state.setup.error = "";
     renderDeviceWizard();
@@ -2023,6 +2105,7 @@ function renderDeviceWizard() {
   if (badge) badge.textContent = setup.editingAdapterId ? "Bewerken" : `Stap ${Math.max(1, deviceStepIndex() + 1)}`;
   const saveButton = $("#deviceSaveBtn");
   if (saveButton) saveButton.textContent = setup.editingAdapterId ? "Wijzigingen opslaan" : "Apparaat toevoegen";
+  if (setup.categoryLocked && setup.step === "category") setup.step = "brand";
   $$("#deviceWizard [data-device-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.devicePanel === setup.step));
   $$("#deviceWizard [data-device-indicator]").forEach((item) => {
     const steps = deviceSteps();
@@ -2490,6 +2573,8 @@ async function openDeviceEdit(adapterId) {
     state.setup.models = models;
     state.setup.model = model;
     state.setup.category = plugin.categories?.[0] || "hybrid_inverter";
+    state.setup.categoryLocked = true;
+    moveDeviceWizard(deviceSectionForType(adapter.type));
     state.setup.transport = transport;
     state.setup.pumps = [];
     state.setup.preview = null;
@@ -2653,6 +2738,7 @@ async function saveDevice() {
     await loadDiscovery();
     renderSettings();
     state.setup.step = "category";
+    state.setup.categoryLocked = false;
     state.setup.plugin = null;
     state.setup.values = {};
     state.setup.pumps = [];
@@ -2661,6 +2747,7 @@ async function saveDevice() {
     state.setup.discovered = null;
     state.setup.editingAdapterId = "";
     state.setup.assetNames = {};
+    $("#deviceWizard")?.classList.add("hidden");
     renderDeviceWizard();
   } catch (error) { toast(error.message, "err", 7000); }
   finally { if (button) button.disabled = false; }
@@ -3209,6 +3296,8 @@ function initSettings() {
   $$("#settingsNav button").forEach((button) => button.addEventListener("click", () => showSettingsSection(button.dataset.settings)));
   $("#configForm").addEventListener("submit", saveConfig);
   $("#saveConfigBtn").addEventListener("click", saveConfig);
+  $$("#configForm [data-add-device]").forEach((button) => button.addEventListener("click", () => openDeviceSetup(button.dataset.addDevice, button.dataset.deviceSection)));
+  $("#openAdvancedAdapters")?.addEventListener("click", openAdvancedAdapters);
   $("#vehicleAddBtn")?.addEventListener("click", () => openVehicleWizard());
   $("#vehicleSaveBtn")?.addEventListener("click", saveVehicle);
   $$("#vehicleWizard [data-vehicle-next]").forEach((button) => button.addEventListener("click", () => { collectVehicleStep(); state.vehicleStep = Math.min(4, state.vehicleStep + 1); renderVehicleWizard(); }));
@@ -3246,6 +3335,10 @@ function initSettings() {
     if (back) {
       let target = back.dataset.deviceBack;
       if (target === "model" && state.setup.skipModel) target = "brand";
+      if (target === "category" && state.setup.categoryLocked) {
+        $("#deviceWizard")?.classList.add("hidden");
+        return;
+      }
       state.setup.step = target;
       renderDeviceWizard();
     }
