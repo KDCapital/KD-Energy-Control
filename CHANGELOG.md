@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.54.0] — 2026-12-03
+
+### Verwijderd
+
+- De tijdelijke **testzekering/Testgrens**-functie is verwijderd; de fysieke
+  zekering en veiligheidslaag blijven zoals ze waren.
+
+### Toegevoegd
+
+- **Test 12 kW (30 s)** in de Deye-diagnostiek. De omvormer laadt 30 seconden
+  met het aangevraagde vermogen (tot 12 kW, begrensd door het Deye-maximum en
+  de SOC-grenzen), ook wanneer Remote Mode/batterijbesturing actief is. Daarna
+  wordt het setpoint weer op 0 gezet; de veiligheidslaag blijft actief.
+
 ## [1.52.1] — 2026-12-03
 
 ### Toegevoegd

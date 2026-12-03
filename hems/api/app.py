@@ -179,12 +179,13 @@ class DeyeTestRequest(BaseModel):
         "cycle",
         "hold",
         "charge",
+        "charge_high",
         "discharge",
         "watchdog",
         "ramp_charge",
         "ramp_discharge",
     ]
-    power_w: float = Field(default=300.0, ge=0.0, le=3000.0)
+    power_w: float = Field(default=300.0, ge=0.0, le=12000.0)
     duration_s: float = Field(default=20.0, ge=2.0, le=60.0)
     settle_s: float = Field(default=10.0, ge=0.0, le=30.0)
     confirm: bool = False
@@ -1099,6 +1100,11 @@ def create_app(
                 if not callable(handler):
                     raise HTTPException(status_code=400, detail="Deze adapter ondersteunt de watchdogtest niet")
                 result = await handler(body.duration_s)
+            elif body.action == "charge_high":
+                handler = getattr(adapter, "run_high_charge_test", None)
+                if not callable(handler):
+                    raise HTTPException(status_code=400, detail="Deze adapter ondersteunt de 12 kW-test niet")
+                result = await handler(body.power_w, body.duration_s, body.settle_s)
             elif body.action in {"ramp_charge", "ramp_discharge"}:
                 handler = getattr(adapter, "run_ramp_test", None)
                 if not callable(handler):

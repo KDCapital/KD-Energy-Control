@@ -829,6 +829,81 @@ class DeyeAdapter(Adapter):
             decoded["grid_relay"] = float(raw[552])
         return decoded
 
+    async def run_high_charge_test(
+        self,
+        power_w: float = 12000.0,
+        duration_s: float = 30.0,
+        settle_s: float = 2.0,
+    ) -> dict[str, Any]:
+        """Laat de omvormer kort met hoog vermogen laden, ook in Remote Mode."""
+        if self._identity is None or self._profile is None:
+            raise ValueError("Deye-identiteit of profiel is nog niet geladen")
+        if self._profile.control is None:
+            raise ValueError("Dit Deye-profiel ondersteunt geen Remote Mode")
+        if self._last_ok is None:
+            raise ValueError("Deye heeft nog geen telemetrie gelezen")
+        async with self._test_lock:
+            identity = self._identity
+            if identity.control_ready is not True:
+                raise ValueError("Remote Mode niet gereed: netrelais open/onbekend")
+            fresh = await self._read_values_once()
+            if fresh:
+                self._values = fresh
+            soc = self._values.get("battery_soc")
+            if soc is None or not 10.0 <= float(soc) <= 95.0:
+                raise ValueError(f"Batterij-SOC {soc} buiten 10-95%; test geweigerd")
+            power = max(50.0, min(float(power_w), 12000.0))
+            duration = max(2.0, min(float(duration_s), 60.0))
+            settle = max(0.0, min(float(settle_s), 10.0))
+            controller = self._controller
+            temporary = controller is None or not controller.available
+            if temporary and self.control_enabled:
+                raise ValueError("Remote Mode is ingeschakeld maar de controller is niet beschikbaar")
+            if temporary:
+                controller = DeyeRemoteController(
+                    transport=self._transport,
+                    lock=self._io_lock,
+                    identity=identity,
+                    profile=self._profile,
+                    options=self.options,
+                    values=lambda: self._values,
+                    control_enabled=True,
+                )
+                await controller.start()
+            if controller is None:
+                raise ValueError("Deye-controller kon niet worden gestart")
+            result: dict[str, Any] = {
+                "ok": False,
+                "requested_w": power,
+                "duration_s": duration,
+                "soc_pct": float(soc),
+                "applied_w": 0.0,
+                "message": "",
+            }
+            try:
+                await controller.set_power(0, reason="Deye 12 kW-test hold")
+                await asyncio.sleep(settle)
+                outcome = await controller.set_power(
+                    power,
+                    reason="Deye 12 kW-test laden",
+                    respect_charge_limiter=False,
+                )
+                result["applied_w"] = round(float(outcome.applied_w or 0.0), 1)
+                result["message"] = outcome.message
+                await asyncio.sleep(duration)
+                fresh = await self._read_values_once()
+                if fresh:
+                    self._values = fresh
+                result["measured_w"] = round(float(self._values.get("battery_power", 0.0) or 0.0), 1)
+                result["ok"] = bool(outcome.ok)
+            finally:
+                with contextlib.suppress(Exception):
+                    await controller.set_power(0, reason="Deye 12 kW-test stop")
+                if temporary and controller is not None:
+                    with contextlib.suppress(Exception):
+                        await controller.stop(release=True)
+            return result
+
     async def run_control_step(
         self,
         action: str,

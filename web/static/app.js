@@ -2044,6 +2044,7 @@ async function runDeyeAction(action) {
     allow_remote: "Allow_Remote aanzetten op register 228? Dit is een persistente instelling.",
     hold: "Hold-test starten? De batterij wordt op 0 W gehouden.",
     charge: "Laadtest starten met het ingevulde vermogen? Zet batterijbesturing eerst uit.",
+    charge_high: "Test 12 kW laden starten voor 30 seconden? De omvormer laadt met maximaal toegestaan vermogen; de veiligheidslaag blijft actief.",
     discharge: "Ontlaadtest starten met het ingevulde vermogen? Zet batterijbesturing eerst uit.",
     watchdog: "Watchdogtest starten? De test activeert Remote Mode, stopt de heartbeat en wacht tot de omvormer terugvalt. Duurt ongeveer 30 seconden.",
     ramp_charge: "Traptest laden starten? Drie oplopende laadstappen met hold ertussen.",
@@ -2053,6 +2054,7 @@ async function runDeyeAction(action) {
     allow_remote: "Allow_Remote instellen…",
     hold: "Hold-test bezig…",
     charge: "Laadtest bezig…",
+    charge_high: "12 kW-test bezig (30 s)…",
     discharge: "Ontlaadtest bezig…",
     watchdog: "Watchdogtest bezig… (±30 s)",
     ramp_charge: "Traptest laden bezig…",
@@ -2060,7 +2062,7 @@ async function runDeyeAction(action) {
   };
   if (!confirm(labels[action] || "Deye-test starten?")) return;
   const buttons = [
-    "diagDeyeHold", "diagDeyeCharge", "diagDeyeDischarge",
+    "diagDeyeHold", "diagDeyeCharge", "diagDeyeHighCharge", "diagDeyeDischarge",
     "diagDeyeWatchdog", "diagDeyeRampCharge", "diagDeyeRampDischarge",
   ].map((id) => $(`#${id}`)).filter(Boolean);
   const status = $("#diagDeyeStatus");
@@ -2076,9 +2078,9 @@ async function runDeyeAction(action) {
       method: "POST",
       body: {
         action,
-        power_w: action === "watchdog" ? 0 : power,
-        duration_s: action === "watchdog" ? 15 : duration,
-        settle_s: action === "watchdog" ? 0 : settle,
+        power_w: action === "watchdog" ? 0 : action === "charge_high" ? 12000 : power,
+        duration_s: action === "watchdog" ? 15 : action === "charge_high" ? 30 : duration,
+        settle_s: action === "watchdog" ? 0 : action === "charge_high" ? 5 : settle,
         confirm: true,
       },
     });
