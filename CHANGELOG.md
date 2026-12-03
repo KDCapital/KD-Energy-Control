@@ -3,6 +3,14 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.33.8] — 2026-12-03
+
+### Gewijzigd
+
+- Batterijvensters in de kwartierprijzengrafiek gebruiken nu blauw (laden) en
+  oranje (ontladen) in plaats van groen/rood. Daardoor zijn ze niet meer te
+  verwarren met de groene/rode prijsstaven (goedkoop/duur).
+
 ## [1.33.7] — 2026-12-03
 
 ### Gewijzigd

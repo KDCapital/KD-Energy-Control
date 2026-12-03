@@ -649,8 +649,8 @@ function drawPriceChart() {
     const discharge = Number(planSlot.battery_discharge_w || 0);
     if (charge <= 50 && discharge <= 50) return;
     const x = pad.left + (plotW * index) / slots.length;
-    ctx.fillStyle = charge > 50 ? cssVar("--accent") : cssVar("--danger");
-    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = charge > 50 ? cssVar("--blue") : cssVar("--amber");
+    ctx.globalAlpha = 0.16;
     ctx.fillRect(x, pad.top, Math.max(2, plotW / slots.length), plotH);
     ctx.globalAlpha = 1;
   });
@@ -671,7 +671,7 @@ function drawPriceChart() {
       const charge = Number(planSlot.battery_charge_w || 0);
       const discharge = Number(planSlot.battery_discharge_w || 0);
       if (charge > 50 || discharge > 50) {
-        ctx.strokeStyle = charge > 50 ? cssVar("--accent") : cssVar("--danger");
+        ctx.strokeStyle = charge > 50 ? cssVar("--blue") : cssVar("--amber");
         ctx.lineWidth = 2;
         ctx.strokeRect(x + 1, top, barW, Math.max(2, bottom - top));
         if (charge > 50) hasPlannedCharge = true;
@@ -719,7 +719,9 @@ function drawPriceChart() {
     ctx.fillText(timeLabel(slot.start), x, height - 8);
   });
   const fallback = (state.prices?.series?.warnings || []).length ? " · deels terugvalprijs (morgen nog niet gepubliceerd)" : "";
-  const planLegend = hasPlannedCharge || hasPlannedDischarge ? " · groen = laden, rood = ontladen" : "";
+  const planLegend = hasPlannedCharge || hasPlannedDischarge
+    ? " · batterij: blauw = laden, oranje = ontladen"
+    : "";
   const noBatteryPlan = planSlots.length && !hasPlannedCharge && !hasPlannedDischarge
     ? " · geen batterijactie in plan"
     : "";
