@@ -640,6 +640,20 @@ function drawPriceChart() {
   const planByStart = new Map(planSlots.map((slot) => [new Date(slot.start).getTime(), slot]));
   let hasPlannedCharge = false;
   let hasPlannedDischarge = false;
+  // Achtergrondbanden maken laad-/ontlaadvensters ook zonder naar de lijn te
+  // kijken direct zichtbaar.
+  slots.forEach((slot, index) => {
+    const planSlot = planByStart.get(new Date(slot.start).getTime());
+    if (!planSlot) return;
+    const charge = Number(planSlot.battery_charge_w || 0);
+    const discharge = Number(planSlot.battery_discharge_w || 0);
+    if (charge <= 50 && discharge <= 50) return;
+    const x = pad.left + (plotW * index) / slots.length;
+    ctx.fillStyle = charge > 50 ? cssVar("--accent") : cssVar("--danger");
+    ctx.globalAlpha = 0.12;
+    ctx.fillRect(x, pad.top, Math.max(2, plotW / slots.length), plotH);
+    ctx.globalAlpha = 1;
+  });
   slots.forEach((slot, index) => {
     const value = values[index];
     const x = pad.left + (plotW * index) / slots.length;
@@ -706,7 +720,10 @@ function drawPriceChart() {
   });
   const fallback = (state.prices?.series?.warnings || []).length ? " · deels terugvalprijs (morgen nog niet gepubliceerd)" : "";
   const planLegend = hasPlannedCharge || hasPlannedDischarge ? " · groen = laden, rood = ontladen" : "";
-  $("#priceChartSub").textContent = `${slots.length} kwartieren · ${timeLabel(slots[0].start)}–${timeLabel(slots[slots.length - 1].end)}${fallback}${planLegend}`;
+  const noBatteryPlan = planSlots.length && !hasPlannedCharge && !hasPlannedDischarge
+    ? " · geen batterijactie in plan"
+    : "";
+  $("#priceChartSub").textContent = `${slots.length} kwartieren · ${timeLabel(slots[0].start)}–${timeLabel(slots[slots.length - 1].end)}${fallback}${planLegend}${noBatteryPlan}`;
 
   if (!canvas.dataset.bound) {
     canvas.dataset.bound = "1";

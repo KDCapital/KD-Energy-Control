@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.33.7] — 2026-12-03
+
+### Gewijzigd
+
+- De kwartierprijzengrafiek toont geplande laad-/ontlaadvensters nu ook als
+  groene/rode achtergrondbanden, zodat ze ook zonder de batterijlijn opvallen.
+- Als het plan geen batterijacties bevat, meldt de grafiek expliciet
+  "geen batterijactie in plan". Dat maakt zichtbaar wanneer de batterij niet
+  in de optimalisatie zit (bijvoorbeeld doordat Batterijbesturing uit staat).
+
 ## [1.33.6] — 2026-12-03
 
 ### Toegevoegd
