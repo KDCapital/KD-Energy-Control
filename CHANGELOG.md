@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.37.1] — 2026-12-03
+
+### Opgelost
+
+- **Kwartierdispatcher werd door de command-gate tegengehouden.** Een MPC-run
+  vlak vóór de kwartiergrens stuurde nog een opdracht voor het aflopende
+  kwartier; de nieuwe kwartieropdracht viel binnen de dertigseconden-throttle
+  en werd geweigerd, waarna de batterij op hold bleef. De dispatcher forceert de
+  gate nu op de kwartiergrens, en de MPC-run slaat opdrachten over die binnen
+  30 seconden verlopen.
+
 ## [1.37.0] — 2026-12-03
 
 ### Opgelost

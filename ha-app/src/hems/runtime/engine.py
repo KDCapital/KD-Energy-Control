@@ -570,7 +570,10 @@ class HemsRuntime:
 
         De MPC-lus start niet noodzakelijk op de kwartiergrens. Zonder deze
         dispatcher verloopt de laatste opdracht halverwege het kwartier en gaat
-        de batterij enkele minuten op hold voordat de volgende run komt.
+        de batterij enkele minuten op hold voordat de volgende run komt. De
+        opdracht forceert de command-gate: een kwartierwissel mag niet door de
+        dertigseconden-throttle van een net daarvoor toegepaste MPC-opdracht
+        worden tegengehouden.
         """
         if self.config.optimizer.dry_run or self.plan is None:
             return
@@ -581,17 +584,21 @@ class HemsRuntime:
         if slot is None:
             return
         self._last_dispatch_quarter = quarter
-        await self._apply_slot(self.plan, slot)
+        await self._apply_slot(self.plan, slot, force=True)
 
     async def _apply_plan(self, plan: Plan) -> None:
-        slot = self._slot_at(plan, datetime.now(UTC)) or plan.first_slot
+        now = datetime.now(UTC)
+        slot = self._slot_at(plan, now) or plan.first_slot
         if slot is None:
+            return
+        # Een opdracht die over enkele seconden verloopt, alleen nog maar de
+        # gate bezet houden, is zinloos; de kwartierdispatcher neemt het over.
+        if slot.end - now < timedelta(seconds=max(1.0, self.gate.min_interval_s)):
             return
         await self._apply_slot(plan, slot)
 
-    async def _apply_slot(self, plan: Plan, slot: PlanSlot) -> None:
+    async def _apply_slot(self, plan: Plan, slot: PlanSlot, *, force: bool = False) -> None:
         now = datetime.now(UTC)
-        self._last_dispatch_quarter = floor_to(now, 15)
         commands: list[ControlCommand] = []
         if self.config.ev.enabled and self.house.ev and self.house.ev.connected:
             commands.append(
@@ -670,7 +677,13 @@ class HemsRuntime:
         for command in commands:
             if not self._command_supported(command):
                 continue
-            if not self.gate.allow(command.asset_id, command.action.value, float(command.value or 0.0), now):
+            if not self.gate.allow(
+                command.asset_id,
+                command.action.value,
+                float(command.value or 0.0),
+                now,
+                force=force,
+            ):
                 continue
             result = await self.adapters.apply(command)
             try:

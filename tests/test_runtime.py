@@ -228,7 +228,7 @@ async def test_quarter_dispatcher_applies_new_slot_without_waiting_for_mpc(
     runtime.plan = plan
     applied: list[datetime] = []
 
-    async def fake_apply(_plan: Plan, slot: PlanSlot) -> None:
+    async def fake_apply(_plan: Plan, slot: PlanSlot, *, force: bool = False) -> None:
         applied.append(slot.start)
 
     monkeypatch.setattr(runtime, "_apply_slot", fake_apply)
