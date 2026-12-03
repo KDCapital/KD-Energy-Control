@@ -83,6 +83,9 @@ class EvLoadpointPolicy:
             return self._pv_decision(min_current, max_current, surplus_a)
         return EvDecision(0.0, "onbekende modus")
 
+    def surplus_w(self, config: HemsConfig, house: HouseState) -> float:
+        return self._surplus_w(config, house)
+
     def _surplus_w(self, config: HemsConfig, house: HouseState) -> float:
         pv = max(0.0, float(house.pv_power_w))
         baseload = max(0.0, float(house.baseload_w))
@@ -146,4 +149,25 @@ class EvLoadpointPolicy:
         self._last_current = 0.0
 
 
-__all__ = ["EV_MODES", "EvDecision", "EvLoadpointPolicy"]
+def desired_phases(
+    mode: str,
+    surplus_w: float,
+    min_current_a: float,
+    voltage_v: float,
+    current_phases: int = 3,
+) -> int:
+    """Kies 1 of 3 fase op basis van het beschikbare PV-overschot.
+
+    Zodra het overschot de 3-fase minimumstroom haalt, is 3 fase het hoogst
+    mogelijke vermogen; daaronder valt de lader terug op 1 fase om toch met
+    een lage minimumstroom te kunnen laden.
+    """
+    if mode == "fast":
+        return 3
+    if mode in ("pv", "min_pv"):
+        threshold = max(0.0, float(min_current_a)) * max(1.0, float(voltage_v)) * 3.0
+        return 3 if surplus_w >= threshold else 1
+    return max(1, min(3, int(current_phases or 3)))
+
+
+__all__ = ["EV_MODES", "EvDecision", "EvLoadpointPolicy", "desired_phases"]

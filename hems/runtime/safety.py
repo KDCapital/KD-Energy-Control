@@ -89,7 +89,7 @@ class SafetyController:
         min_current = self.config.ev.min_current_a
         max_current_limit = self.config.ev.max_current_a
         voltage = self.config.grid.voltage_v
-        phases = max(1, self.config.ev.phases)
+        phases = max(1, int(ev_state.phases or self.config.ev.phases)) if ev_state else max(1, self.config.ev.phases)
         remaining_excess = 0.0
 
         if max_current > limit + 0.05:

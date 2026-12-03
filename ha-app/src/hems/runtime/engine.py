@@ -51,7 +51,7 @@ from ..core.pricing.providers import MarketPrice
 from ..core.timeutil import DEFAULT_TZ, UTC, ensure_utc, floor_to, slot_grid
 from ..plugins.discovery import DiscoveryManager
 from .deadman import DeadmanSwitch
-from .ev_control import EvDecision, EvLoadpointPolicy
+from .ev_control import EvDecision, EvLoadpointPolicy, desired_phases
 from .manager import AdapterManager, AggregatedSnapshot, grid_state, meter_from_grid_state
 from .safety import CommandGate, SafetyController
 from .vehicle_soc import VehicleSocService
@@ -110,6 +110,7 @@ class HemsRuntime:
         self._ev_policy = EvLoadpointPolicy()
         self._ev_last_current = 0.0
         self._ev_status_reason = ""
+        self._ev_phase_switch_at = 0.0
         self._last_active_session_refresh = 0.0
         self.vehicle_soc = VehicleSocService()
         self._active_vehicle_override: str | None = None
@@ -938,6 +939,26 @@ class HemsRuntime:
         if Capability.SET_CURRENT not in self._asset_capabilities(self.config.ev.asset_id):
             self._ev_status_reason = "laadpaal ondersteunt geen stroomsturing"
             return
+        ev_state = self.house.ev
+        if (
+            self.config.ev.auto_phases
+            and mode in ("pv", "min_pv", "fast")
+            and ev_state is not None
+            and ev_state.connected
+            and not self.safety_status.dlb_active
+            and Capability.SET_PHASE_MODE in self._asset_capabilities(self.config.ev.asset_id)
+        ):
+            surplus = self._ev_policy.surplus_w(self.config, self.house)
+            wanted = desired_phases(
+                mode,
+                surplus,
+                self.config.ev.min_current_a,
+                self.config.ev.voltage_v,
+                ev_state.phases or self.config.ev.phases,
+            )
+            if wanted != ev_state.phases and time.monotonic() - self._ev_phase_switch_at > 12.0:
+                await self._switch_ev_phases(wanted, mode)
+                return
         if self.safety_status.dlb_active:
             decision = EvDecision(0.0, "DLB actief")
         else:
@@ -949,6 +970,29 @@ class HemsRuntime:
         if not changed and not (decision.current_a <= 0.0 < self._ev_last_current):
             return
         await self._apply_ev_current(decision.current_a, decision.reason, mode)
+
+    async def _switch_ev_phases(self, phases: int, mode: str) -> None:
+        phases = 3 if phases >= 3 else 1
+        await self._apply_ev_current(0.0, f"fasewissel naar {phases}-fase", mode)
+        self._ev_last_current = 0.0
+        await asyncio.sleep(2.0)
+        command = ControlCommand(
+            asset_id=self.config.ev.asset_id,
+            action=CommandAction.SET_PHASE_MODE,
+            value=float(phases),
+            source=ControlSource.OPTIMIZER,
+            reason=f"EV fasewissel naar {phases}-fase",
+            created_at=datetime.now(UTC),
+        )
+        result = await self.adapters.apply(command)
+        with contextlib.suppress(Exception):
+            self.store.log_command(command, result)
+        await asyncio.sleep(2.0)
+        self._ev_phase_switch_at = time.monotonic()
+        if result.ok:
+            self._ev_status_reason = f"Fasewissel naar {phases}-fase"
+        else:
+            self._ev_status_reason = f"Fasewissel mislukt: {result.message}"
 
     async def _apply_ev_current(self, current_a: float, reason: str, mode: str) -> None:
         now = datetime.now(UTC)

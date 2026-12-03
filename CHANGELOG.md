@@ -3,6 +3,22 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.45.0] — 2026-12-03
+
+### Toegevoegd
+
+- **Automatische 1/3-fasewissel** (`ev.auto_phases`) voor PV, PV+min en Snel.
+  De lader kiest 3 fase zodra het PV-overschot de 3-fase minimumstroom haalt en
+  valt daaronder terug op 1 fase, zodat ook bij weinig zon geladen kan worden.
+  Slim blijft de handmatige/fallback-fase gebruiken omdat het plan met vaste
+  fase rekent.
+
+### Gewijzigd
+
+- De DLB-graceperiode is verhoogd van 3 naar **8 seconden**: de lader krijgt
+  langer de tijd om een stroomverlaging te volgen voordat de batterijlaadstroom
+  wordt verlaagd.
+
 ## [1.44.0] — 2026-12-03
 
 ### Toegevoegd

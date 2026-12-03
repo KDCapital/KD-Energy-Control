@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.44.0">
-  <script src="static/app.js?v=1.44.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.45.0">
+  <script src="static/app.js?v=1.45.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -531,7 +531,8 @@
               <label class="check-line"><input type="checkbox" data-config="ev.enabled"><span>EV-laden aansturen</span></label>
               <label><span>Min. laadstroom (A)</span><input type="number" step="1" data-config="ev.min_current_a"></label>
               <label><span>Max. laadstroom (A)</span><input type="number" step="1" data-config="ev.max_current_a"></label>
-              <label><span>Fasen</span><select data-config="ev.phases"><option value="1">1-fase</option><option value="3">3-fase</option></select></label>
+              <label><span>Fasen (handmatig)</span><select data-config="ev.phases"><option value="1">1-fase</option><option value="3">3-fase</option></select></label>
+              <label class="check-line"><input type="checkbox" data-config="ev.auto_phases"><span>Automatisch 1/3-fase (PV, PV+min, Snel)</span></label>
               <label><span>Batterij-ontlaadvloer voor EV (%)</span><input type="number" step="1" min="0" max="100" data-config="ev.battery_discharge_floor_pct"></label>
               <label><span>Laadrendement</span><input type="number" step="0.01" data-config="ev.charge_efficiency"></label>
               <label><span>PV-prioriteit</span><select data-config="ev.pv_priority"><option value="ev_first">EV eerst</option><option value="battery_first">Accu eerst</option></select></label>

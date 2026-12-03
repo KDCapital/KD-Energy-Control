@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.44.0"
+VERSION = "1.45.0"
 
 
 # ---------------------------------------------------------------------------
@@ -369,6 +369,7 @@ class EvConfig(BaseModel):
     min_current_a: float = 6.0
     max_current_a: float = 16.0
     phases: int = 3
+    auto_phases: bool = False
     voltage_v: float = 230.0
     battery_capacity_kwh: float = 60.0
     target_soc_pct: float = 80.0
@@ -547,7 +548,7 @@ class SafetyConfig(BaseModel):
     deadman_timeout_s: int = 300
     write_throttle_s: float = 30.0
     ev_reduction_step_a: float = 1.0
-    ev_throttle_grace_s: float = 3.0
+    ev_throttle_grace_s: float = 8.0
     max_ev_pause_s: int = 900
     watchdog_enabled: bool = True
 

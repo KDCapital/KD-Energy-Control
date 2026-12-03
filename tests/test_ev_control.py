@@ -5,7 +5,7 @@ from datetime import datetime
 from hems.config import DEFAULT_CONFIG
 from hems.core.domain import BatteryState, EvState, HouseState, MeterReading
 from hems.core.timeutil import UTC
-from hems.runtime.ev_control import EvLoadpointPolicy
+from hems.runtime.ev_control import EvLoadpointPolicy, desired_phases
 
 
 def _house(*, pv: float, baseload: float, net: float | None = None, battery: float = 0.0) -> HouseState:
@@ -90,3 +90,12 @@ def test_pv_priority_can_give_surplus_to_battery_first() -> None:
     for _ in range(2):
         decision = battery_first.decide(config=config, house=house, ev=house.ev)
     assert decision.current_a == 0.0
+
+
+
+def test_auto_phase_selection_falls_back_to_one_phase() -> None:
+    assert desired_phases("pv", 1000.0, 6.0, 230.0) == 1
+    assert desired_phases("pv", 5000.0, 6.0, 230.0) == 3
+    assert desired_phases("min_pv", 3000.0, 6.0, 230.0) == 1
+    assert desired_phases("min_pv", 4200.0, 6.0, 230.0) == 3
+    assert desired_phases("fast", 0.0, 6.0, 230.0) == 3
