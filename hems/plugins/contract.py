@@ -146,6 +146,24 @@ class DevicePlugin(ABC):
     ) -> Adapter:
         """Maak de daadwerkelijke adapter voor deze configuratie."""
 
+    async def auth_start(self, options: dict[str, Any]) -> dict[str, Any]:
+        """Start een accountlogin (OAuth/apparaatcode) voor cloudplugins.
+
+        De standaard ondersteunt geen login; een plugin die het wel kan,
+        retourneert een ``authorize_url`` of een apparaatcode plus ``state``.
+        """
+        return {"ok": False, "message": "Deze plugin ondersteunt geen accountlogin"}
+
+    async def auth_complete(
+        self, options: dict[str, Any], state: str, redirect_url: str = ""
+    ) -> dict[str, Any]:
+        """Rond een autorisatiecode af (geplakte terugkeer-URL of code)."""
+        return {"ok": False, "message": "Deze plugin ondersteunt geen accountlogin"}
+
+    async def auth_poll(self, options: dict[str, Any], state: str) -> dict[str, Any]:
+        """Controleer of een apparaatlogin inmiddels is goedgekeurd."""
+        return {"ok": False, "message": "Deze plugin ondersteunt geen accountlogin"}
+
     def default_assets(self, device: DiscoveredDevice) -> list[AssetConfig]:
         """Standaard assets voor een gevonden apparaat (leeg = geen voorstel)."""
         return []

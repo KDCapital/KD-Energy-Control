@@ -17,9 +17,9 @@ Besluiten uit het overleg:
 1. v1 is monitoring-only. Als Weheat ooit SG-Ready of een schrijf-API levert,
    moet besturing een geïsoleerde toevoeging zijn (capabilities plus een
    controlmodule), geen herontwerp van de plugin.
-2. Authenticatie verloopt via eenmalig inloggen in de setupwizard met het
-   Weheat-account. Daarna werkt de koppeling uitsluitend met tokens; het
-   wachtwoord wordt nooit opgeslagen.
+2. Authenticatie verloopt via OAuth: de gebruiker logt in op de Weheat-pagina
+   zelf (apparaatcode of popup). Het Weheat-wachtwoord komt nooit in de app;
+   alleen tokens worden bewaard.
 3. Het gemeten warmtepompverbruik telt mee in de baseload-forecast zolang de
    pomp niet bestuurbaar is. Anders plant de MPC alsof de pomp niets verbruikt.
 4. Naast de generieke dashboardkaarten komt er een eigen warmtepomppaneel.
@@ -45,11 +45,12 @@ andere authenticatie:
 | Basis-URL | `https://api.weheat.nl` | `https://api.weheat.nl/third_party` |
 | Authenticatie | Keycloak password grant, client `WeheatCommunityAPI` (publiek, geen secret) | OAuth2-client van Weheat support (zoals Home Assistant) |
 | Token-endpoint | `https://auth.weheat.nl/auth/realms/Weheat/protocol/openid-connect/token` | zelfde realm |
-| Status | In gebruik door de Homebridge- en Domoticz-koppelingen; niet officieel gedocumenteerd | Officieel gedocumenteerd; vereist een client-ID/secret en een geregistreerde redirect |
+| Status | **Gesloten door Weheat**; geeft `invalid_client`. Niet meer bruikbaar | Enige werkende route; vereist een client-ID/secret van Weheat support |
 | Geschikt voor v1 | Ja: geen supportticket, werkt achter elke NAT | Optioneel: dezelfde plugin, andere opties |
 
-De derde-partij-route geeft met een community-token `403`. De basis-URL en
-client-ID zijn daarom adapter-opties, geen constanten in de code.
+De gedeelde client is gesloten; de plugin gebruikt daarom uitsluitend de
+third-party-route met een eigen client. Basis-URL en client-ID zijn
+adapteropties, geen constanten in de code.
 
 Beschikbare operaties (allemaal `GET`; geverifieerd tegen de gegenereerde
 OpenAPI-client van Weheat):
@@ -103,11 +104,10 @@ die pacing en behandelen `429` met de meegegeven wachttijd.
 - **Geen nieuwe dependencies.** `httpx` is er al. De `weheat`-PyPI-client
   (aiohttp + python-keycloak + een 130 kB gegenereerd DTO-model) nemen we niet
   over; we parseren alleen de velden die we gebruiken.
-- **Accountgegevens alleen via de wizard.** Het Weheat-wachtwoord bestaat
-  alleen in het geheugen tijdens de login-aanroep en wordt daarna weggegooid.
-  Tokens staan in een apart bestand met mode `0600`, nooit in `config.json`,
-  nooit in diagnostiek, nooit in logs. Er is geen env- of configvariabele die
-  dit omzeilt.
+- **OAuth in de wizard.** De gebruiker logt in op de Weheat-pagina; het
+  Weheat-wachtwoord komt nooit in deze app. Client-secret en tokens staan in een
+  apart bestand met mode `0600`, nooit in `config.json`, nooit in diagnostiek,
+  nooit in logs.
 - **Maximaal modulair.** Merklogica staat in de pluginmap; gedeelde
   warmtepompbouwstenen staan in een merkloos `_common`-pakket; de wizard en het
   paneel lezen hun velden uit het manifest, zodat een tweede merk geen
@@ -257,8 +257,8 @@ Adapter-opties (in `config.json`, zonder geheimen):
 | `serial` | — | serienummer, voor de adapter-ID en de weergave |
 | `model` | — | modelnaam uit de pomplijst |
 | `account` | — | e-mailadres, alleen voor weergave |
-| `api_base` | `https://api.weheat.nl` | community- of third-party-basis |
-| `client_id` | `WeheatCommunityAPI` | aanpasbaar voor de third-party-route |
+| `api_base` | `https://api.weheat.nl/third_party` | basis voor clients van Weheat support |
+| `client_id` | — | OAuth-client van Weheat support |
 | `poll_interval_s` | `120` | minimum 60 |
 | `energy_interval_s` | `1800` | minimum 300 |
 | `token_file` | leeg | overschrijft het standaardpad |
@@ -266,44 +266,36 @@ Adapter-opties (in `config.json`, zonder geheimen):
 
 ## 3. Authenticatie en tokenopslag
 
-De wizard is de **enige** plek waar accountgegevens binnenkomen. Er is geen
-omgevingsvariabele, geen configuratiesleutel en geen verborgen fallback; wie de
-inloggegevens niet invult, krijgt geen koppeling.
+Weheat heeft de oude gedeelde client `WeheatCommunityAPI` gesloten; sindsdien
+geeft het token-endpoint `invalid_client`, ook met geldige accountgegevens. De
+officiële route is een **eigen OAuth-client** van Weheat support. Daarmee logt
+de gebruiker in op de Weheat-pagina zelf; het Weheat-wachtwoord komt nooit in
+deze app.
 
 ### 3.1 Wizardflow
 
-1. De gebruiker kiest **Warmtepomp → Weheat** en vult e-mailadres en
-   wachtwoord in (velden uit `manifest.setup`, zie §2.4).
-2. De backend doet één `POST` naar het token-endpoint:
-
-   ```
-   grant_type=password
-   client_id=WeheatCommunityAPI
-   username=<e-mail>
-   password=<wachtwoord>
-   scope=openid offline_access
-   ```
-
-3. Het antwoord bevat `access_token`, `refresh_token` en `expires_in`
-   (Keycloak: doorgaans 300 s). De backend bewaart beide tokens en het
-   accountlabel, en gooit het wachtwoord direct daarna weg.
-4. De backend haalt de pomplijst op. Bij één pomp gaat de wizard door; bij
-   meerdere kiest de gebruiker welke pomp deze adapter wordt.
-5. `setup/complete` schrijft de adapter en het asset; het tokenbestand is dan
-   al geschreven.
+1. De gebruiker vult de **client ID** en het **client secret** in die Weheat
+   support voor KD Energy Control heeft uitgegeven.
+2. **Inloggen bij Weheat** start de login:
+   - **Apparaatcode** (voorkeur): de plugin toont een code en een link naar de
+     Weheat-pagina en polt tot de koppeling is bevestigd. Geen redirect-URI
+     nodig, dus dit werkt ook achter HA Ingress.
+   - **Autorisatiecode met PKCE**: als de client geen apparaatcode toestaat.
+     De login opent in een popup; de gebruiker plakt daarna de terugkeer-URL
+     (die de `code` bevat).
+3. De plugin haalt de pomplijst op; de gebruiker kiest de pomp en slaat op.
 
 ### 3.2 Tokenbestand
 
-`data/weheat-<adapter_id>.json`, mode `0600`, atomair geschreven
-(`.tmp` + `replace`):
+`data/weheat-<adapter_id>.json`, mode `0600`, atomair geschreven:
 
 ```json
 {
   "version": 1,
   "account": "gebruiker@example.com",
-  "client_id": "WeheatCommunityAPI",
-  "client_secret": null,
-  "api_base": "https://api.weheat.nl",
+  "client_id": "…",
+  "client_secret": "…",
+  "api_base": "https://api.weheat.nl/third_party",
   "access_token": "…",
   "access_expires_at": "2026-12-03T12:00:00Z",
   "refresh_token": "…",
@@ -311,32 +303,31 @@ inloggegevens niet invult, krijgt geen koppeling.
 }
 ```
 
-`client_secret` staat alleen gevuld bij de third-party-route; ook dat geheim
-komt dus nooit in `config.json`. De rest van het bestand is nodig om zonder
-wachtwoord te kunnen verversen.
+Client-secret en tokens staan nooit in `config.json`.
 
 ### 3.3 Vernieuwen en fouten
 
 | Situatie | Gedrag |
 |---|---|
-| Access-token verloopt bijna (60 s marge) | `grant_type=refresh_token`, één keer per minuut maximaal |
+| Access-token verloopt bijna (60 s marge) | `grant_type=refresh_token`, maximaal één keer per minuut |
 | `401` op een API-call | Token verversen en de call één keer herhalen; daarna `OFFLINE` met inlogmelding |
-| `400 invalid_grant` bij verversen | Health `OFFLINE` met de melding **Opnieuw inloggen bij Weheat**; de adapter blijft zichtbaar |
+| `400 invalid_grant` bij verversen | Health `OFFLINE` met **Opnieuw inloggen bij Weheat**; de adapter blijft zichtbaar |
+| `invalid_client` bij de login | Melding: de client ID/secret klopt niet of de client is niet voor deze app bedoeld |
 | `429` | Wachten volgens `Retry-After`, minimaal 60 s, daarna exponentiële backoff tot 6 uur |
 | `5xx` of netwerkfout | Backoff 5 min → 1 uur; laatste meting blijft zichtbaar maar veroudert |
 
-Het refresh-token wordt bij het verversen vervangen als Weheat een nieuw
-teruggeeft. Bij het verwijderen van de adapter wordt het tokenbestand
-verwijderd.
+### 3.4 Wat je Weheat vraagt
 
-### 3.4 Third-party-route
+Vraag Weheat support om een OAuth-client voor KD Energy Control met:
 
-Dezelfde code, andere waarden voor `api_base` en `client_id`, en een
-`client_secret` als Weheat dat eist. Die drie komen uit hetzelfde wizardscherm
-(uitklapbaar "eigen API-client") en belanden in het tokenbestand, niet in
-`config.json`. Omdat de officiële route een redirect-URI vereist, krijgt die
-route in v1 geen volledige OAuth-flow; een code-plak kan later als aparte stap
-worden toegevoegd zonder de adapter te raken (zie §9, fase 5).
+- de **device authorization grant** aangezet (dan is er geen redirect nodig);
+- anders een geregistreerde **redirect-URI** die de gebruiker in de wizard kan
+  invullen;
+- scopes `openid` en `offline_access` (voor het refresh-token);
+- client type *confidential* met een client secret.
+
+Zonder client kan de login niet slagen; de wizard toont dan de foutmelding van
+Weheat.
 
 ## 4. Datamapping
 
@@ -482,31 +473,15 @@ automatisch.
 
 ## 9. Implementatiefasen
 
-### Fase 0 — Probe en fixtures (0,5 dag)
+### Fase 0 — Client en fixtures (0,5 dag)
 
-`scripts/weheat_probe.py` is **ontwikkelgereedschap**, geen productroute: het
-is de enige plek buiten de wizard waar ooit een wachtwoord wordt getypt, en het
-slaat niets op.
+De oude probe (`WeheatCommunityAPI` + wachtwoord) is vervallen: Weheat heeft die
+gedeelde client gesloten. Validatie gebeurt nu via de wizard met een eigen
+client van Weheat support, met de fixtures in `tests/fixtures/weheat/` als
+basis.
 
-- vraagt e-mail en wachtwoord interactief met `getpass`; geen
-  omgevingsvariabelen, geen argumenten, geen bestand;
-- logt in, toont de pomplijst, de laatste log en de energietotalen;
-- test verversen door het access-token te negeren;
-- schrijft met `--dump` ontsmette fixtures naar `tests/fixtures/weheat-live/`
-  (tokens, UUID's en serienummers vervangen door nullen, zoals Weheat zelf in
-  zijn testfixtures doet). De vaste testfixtures staan in
-  `tests/fixtures/weheat/`.
-
-Het script staat in de repository; het is bewust geen onderdeel van de app.
-
-Jij kunt het script lokaal draaien en mij alleen de ontsmette fixtures geven;
-ik zie dan geen inloggegevens. Wil je dat liever helemaal niet, dan slaan we
-fase 0 over en valideren we pas via de wizard in fase 3 op basis van
-leveranciersfixtures.
-
-**DoD:** fixtures voor lijst, laatste log en energietotalen; vastgelegd welke
-velden deze firmware levert; bevestigd of de energietotalen op de
-community-basis werken; go/no-go voor fase 1.
+**DoD:** client ID/secret van Weheat support ontvangen; login via de wizard
+geslaagd; vastgelegd welke velden deze firmware levert.
 
 ### Fase 1 — Plugin, auth, client en gedeelde bouwstenen (2 dagen)
 
@@ -516,7 +491,7 @@ community-basis werken; go/no-go voor fase 1.
 `_`-mappen over; tokenbestand met `0600`.
 
 **DoD:** unit tests met `httpx.MockTransport`: login, refresh, 401-retry,
-`invalid_grant` → `AUTH_REQUIRED`, 429 met `Retry-After`, 5xx-backoff,
+`invalid_grant` → inlogmelding, 429 met `Retry-After`, 5xx-backoff,
 mapping en statusdecodering; een fixture van een onbekend model (`6`) zonder
 tapwatervelden levert een geldige state zonder warning.
 
@@ -576,8 +551,8 @@ toevoegen" staat in `docs/PLUGINS.md`.
 - `make check` (ruff, mypy, pytest) groen.
 - Plugin laadt zonder bestaande plugins te beïnvloeden; verwijderen van de map
   haalt de ondersteuning weg; `_common` verschijnt niet als merk.
-- Geen netwerk in `read()`, geen schrijfacties, geen geheimen in logs,
-  configuratie of diagnostiek; accountgegevens alleen via de wizard.
+- Geen netwerk in `read()`, geen schrijfacties, geen wachtwoord in de app;
+  client-secret en tokens alleen in het tokenbestand met mode `0600`.
 - Grootboek bevat `heat_pump_kwh` en kosten per interval; het paneel toont
   actuele waarden, dag- en seizoensCOP en de grafiek.
 - Forecast bevat de warmtepomplast zolang de pomp niet bestuurbaar is.
@@ -594,7 +569,7 @@ toevoegen" staat in `docs/PLUGINS.md`.
 
 | Fase | Dagen |
 |---|---|
-| 0 — probe | 0,5 |
+| 0 — client en fixtures | 0,5 |
 | 1 — plugin, auth, client, `_common` | 2 |
 | 2 — adapter | 1 |
 | 3 — generieke accountwizard | 2 |
@@ -606,22 +581,24 @@ toevoegen" staat in `docs/PLUGINS.md`.
 
 | Risico | Mitigatie |
 |---|---|
-| De community-route is onofficieel en kan wijzigen of dichtgaan | basis-URL en client-ID zijn opties; third-party-route is voorbereid; fouten komen als health naar boven, nooit als crash |
-| Third-party-route geeft `403` met een community-token | basis-URL per adapter instelbaar; documentatie noemt de juiste combinatie |
+| De gedeelde community-client is gesloten | de plugin gebruikt uitsluitend de third-party-route met een eigen client; fouten komen als health naar boven, nooit als crash |
+| De eigen client heeft geen device grant | de wizard valt terug op autorisatiecode met PKCE en een geplakte terugkeer-URL |
 | Rate limits | pacing zoals Home Assistant (2 min per pomp), `Retry-After` respecteren, maximaal één refresh per minuut |
 | Cloudlatentie van 1–2 minuten | alleen monitoring; de veiligheidslus blijft op de P1-meter en de DLB-belasting wordt niet beloofd |
 | `cmMassPowerIn` is de buitenunit | binnenunitverbruik zit in de energietotalen; in het paneel als toelichting |
 | Hybride gasboiler wordt niet gemeten | waarschuwing in het paneel als `boilerType` een boiler aangeeft |
-| Token verlopen of ingetrokken | `AUTH_REQUIRED` met duidelijke knop; geen stille offlinegang |
+| Token verlopen of ingetrokken | `OFFLINE` met duidelijke inlogmelding; geen stille offlinegang |
 | Firmware- en modelverschillen | onbekende velden en modellen degraderen netjes; fixtures per firmware bewaren |
 | Back-up en verhuizing | tokenbestand staat in `/data` en wordt mee geback-upt; documenteren |
 | Meerdere pompen | één per adapter in v1 |
+| Client-secret lekt via een back-up | documenteer dat `/data` vertrouwelijk is; het secret staat alleen in het tokenbestand |
 
 Open punten:
 
 - Merk, model en firmware van de pomp bepalen welke velden beschikbaar zijn.
 - Of het account één of meer pompen heeft.
-- Of Weheat de community-route op lange termijn blijft tolereren.
+- Of Weheat de device authorization grant voor de client aanzet; anders is een
+  geregistreerde redirect-URI nodig.
 - Of het paneel naast actuele en seizoensCOP ook een daggemiddelde moet tonen
   (voorstel: wel, uit de kwartierintervallen).
 - Andere merken dan Weheat vragen hun eigen API of protocol; de Weheat-API
@@ -630,12 +607,9 @@ Open punten:
 
 ## 14. Wat ik van je nodig heb
 
-- Akkoord op deze aangepaste opzet (wizard-only accountgegevens,
-  model-agnostisch, generieke wizard en paneel).
-- Voor fase 0: draai je `scripts/weheat_probe.py` lokaal (het vraagt zelf om
-  e-mail en wachtwoord en schrijft alleen ontsmette fixtures), of sla fase 0
-  over en valideer later via de wizard. In geen geval wil ik je wachtwoord in
-  de chat of in een bestand in de repository.
+- Een **client ID en client secret** van Weheat support. Vraag daarbij om de
+  device authorization grant (geen redirect nodig) of anders om een
+  redirect-URI. Zonder client kan de login niet slagen.
 - Merk, model en firmwareversie van de pomp.
 - Later: toegang tot de installatie voor de acceptatietest.
 

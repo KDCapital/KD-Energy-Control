@@ -132,10 +132,13 @@ Kenmerken:
 - **Model-agnostisch.** Het modelnummer is alleen een label. Onbekende modellen,
   ontbrekende velden en onbekende statuscodes degraderen naar "onbekend" zonder
   warning of exception.
-- **Wizard-only accountgegevens.** E-mail en wachtwoord worden eenmalig in de
-  setupwizard gebruikt voor de tokenruil en daarna weggegooid. Alleen tokens
-  blijven in `data/weheat-<adapter>.json` (mode `0600`), nooit in
-  `config.json`.
+- **OAuth, geen wachtwoord in de app.** De gebruiker logt in op de
+  Weheat-pagina zelf. De plugin gebruikt bij voorkeur de apparaatcode
+  (werkt achter HA Ingress) en anders autorisatiecode met PKCE en een popup.
+  Een eigen client ID en secret van Weheat support zijn nodig; die horen bij de
+  app, niet bij het account.
+- **Alleen tokens op schijf.** Client-secret, access- en refresh-token staan in
+  `data/weheat-<adapter>.json` (mode `0600`), nooit in `config.json`.
 - **Rustig pollen.** Standaard elke 120 s per pomp (minimum 60). `429` wordt met
   `Retry-After` gerespecteerd, `5xx` met backoff; een `401` ververst het token
   één keer, daarna vraagt de adapter om opnieuw in te loggen.
@@ -145,11 +148,10 @@ Kenmerken:
 - **Grootboek en paneel.** `heat_pump_kwh` en kosten per kwartier, een
   dashboardkaart en een eigen paneel met 24-uursgrafiek.
 
-Opties: `poll_interval_s` (120), `energy_interval_s` (1800), `api_base`
-(`https://api.weheat.nl`), `client_id` (`WeheatCommunityAPI`), `token_file` en
-`max_power_w`. Voor de third-party-route (eigen client van Weheat support)
-gelden `api_base=https://api.weheat.nl/third_party` en een eigen `client_id`;
-het secret wordt in het tokenbestand bewaard, niet in de configuratie.
+Opties: `client_id` (van Weheat support), `poll_interval_s` (120),
+`energy_interval_s` (1800), `api_base` (`https://api.weheat.nl/third_party`),
+`token_file` en `max_power_w`. Het client-secret wordt in het tokenbestand
+bewaard, niet in de configuratie.
 
 Zie [`hems/plugins/weheat/README.md`](../hems/plugins/weheat/README.md) en
 [`docs/PLAN-WEHEAT.md`](PLAN-WEHEAT.md).

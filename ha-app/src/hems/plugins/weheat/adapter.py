@@ -23,7 +23,7 @@ from ...core.domain import AssetKind, DeviceHealth
 from ...core.timeutil import DEFAULT_TZ, UTC, ensure_utc
 from .._common.heatpump import mask_email, measurement_age_s
 from .._common.tokens import TokenStore
-from .auth import DEFAULT_API_BASE, DEFAULT_CLIENT_ID, DEFAULT_TOKEN_URL, TokenManager
+from .auth import DEFAULT_API_BASE, DEFAULT_TOKEN_URL, TokenManager
 from .client import WeheatClient
 from .errors import WeheatAuthError, WeheatRateLimited, WeheatUnavailable
 from .models import EnergyTotals, HeatPumpSummary, LatestLog, build_extra
@@ -54,9 +54,9 @@ class WeheatAdapter(Adapter):
         self.model = str(opts.get("model") or "").strip()
         self.account = str(opts.get("account") or "").strip()
         self.api_base = str(opts.get("api_base") or DEFAULT_API_BASE).strip().rstrip("/")
-        self.client_id = str(opts.get("client_id") or DEFAULT_CLIENT_ID).strip()
+        self.client_id = str(opts.get("client_id") or "").strip()
         self.client_secret = str(opts.get("client_secret") or "").strip()
-        self.token_url = str(opts.get("auth_url") or DEFAULT_TOKEN_URL).strip()
+        self.token_url = str(opts.get("token_url") or opts.get("auth_url") or DEFAULT_TOKEN_URL).strip()
         self.poll_interval_s = max(
             MIN_POLL_INTERVAL_S, self._option_float(opts, "poll_interval_s", DEFAULT_POLL_INTERVAL_S)
         )
@@ -94,6 +94,10 @@ class WeheatAdapter(Adapter):
     # -- levenscyclus ---------------------------------------------------------
 
     async def start(self) -> None:
+        if not self.client_id:
+            self._set_health(DeviceHealth.OFFLINE, "Weheat: client ID ontbreekt; doorloop de setupwizard")
+            self._warning("Weheat: client ID ontbreekt")
+            return
         if not self.pump_id:
             self._set_health(DeviceHealth.OFFLINE, "Weheat: nog geen warmtepomp gekozen")
             self._warning("Weheat: nog geen warmtepomp gekozen")

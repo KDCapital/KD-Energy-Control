@@ -551,6 +551,7 @@ canvas { width: 100%; display: block; }
 .connection-grid label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: var(--muted); }
 .connection-grid input, .connection-grid select { width: 100%; padding: 9px 10px; font-size: 12px; }
 .connection-grid .wide { grid-column: 1 / -1; }
+.oauth-code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 26px; letter-spacing: 5px; font-weight: 800; margin: 6px 0; }
 .connection-grid .field-label { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-bottom: 2px; }
 .account-action { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .pump-list { display: flex; flex-direction: column; gap: 8px; }

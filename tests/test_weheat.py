@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import stat
+import urllib.parse
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -53,6 +54,7 @@ def make_adapter(tmp_path: Path) -> tuple[WeheatAdapter, AssetConfig]:
         type="weheat",
         enabled=True,
         options={
+            "client_id": "client-abc",
             "heat_pump_id": PUMP_ID,
             "serial": "SN-0000-0001",
             "account": "gebruiker@example.com",
@@ -134,23 +136,31 @@ def test_unknown_state_and_missing_fields_degrade_without_error() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_token_file_is_private_and_contains_no_password(tmp_path) -> None:
+def test_code_exchange_stores_private_token_file(tmp_path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
-        assert "grant_type=password" in request.content.decode()
+        body = request.content.decode()
+        assert "grant_type=authorization_code" in body
+        assert "code_verifier=verifier-1" in body
         return httpx.Response(
             200,
             json={"access_token": "access-1", "refresh_token": "refresh-1", "expires_in": 300},
         )
 
     store = TokenStore(tmp_path / "weheat.json")
-    tokens = TokenManager(store, transport=httpx.MockTransport(handler))
-    bundle = asyncio.run(tokens.login("gebruiker@example.com", "geheim-wachtwoord"))
+    tokens = TokenManager(
+        store,
+        client_id="client-abc",
+        client_secret="secret-xyz",
+        transport=httpx.MockTransport(handler),
+    )
+    bundle = asyncio.run(tokens.exchange_code("code-1", "https://example.com/cb", "verifier-1"))
     assert bundle.access_token == "access-1"
     assert store.exists
     assert stat.S_IMODE(store.path.stat().st_mode) == 0o600
     content = store.path.read_text(encoding="utf-8")
-    assert "geheim-wachtwoord" not in content
     assert "refresh-1" in content
+    assert "client-abc" in content
+    assert "secret-xyz" in content
 
 
 def test_token_refreshes_when_expired(tmp_path) -> None:
@@ -169,11 +179,11 @@ def test_token_refreshes_when_expired(tmp_path) -> None:
             access_token="access-1",
             refresh_token="refresh-1",
             expires_at=datetime.now(UTC) - timedelta(seconds=5),
-            client_id="WeheatCommunityAPI",
+            client_id="client-abc",
             api_base="https://api.weheat.nl",
         )
     )
-    tokens = TokenManager(store, transport=httpx.MockTransport(handler))
+    tokens = TokenManager(store, client_id="client-abc", transport=httpx.MockTransport(handler))
     assert asyncio.run(tokens.access_token()) == "access-2"
     assert "grant_type=refresh_token" in seen[0]
     assert store.load().refresh_token == "refresh-2"
@@ -199,11 +209,11 @@ def test_client_refreshes_once_on_401(tmp_path) -> None:
             access_token="access-1",
             refresh_token="refresh-1",
             expires_at=datetime.now(UTC) + timedelta(hours=1),
-            client_id="WeheatCommunityAPI",
+            client_id="client-abc",
             api_base="https://api.weheat.nl",
         )
     )
-    tokens = TokenManager(store, transport=httpx.MockTransport(handler))
+    tokens = TokenManager(store, client_id="client-abc", transport=httpx.MockTransport(handler))
     client = WeheatClient("https://api.weheat.nl", tokens, transport=httpx.MockTransport(handler))
     log = asyncio.run(client.latest_log(PUMP_ID))
     assert log.power_in_w == 1240
@@ -222,11 +232,11 @@ def test_client_surfaces_rate_limit_with_retry_after(tmp_path) -> None:
             access_token="access-1",
             refresh_token="refresh-1",
             expires_at=datetime.now(UTC) + timedelta(hours=1),
-            client_id="WeheatCommunityAPI",
+            client_id="client-abc",
             api_base="https://api.weheat.nl",
         )
     )
-    tokens = TokenManager(store, transport=httpx.MockTransport(handler))
+    tokens = TokenManager(store, client_id="client-abc", transport=httpx.MockTransport(handler))
     client = WeheatClient("https://api.weheat.nl", tokens, transport=httpx.MockTransport(handler))
     with pytest.raises(WeheatRateLimited) as error:
         asyncio.run(client.latest_log(PUMP_ID))
@@ -314,7 +324,7 @@ def test_adapter_poll_fetches_log_and_energy_with_mocked_http(tmp_path) -> None:
             access_token="access-1",
             refresh_token="refresh-1",
             expires_at=datetime.now(UTC) + timedelta(hours=1),
-            client_id="WeheatCommunityAPI",
+            client_id="client-abc",
             api_base="https://api.weheat.nl",
         )
     )
@@ -343,7 +353,7 @@ def test_adapter_diagnostics_redact_tokens_and_email(tmp_path) -> None:
             refresh_token="refresh-secret",
             expires_at=datetime.now(UTC) + timedelta(hours=1),
             account="gebruiker@example.com",
-            client_id="WeheatCommunityAPI",
+            client_id="client-abc",
         )
     )
     data = adapter.diagnostics()
@@ -359,10 +369,58 @@ def test_adapter_diagnostics_redact_tokens_and_email(tmp_path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_plugin_manifest_is_read_only_and_cloud() -> None:
+class FakeWeheat:
+    """Mini-Weheat-API voor de OAuth-tests."""
+
+    def __init__(self, *, device: bool = True, pending: int = 0) -> None:
+        self.device = device
+        self.pending = pending
+        self.calls: list[str] = []
+        self.token_bodies: list[str] = []
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        self.calls.append(path)
+        if path.endswith("/auth/device"):
+            if not self.device:
+                return httpx.Response(400, json={"error": "invalid_client"})
+            return httpx.Response(
+                200,
+                json={
+                    "device_code": "device-1",
+                    "user_code": "ABCD-EFGH",
+                    "verification_uri": "https://auth.weheat.nl/device",
+                    "verification_uri_complete": "https://auth.weheat.nl/device?code=ABCD-EFGH",
+                    "expires_in": 600,
+                    "interval": 5,
+                },
+            )
+        if path.endswith("/token"):
+            body = urllib.parse.unquote_plus(request.content.decode())
+            self.token_bodies.append(body)
+            if "grant_type=urn:ietf:params:oauth:grant-type:device_code" in body and self.pending > 0:
+                self.pending -= 1
+                return httpx.Response(400, json={"error": "authorization_pending"})
+            return httpx.Response(
+                200,
+                json={"access_token": "access-1", "refresh_token": "refresh-1", "expires_in": 300},
+            )
+        if path.endswith("/users/me"):
+            return httpx.Response(200, json={"email": "gebruiker@example.com"})
+        if path.endswith("/logs/latest"):
+            return httpx.Response(200, json=fixture("log_latest.json"))
+        if path.endswith("/total"):
+            return httpx.Response(200, json=fixture("energy_total.json"))
+        return httpx.Response(200, json=fixture("pumps.json"))
+
+
+def test_plugin_manifest_uses_oauth_and_stays_read_only() -> None:
     manifest = get_plugins()["weheat"].manifest
     assert manifest.connection == "cloud"
-    assert manifest.setup["mode"] == "account"
+    assert manifest.setup["mode"] == "oauth"
+    field_keys = [field["key"] for field in manifest.setup["fields"]]
+    assert field_keys[:2] == ["client_id", "client_secret"]
+    assert "password" not in field_keys
     assert Capability.SET_ON_OFF not in manifest.capabilities
     assert Capability.SET_POWER not in manifest.capabilities
     assert manifest.display["panel"] == "heat_pump"
@@ -373,48 +431,96 @@ def test_registry_skips_shared_package() -> None:
     assert "weheat" in builtin_plugin_modules()
 
 
-def test_preview_logs_in_lists_pumps_and_stores_pending_token(tmp_path) -> None:
-    calls: list[str] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        calls.append(request.url.path)
-        if request.url.path.endswith("/token"):
-            return httpx.Response(
-                200,
-                json={"access_token": "access-1", "refresh_token": "refresh-1", "expires_in": 300},
-            )
-        if request.url.path.endswith("/logs/latest"):
-            return httpx.Response(200, json=fixture("log_latest.json"))
-        if request.url.path.endswith("/total"):
-            return httpx.Response(200, json=fixture("energy_total.json"))
-        return httpx.Response(200, json=fixture("pumps.json"))
-
-    plugin = WeheatPlugin(transport=httpx.MockTransport(handler))
+def test_auth_start_prefers_device_flow(tmp_path) -> None:
+    fake = FakeWeheat()
+    plugin = WeheatPlugin(transport=httpx.MockTransport(fake))
     result = asyncio.run(
-        plugin.preview(
+        plugin.auth_start({"client_id": "client-abc", "client_secret": "secret", "data_dir": str(tmp_path)})
+    )
+    assert result["ok"] is True
+    assert result["mode"] == "device"
+    assert result["user_code"] == "ABCD-EFGH"
+    assert result["state"]
+    assert "secret" not in json.dumps(result)
+
+
+def test_auth_start_falls_back_to_code_with_pkce(tmp_path) -> None:
+    fake = FakeWeheat(device=False)
+    plugin = WeheatPlugin(transport=httpx.MockTransport(fake))
+    result = asyncio.run(
+        plugin.auth_start(
             {
-                "account": "gebruiker@example.com",
-                "password": "geheim",
+                "client_id": "client-abc",
+                "client_secret": "secret",
+                "redirect_uri": "https://example.com/cb",
                 "data_dir": str(tmp_path),
             }
         )
     )
     assert result["ok"] is True
-    assert result["pumps"][0]["id"] == PUMP_ID
-    assert result["values"]["COP"] == pytest.approx(3.31, abs=0.01)
-    assert "gebruiker@example.com" not in result["message"]
+    assert result["mode"] == "code"
+    url = result["authorize_url"]
+    assert "code_challenge=" in url
+    assert "code_challenge_method=S256" in url
+    assert "state=" in url
+    assert result["redirect_uri"] == "https://example.com/cb"
 
+
+def test_auth_start_without_redirect_or_device_explains(tmp_path) -> None:
+    fake = FakeWeheat(device=False)
+    plugin = WeheatPlugin(transport=httpx.MockTransport(fake))
+    result = asyncio.run(plugin.auth_start({"client_id": "client-abc", "data_dir": str(tmp_path)}))
+    assert result["ok"] is False
+    assert "redirect" in result["message"].lower()
+
+
+def test_auth_start_requires_client_id() -> None:
+    plugin = WeheatPlugin()
+    result = asyncio.run(plugin.auth_start({"data_dir": "/tmp"}))
+    assert result["ok"] is False
+    assert "client" in result["message"].lower()
+
+
+def test_auth_complete_exchanges_code_and_stores_pending(tmp_path) -> None:
+    fake = FakeWeheat(device=False)
+    plugin = WeheatPlugin(transport=httpx.MockTransport(fake))
+    start = asyncio.run(
+        plugin.auth_start(
+            {
+                "client_id": "client-abc",
+                "client_secret": "secret",
+                "redirect_uri": "https://example.com/cb",
+                "data_dir": str(tmp_path),
+            }
+        )
+    )
+    result = asyncio.run(
+        plugin.auth_complete(
+            {"client_id": "client-abc", "data_dir": str(tmp_path)},
+            start["state"],
+            "https://example.com/cb?state=abc&code=code-1",
+        )
+    )
+    assert result["ok"] is True
+    assert result["pumps"][0]["id"] == PUMP_ID
+    assert any("grant_type=authorization_code" in body for body in fake.token_bodies)
+    assert any("code_verifier=" in body for body in fake.token_bodies)
     pending = TokenStore(tmp_path / "weheat-pending.json")
     assert pending.exists
     assert stat.S_IMODE(pending.path.stat().st_mode) == 0o600
-    assert "geheim" not in pending.path.read_text(encoding="utf-8")
-    assert any(path.endswith("/token") for path in calls)
 
 
-def test_preview_rejects_missing_credentials() -> None:
-    plugin = WeheatPlugin()
-    result = asyncio.run(plugin.preview({"account": "", "password": ""}))
-    assert result["ok"] is False
+def test_device_poll_waits_then_returns_pumps(tmp_path) -> None:
+    fake = FakeWeheat(pending=1)
+    plugin = WeheatPlugin(transport=httpx.MockTransport(fake))
+    start = asyncio.run(
+        plugin.auth_start({"client_id": "client-abc", "client_secret": "secret", "data_dir": str(tmp_path)})
+    )
+    first = asyncio.run(plugin.auth_poll({"data_dir": str(tmp_path)}, start["state"]))
+    assert first["ok"] is True and first["pending"] is True
+    second = asyncio.run(plugin.auth_poll({"data_dir": str(tmp_path)}, start["state"]))
+    assert second["ok"] is True and second.get("done") is True
+    assert second["pumps"][0]["id"] == PUMP_ID
 
 
 def _api_client(tmp_path: Path) -> tuple[TestClient, HemsRuntime]:
@@ -436,10 +542,10 @@ def test_setup_complete_cloud_without_host_strips_secrets(tmp_path) -> None:
                 "model": "auto",
                 "host": "",
                 "options": {
+                    "client_id": "client-abc",
+                    "client_secret": "secret-xyz",
                     "heat_pump_id": "00000000-0000-4000-8000-000000000001",
                     "serial": "SN-0000-0001",
-                    "account": "gebruiker@example.com",
-                    "password": "geheim",
                     "poll_interval_s": 120,
                     "pump": {
                         "id": "00000000-0000-4000-8000-000000000001",
@@ -455,7 +561,8 @@ def test_setup_complete_cloud_without_host_strips_secrets(tmp_path) -> None:
     adapter = next(item for item in runtime.config.adapters if item.id == data["adapter_id"])
     assert adapter.type == "weheat"
     assert adapter.options["heat_pump_id"] == "00000000-0000-4000-8000-000000000001"
-    assert "password" not in adapter.options
+    assert adapter.options["client_id"] == "client-abc"
+    assert "client_secret" not in adapter.options
     assert runtime.config.heat_pump.enabled is True
     asset = next(item for item in runtime.config.assets if item.kind is AssetKind.HEAT_PUMP)
     assert asset.name == "Warmtepomp"
@@ -514,36 +621,35 @@ def test_heatpump_endpoint_without_pump_returns_empty_shape(tmp_path) -> None:
 
 
 def test_setup_end_to_end_with_mocked_weheat_api(tmp_path, monkeypatch) -> None:
-    """Wizardpad: login -> pending token -> complete -> adaptertoken op 0600."""
+    """Wizardpad: apparaatlogin -> pending token -> complete -> adaptertoken op 0600."""
     from hems.plugins.weheat import plugin as weheat_plugin
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path.endswith("/token"):
-            return httpx.Response(
-                200,
-                json={"access_token": "access-1", "refresh_token": "refresh-1", "expires_in": 300},
-            )
-        if request.url.path.endswith("/logs/latest"):
-            return httpx.Response(200, json=fixture("log_latest.json"))
-        if request.url.path.endswith("/total"):
-            return httpx.Response(200, json=fixture("energy_total.json"))
-        return httpx.Response(200, json=fixture("pumps.json"))
-
-    monkeypatch.setattr(weheat_plugin.PLUGIN, "transport", httpx.MockTransport(handler))
+    fake = FakeWeheat()
+    monkeypatch.setattr(weheat_plugin.PLUGIN, "transport", httpx.MockTransport(fake))
     client, runtime = _api_client(tmp_path)
     try:
         with client:
-            preview = client.post(
-                "/api/setup/preview",
+            start = client.post(
+                "/api/setup/auth/start",
                 json={
                     "plugin_id": "weheat",
-                    "options": {"account": "gebruiker@example.com", "password": "geheim"},
+                    "options": {"client_id": "client-abc", "client_secret": "secret-xyz"},
                 },
             )
-            assert preview.status_code == 200, preview.text
-            payload = preview.json()
+            assert start.status_code == 200, start.text
+            payload = start.json()
             assert payload["ok"] is True
-            assert payload["pumps"][0]["id"] == PUMP_ID
+            assert payload["mode"] == "device"
+            assert payload["user_code"] == "ABCD-EFGH"
+
+            poll = client.post(
+                "/api/setup/auth/poll",
+                json={"plugin_id": "weheat", "state": payload["state"], "options": {}},
+            )
+            assert poll.status_code == 200, poll.text
+            polled = poll.json()
+            assert polled["ok"] is True
+            assert polled["pumps"][0]["id"] == PUMP_ID
             pending = tmp_path / "weheat-pending.json"
             assert pending.exists()
             assert stat.S_IMODE(pending.stat().st_mode) == 0o600
@@ -554,9 +660,9 @@ def test_setup_end_to_end_with_mocked_weheat_api(tmp_path, monkeypatch) -> None:
                     "plugin_id": "weheat",
                     "host": "",
                     "options": {
+                        "client_id": "client-abc",
                         "heat_pump_id": PUMP_ID,
                         "serial": "SN-0000-0001",
-                        "account": "gebruiker@example.com",
                         "poll_interval_s": 120,
                         "pump": {"id": PUMP_ID, "model": "Blackbird P60", "name": "Warmtepomp"},
                     },
@@ -571,9 +677,12 @@ def test_setup_end_to_end_with_mocked_weheat_api(tmp_path, monkeypatch) -> None:
     assert token_path.exists()
     assert stat.S_IMODE(token_path.stat().st_mode) == 0o600
     assert not (tmp_path / "weheat-pending.json").exists()
-    assert "geheim" not in token_path.read_text(encoding="utf-8")
+    token_content = token_path.read_text(encoding="utf-8")
+    assert "secret-xyz" in token_content
+    assert "refresh-1" in token_content
     adapter = next(item for item in runtime.config.adapters if item.id == adapter_id)
     assert adapter.type == "weheat"
     assert adapter.options["heat_pump_id"] == PUMP_ID
-    assert "password" not in adapter.options
+    assert adapter.options["client_id"] == "client-abc"
+    assert "client_secret" not in adapter.options
     assert any(asset.kind is AssetKind.HEAT_PUMP for asset in runtime.config.assets)

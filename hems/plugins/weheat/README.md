@@ -21,24 +21,22 @@ staat ook zo in de UI.
 
 ## Setup
 
-1. **Instellingen → Apparaten & adapters → Apparaat toevoegen**.
-2. Kies **Warmtepomp → Weheat**.
-3. Vul het e-mailadres en wachtwoord van het Weheat-portaal in en klik
-   **Inloggen bij Weheat**.
-4. Kies de pomp als het account er meer dan één heeft.
-5. Sla op. De adapter start direct.
+1. Vraag Weheat support om een **API-client** voor KD Energy Control
+   (client ID + client secret). Vraag daarbij om de
+   *device authorization grant*; dan is er geen redirect-URI nodig en werkt de
+   login ook achter HA Ingress. Vraag anders een redirect-URI aan.
+2. **Instellingen → Apparaten & adapters → Apparaat toevoegen**.
+3. Kies **Warmtepomp → Weheat**.
+4. Vul de client ID en het client secret in en klik **Inloggen bij Weheat**.
+5. Je logt in op de **Weheat-pagina zelf**:
+   - met een apparaatcode: open de pagina en voer de getoonde code in;
+   - met een redirect: log in de popup in en plak de terugkeer-URL.
+6. Kies de pomp als het account er meer dan één heeft en sla op.
 
-Het wachtwoord wordt eenmalig gebruikt voor de tokenruil en daarna weggegooid.
-Alleen tokens blijven bewaard, in `data/weheat-<adapter>.json` met mode `0600`.
+Het Weheat-wachtwoord komt nooit in deze app. Alleen tokens (en het
+client-secret) worden bewaard, in `data/weheat-<adapter>.json` met mode `0600`.
 Bij een ingetrokken sessie toont de adapter **opnieuw inloggen vereist**; via
-**Bewerken** log je opnieuw in zonder de pomp opnieuw toe te voegen.
-
-## Echte API valideren
-
-`scripts/weheat_probe.py` vraagt interactief om e-mail en wachtwoord (niets
-wordt bewaard), toont de pompen, de laatste log, de energietotalen en test het
-verversen van het token. Met `--dump` schrijft het ontsmette fixtures naar
-`tests/fixtures/weheat-live/` voor eigen tests.
+**Bewerken** start je de login opnieuw.
 
 ## Opties
 
@@ -46,8 +44,8 @@ verversen van het token. Met `--dump` schrijft het ontsmette fixtures naar
 |---|---|---|
 | `poll_interval_s` | 120 | seconden tussen twee logmetingen (min. 60) |
 | `energy_interval_s` | 1800 | seconden tussen energietotalen (min. 300) |
-| `api_base` | `https://api.weheat.nl` | community-API; `.../third_party` voor een eigen client |
-| `client_id` | `WeheatCommunityAPI` | aanpasbaar voor de third-party-route |
+| `api_base` | `https://api.weheat.nl/third_party` | basis voor clients van Weheat support |
+| `client_id` | — | OAuth-client van Weheat support |
 | `token_file` | `data/weheat-<adapter>.json` | afwijkend tokenpad |
 | `max_power_w` | leeg | optionele bovengrens voor de grafiek |
 

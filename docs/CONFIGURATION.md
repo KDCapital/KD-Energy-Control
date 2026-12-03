@@ -219,10 +219,11 @@ maar krijgt geen plan en geen dead-man-commando. Zolang de pomp niet
 bestuurbaar is, telt haar gemeten verbruik mee in de baseload-forecast; anders
 plant de MPC alsof de pomp niets gebruikt.
 
-Voor Weheat zijn er adapteropties `poll_interval_s` (standaard 120, minimum 60),
-`energy_interval_s` (1800), `api_base`, `client_id` en `max_power_w`. De
-accountgegevens staan niet in `config.json`: die worden eenmalig in de wizard
-gebruikt en alleen tokens worden bewaard, in `data/weheat-<adapter>.json`.
+Voor Weheat zijn er adapteropties `client_id`, `poll_interval_s` (standaard
+120, minimum 60), `energy_interval_s` (1800), `api_base` en `max_power_w`. De
+client ID/secret komen van Weheat support; de gebruiker logt in op de
+Weheat-pagina. Client-secret en tokens staan niet in `config.json`, maar in
+`data/weheat-<adapter>.json` (mode `0600`).
 
 ## Optimizer
 

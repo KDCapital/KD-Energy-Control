@@ -3,6 +3,29 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.30.1] — 2026-12-03
+
+### Opgelost
+
+- **Weheat-login werkte niet**: Weheat heeft de gedeelde client
+  `WeheatCommunityAPI` gesloten, waardoor het token-endpoint `invalid_client`
+  teruggaf. De plugin gebruikt nu uitsluitend de officiële third-party-route
+  met een eigen client van Weheat support.
+
+### Gewijzigd
+
+- **OAuth in plaats van wachtwoord**: de gebruiker logt in op de Weheat-pagina
+  zelf. Voorkeur is de apparaatcode (werkt achter HA Ingress, geen
+  redirect-URI); anders autorisatiecode met PKCE in een popup en een geplakte
+  terugkeer-URL. Het Weheat-wachtwoord komt niet meer in de app.
+- Nieuwe endpoints `POST /api/setup/auth/start`, `/complete` en `/poll`; het
+  plugincontract kreeg `auth_start`, `auth_complete` en `auth_poll`.
+- De wizard vraagt om **client ID + client secret** van Weheat support in plaats
+  van e-mail en wachtwoord; het secret wordt alleen in het tokenbestand
+  (mode `0600`) bewaard.
+- `scripts/weheat_probe.py` verwijderd; die werkte alleen met de gesloten
+  gedeelde client.
+
 ## [1.30.0] — 2026-12-03
 
 ### Toegevoegd
