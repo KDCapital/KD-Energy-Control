@@ -853,7 +853,7 @@ class DeyeAdapter(Adapter):
             if soc is None or not 10.0 <= float(soc) <= 95.0:
                 raise ValueError(f"Batterij-SOC {soc} buiten 10-95%; test geweigerd")
             power = max(50.0, min(float(power_w), 12000.0))
-            duration = max(2.0, min(float(duration_s), 60.0))
+            duration = max(2.0, min(float(duration_s), 300.0))
             settle = max(0.0, min(float(settle_s), 10.0))
             controller = self._controller
             temporary = controller is None or not controller.available

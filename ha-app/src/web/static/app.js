@@ -2045,7 +2045,7 @@ async function runDeyeAction(action) {
     allow_remote: "Allow_Remote aanzetten op register 228? Dit is een persistente instelling.",
     hold: "Hold-test starten? De batterij wordt op 0 W gehouden.",
     charge: "Laadtest starten met het ingevulde vermogen? Zet batterijbesturing eerst uit.",
-    charge_high: "Test 12 kW laden starten voor 30 seconden? De omvormer laadt met maximaal toegestaan vermogen; de veiligheidslaag blijft actief.",
+    charge_high: "Test 12 kW laden starten? De omvormer laadt met maximaal toegestaan vermogen; de veiligheidslaag blijft actief.",
     discharge: "Ontlaadtest starten met het ingevulde vermogen? Zet batterijbesturing eerst uit.",
     watchdog: "Watchdogtest starten? De test activeert Remote Mode, stopt de heartbeat en wacht tot de omvormer terugvalt. Duurt ongeveer 30 seconden.",
     ramp_charge: "Traptest laden starten? Drie oplopende laadstappen met hold ertussen.",
@@ -2074,13 +2074,14 @@ async function runDeyeAction(action) {
   try {
     const power = Number($("#diagDeyePower")?.value || 600);
     const duration = Number($("#diagDeyeDuration")?.value || 20);
+    const highDuration = Number($("#diagDeyeHighDuration")?.value || 30);
     const settle = Number($("#diagDeyeSettle")?.value ?? 10);
     const result = await api(`diagnostics/${encodeURIComponent(adapterId)}/deye-test`, {
       method: "POST",
       body: {
         action,
         power_w: action === "watchdog" ? 0 : action === "charge_high" ? 12000 : power,
-        duration_s: action === "watchdog" ? 15 : action === "charge_high" ? 30 : duration,
+        duration_s: action === "watchdog" ? 15 : action === "charge_high" ? highDuration : duration,
         settle_s: action === "watchdog" ? 0 : action === "charge_high" ? 5 : settle,
         confirm: true,
       },
