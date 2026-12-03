@@ -76,7 +76,7 @@ tegen je eigen tariefkaart.
 | `tax_year` | `2026`, `2027` of `null` (automatisch per lokale datum). |
 | `saldering_enabled` | Saldering toepassen tot 1 januari 2027 00:00 lokaal. |
 | `enforce_export_minimum` | Wettelijke minimumondergrens toepassen. |
-| `saldering_applies_dynamic` | Saldering ook op dynamische contracten toepassen (meestal niet). |
+| `saldering_applies_dynamic` | Saldering ook op dynamische contracten toepassen. In 2026 is salderen jaarlijks; de app benadert dit per kwartier. Zet dit aan als je per saldo meer afneemt dan teruglevert; bij netto export kan de app de waarde overschatten. |
 | `standing_charge_eur_day` | Optionele vaste dagvergoeding. |
 
 De motor kiest de belastingtabel per lokaal jaar. Een override voor energiebelasting en

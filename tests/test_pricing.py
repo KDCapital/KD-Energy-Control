@@ -59,6 +59,24 @@ def test_dynamic_saldering_is_off_by_default_after_new_year() -> None:
     assert after.import_eur_kwh > before.import_eur_kwh
 
 
+def test_dynamic_saldering_can_be_enabled_for_2026() -> None:
+    engine = TariffEngine(
+        config(
+            contract_type="dynamic_quarter",
+            tax_year=2026,
+            saldering_applies_dynamic=True,
+        )
+    )
+    slot = engine.price_for(
+        datetime(2026, 6, 1, 12, tzinfo=UTC),
+        datetime(2026, 6, 1, 12, 15, tzinfo=UTC),
+        0.10,
+    )
+    assert slot.saldering is True
+    assert slot.export_eur_kwh == slot.import_eur_kwh
+    assert slot.components["saldering"] > 0
+
+
 def test_fixed_contract_saldering_until_local_midnight() -> None:
     cfg = config(contract_type="fixed", fixed_import_eur_kwh=0.30, fixed_export_eur_kwh=0.05, tax_year=2027)
     engine = TariffEngine(cfg)

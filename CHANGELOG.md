@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.33.5] — 2026-12-03
+
+### Opgelost
+
+- **Salderen op dynamische contracten was niet te activeren via de UI.** De
+  instelling `tariffs.saldering_applies_dynamic` bestond wel, maar was niet
+  zichtbaar. Er is nu een checkbox in de tariefinstellingen.
+- De actuele-prijskaart toont bij saldering nu **salderen** in plaats van
+  **terugleveren**, met de toelichting dat dit tot het jaarnetverbruik geldt.
+  Het overschot valt onder de terugleververgoeding.
+
 ## [1.33.4] — 2026-12-03
 
 ### Opgelost

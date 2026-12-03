@@ -238,7 +238,9 @@ function renderCurrentPrice() {
   const price = state.prices?.current || null;
   if (!price) return;
   $("#priceNow").textContent = num(price.import_eur_kwh * 100, 1);
-  $("#priceSub").textContent = `${timeLabel(price.start)}–${timeLabel(price.end)} · terugleveren ${num(price.export_eur_kwh * 100, 1)} ct/kWh`;
+  const exportLabel = price.saldering ? "salderen" : "terugleveren";
+  const exportSuffix = price.saldering ? " (tot jaarnetverbruik)" : "";
+  $("#priceSub").textContent = `${timeLabel(price.start)}–${timeLabel(price.end)} · ${exportLabel} ${num(price.export_eur_kwh * 100, 1)} ct/kWh${exportSuffix}`;
   $("#priceSplit").innerHTML = [
     ["markt", price.components?.market],
     ["EB", price.components?.energy_tax],
