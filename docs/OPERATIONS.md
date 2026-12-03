@@ -9,7 +9,6 @@ Alle persistente data staat in `/data` (Docker: `./data`):
 /data/hems.db              SQLite-grootboek (WAL-bestanden horen erbij)
 /data/logs/hems.log        roterende logbestanden
 /data/exports/             gegenereerde declaraties
-/data/options.applied.json marker voor HA-app-opties
 ```
 
 Maak een consistente back-up:

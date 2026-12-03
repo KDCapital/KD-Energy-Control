@@ -119,7 +119,6 @@ Dit is optioneel; zonder image bouwt Home Assistant lokaal.
 
 | Optie | Betekenis |
 |---|---|
-| `strategy` | `cost_minimization`, `max_self_consumption`, `peak_guard`, `comfort`. |
 | `grid_operator`, `fuse_a` | Netbeheerder en hoofdzekering. |
 | Prijsbron en leverancier | Via de wizard in de webinterface. |
 | `battery_*` | Capaciteit, laadvermogen, netladen (met fiscale bevestiging). |
@@ -127,7 +126,9 @@ Dit is optioneel; zonder image bouwt Home Assistant lokaal.
 | `pv_*`, `latitude`, `longitude` | PV-model en locatie. |
 | `dry_run` | Alleen plannen, niet schakelen. |
 
-Zie [`CONFIGURATION.md`](CONFIGURATION.md) voor alle velden.
+De opties gelden alleen als startconfiguratie bij de eerste installatie. Daarna is de
+webinterface leidend; latere wijzigingen in de Supervisor-UI worden niet automatisch
+toegepast. Zie [`CONFIGURATION.md`](CONFIGURATION.md) voor alle velden.
 
 ## Poorten en netwerk
 

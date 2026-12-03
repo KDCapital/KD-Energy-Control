@@ -3,6 +3,25 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.42.0] — 2026-12-03
+
+### Gewijzigd
+
+- **HA-App-opties gelden alleen nog bij de allereerste installatie.** Daarna is
+  `/data/config.json` (de webinterface) leidend. Een update of herstart
+  overschrijft de gekozen strategie, `battery_allow_grid_charge`,
+  batterijcapaciteit, EV-target en andere UI-instellingen niet meer. Dit
+  voorkomt dat een update de planner weer in een andere modus zet of netladen
+  uitschakelt.
+- De oude marker `options.applied.json` is niet meer nodig.
+
+### Opgelost
+
+- **Planning leek niet optimaal na een update** doordat App-optiedefaults
+  (zoals `battery_allow_grid_charge=false`) de UI-instellingen overschreven.
+  Re-enable netladen eenmalig in de webinterface; volgende updates laten het
+  staan.
+
 ## [1.41.1] — 2026-12-03
 
 ### Toegevoegd

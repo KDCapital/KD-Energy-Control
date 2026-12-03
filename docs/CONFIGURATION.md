@@ -16,7 +16,7 @@ Omgevingsvariabelen (prefix `HEMS_`):
 | `HEMS_TRUST_INGRESS` | `true` | Vertrouw HA Ingress-headers. |
 | `HEMS_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. |
 | `HEMS_DEMO` | leeg | Alleen voor tests: forceer simulator aan/uit. Productie start zonder simulator. |
-| `HEMS_OPTIONS_FILE` | leeg (HA App: `/data/options.json`) | HA App-opties. |
+| `HEMS_OPTIONS_FILE` | leeg (HA App: `/data/options.json`) | HA App-opties; alleen bij de eerste installatie toegepast. |
 
 ## Woning en net
 

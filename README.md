@@ -107,9 +107,10 @@ een herstart is niet nodig.
 | `pv_*`, `latitude`, `longitude` | PV-model en locatie. |
 | `dry_run` | Alleen plannen, niet schakelen. |
 
-Na de eerste start zijn de opties een startpunt; latere UI-wijzigingen in
-`/data/config.json` blijven bewaard. Wijzigt u de opties in de Supervisor-UI, dan worden
-ze bij de volgende start opnieuw toegepast.
+De App-opties worden **alleen bij de allereerste installatie** toegepast. Daarna is
+`/data/config.json` leidend: een update of herstart overschrijft je in de webinterface
+gekozen strategie, netlaadvlaggen en andere instellingen niet meer. Wijzig instellingen
+na de eerste start dus via de webinterface, niet via de Supervisor-UI.
 
 ## Architectuur in één oogopslag
 

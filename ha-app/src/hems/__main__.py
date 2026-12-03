@@ -58,28 +58,18 @@ def main() -> None:
     configure_logging(settings)
     logger = logging.getLogger("hems")
 
-    # HA-opties zijn de bron van waarheid bij de eerste start en wanneer de
-    # gebruiker ze in de Supervisor-UI wijzigt. Anders blijven UI-wijzigingen
-    # in /data/config.json behouden na een herstart.
-    applied_marker = settings.data_dir / "options.applied.json"
-    options_changed = False
-    if options:
-        try:
-            options_changed = not applied_marker.exists() or applied_marker.read_text(encoding="utf-8") != options_text
-        except OSError:
-            options_changed = True
-        if options_changed:
-            config = apply_ha_options(config, settings.options_file)  # type: ignore[arg-type]
-            try:
-                applied_marker.write_text(options_text, encoding="utf-8")
-            except OSError:
-                logger.warning("Marker voor HA-opties opslaan mislukt", exc_info=True)
-            logger.info("Home Assistant App-opties toegepast")
+    # HA-App-opties zijn alleen het startpunt bij de allereerste installatie.
+    # Daarna is /data/config.json leidend: een update of herstart mag de in de
+    # UI gekozen strategie, netlaadvlaggen en andere instellingen niet meer
+    # overschrijven.
+    if options and not config_exists:
+        config = apply_ha_options(config, settings.options_file)  # type: ignore[arg-type]
+        logger.info("Home Assistant App-opties als startconfiguratie toegepast")
     if settings.demo is not None:
         for adapter in config.adapters:
             if adapter.type == "simulator":
                 adapter.enabled = settings.demo
-    if not config_exists or options_changed:
+    if not config_exists:
         try:
             save_config(config, config_path)
         except OSError:
