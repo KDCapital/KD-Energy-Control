@@ -2049,6 +2049,18 @@ function deyeSetupOptions(setup, values) {
   };
 }
 
+function assetKindLabel(kind) {
+  return ({
+    grid_meter: "Slimme meter",
+    pv_inverter: "PV-omvormer",
+    battery: "Batterij",
+    ev_charger: "EV-lader",
+    heat_pump: "Warmtepomp",
+    smart_plug: "Slim stopcontact",
+    baseload: "Vaste last",
+  })[kind] || kind || "Apparaat";
+}
+
 function renderDeviceReview() {
   const setup = state.setup;
   const container = $("#deviceReview");
@@ -2057,6 +2069,20 @@ function renderDeviceReview() {
   const model = (plugin?.models || []).find((item) => item.id === setup.model);
   const category = setup.categories.find((item) => item.id === setup.category);
   const discover = plugin?.setup?.mode === "discover";
+  const assets = setup.proposedAssets || [];
+  const namedAssets = assets.map((asset) => ({
+    ...asset,
+    name: setup.assetNames?.[asset.id] ?? asset.name ?? "",
+  }));
+  const nameBlock = namedAssets.length
+    ? `<div class="wide asset-name-box">
+        <span class="field-label">Apparaatnamen</span>
+        <div class="asset-name-grid">${namedAssets.map((asset) => `
+          <label><span>${esc(assetKindLabel(asset.kind))}</span><input type="text" data-asset-name="${esc(asset.id)}" value="${esc(asset.name)}" placeholder="${esc(assetKindLabel(asset.kind))}"></label>`).join("")}
+        </div>
+        <p class="muted small">Deze naam verschijnt in het overzicht, het grootboek en de systeemstatus.</p>
+      </div>`
+    : "";
   container.innerHTML = `
     <div><span>Type</span><strong>${esc(category?.label || "—")}</strong></div>
     <div><span>Merk</span><strong>${esc(plugin?.name || "—")}</strong></div>
@@ -2073,10 +2099,50 @@ function renderDeviceReview() {
       <div><span>Netmeter</span><strong>${setup.values.ct_as_grid_meter ? "Deye CT" : "P1"}</strong></div>
       <div><span>Besturing</span><strong>${setup.values.control_enabled ? "Remote Mode (beperkt)" : "Alleen lezen"}</strong></div>
     ` : ""}
+    ${nameBlock}
   `;
+  $$("[data-asset-name]", container).forEach((input) => input.addEventListener("input", () => {
+    state.setup.assetNames = state.setup.assetNames || {};
+    state.setup.assetNames[input.dataset.assetName] = input.value;
+  }));
   if (setup.editingAdapterId) {
     container.insertAdjacentHTML("beforeend", `<label class="check-line"><input type="checkbox" id="deviceEnabled" ${setup.values.enabled !== false ? "checked" : ""}><span>Adapter actief</span></label>`);
     $("#deviceEnabled")?.addEventListener("change", () => { state.setup.values.enabled = $("#deviceEnabled").checked; });
+  }
+}
+
+async function loadSetupAssets() {
+  const setup = state.setup;
+  if (!setup.plugin) return;
+  if (setup.editingAdapterId) {
+    const assets = (state.config?.assets || [])
+      .filter((asset) => asset.adapter === setup.editingAdapterId)
+      .map((asset) => ({ id: asset.id, name: asset.name, kind: asset.kind }));
+    setup.proposedAssets = assets;
+    const defaults = Object.fromEntries(assets.map((asset) => [asset.id, asset.name]));
+    setup.assetNames = { ...defaults, ...(setup.assetNames || {}) };
+    renderDeviceReview();
+    return;
+  }
+  const values = collectDeviceConnection();
+  try {
+    const data = await api("setup/assets", {
+      method: "POST",
+      body: {
+        plugin_id: setup.plugin.id,
+        model: setup.model,
+        host: values.host,
+        port: values.port,
+        options: pluginSetupOptions(setup, values),
+      },
+    });
+    const assets = data.assets || [];
+    setup.proposedAssets = assets;
+    const defaults = Object.fromEntries(assets.map((asset) => [asset.id, asset.name]));
+    setup.assetNames = { ...defaults, ...(setup.assetNames || {}) };
+    renderDeviceReview();
+  } catch (error) {
+    console.warn("Apparaatnamen:", error);
   }
 }
 
@@ -2103,6 +2169,8 @@ async function selectDevicePlugin(plugin) {
   state.setup.devices = [];
   state.setup.discovered = null;
   state.setup.skipModel = Boolean(plugin.setup?.skip_model);
+  state.setup.assetNames = {};
+  state.setup.proposedAssets = [];
   const setupDefaults = {};
   if (plugin.setup?.mode === "discover") {
     (plugin.setup.fields || []).forEach((field) => { setupDefaults[field.key] = field.default ?? ""; });
@@ -2705,7 +2773,12 @@ function initSettings() {
     if (next) {
       const target = next.dataset.deviceNext;
       if (target === "connection") { state.setup.model = $("#deviceModel")?.value || state.setup.model; state.setup.step = "connection"; renderDeviceWizard(); }
-      else if (target === "review") { state.setup.values = collectDeviceConnection(); state.setup.step = "review"; renderDeviceWizard(); }
+      else if (target === "review") {
+        state.setup.values = collectDeviceConnection();
+        state.setup.step = "review";
+        renderDeviceWizard();
+        void loadSetupAssets();
+      }
       return;
     }
     const back = event.target.closest("[data-device-back]");

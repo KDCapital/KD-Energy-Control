@@ -266,3 +266,47 @@ def test_setup_complete_hostless_ha_bridge(tmp_path) -> None:
     asset = next(item for item in runtime.config.assets if item.kind is AssetKind.HEAT_PUMP)
     assert asset.name == "Weheat Blackbird"
     assert runtime.config.heat_pump.asset_id == "heat_pump"
+
+
+def test_setup_assets_proposal_and_custom_names(tmp_path) -> None:
+    client, runtime = _api_client(tmp_path)
+    with client:
+        proposed = client.post(
+            "/api/setup/assets",
+            json={"plugin_id": "weheat", "options": {"device_name": "Mijn Weheat"}},
+        )
+        assert proposed.status_code == 200
+        assert proposed.json()["assets"][0]["name"] == "Mijn Weheat"
+
+        raedian = client.post("/api/setup/assets", json={"plugin_id": "raedian", "options": {}})
+        assert raedian.json()["assets"][0]["id"] == "ev_charger"
+
+        complete = client.post(
+            "/api/setup/complete",
+            json={
+                "plugin_id": "raedian",
+                "host": "127.0.0.1",
+                "port": 1,
+                "options": {},
+                "asset_names": {"ev_charger": "Laadpaal oprit"},
+            },
+        )
+    assert complete.status_code == 200, complete.text
+    adapter_id = complete.json()["adapter_id"]
+    asset = next(item for item in runtime.config.assets if item.adapter == adapter_id)
+    assert asset.name == "Laadpaal oprit"
+
+    with client:
+        updated = client.put(
+            f"/api/setup/devices/{adapter_id}",
+            json={
+                "plugin_id": "raedian",
+                "host": "127.0.0.1",
+                "port": 1,
+                "options": {},
+                "asset_names": {"ev_charger": "Laadpaal garage"},
+            },
+        )
+    assert updated.status_code == 200, updated.text
+    asset = next(item for item in runtime.config.assets if item.adapter == adapter_id)
+    assert asset.name == "Laadpaal garage"

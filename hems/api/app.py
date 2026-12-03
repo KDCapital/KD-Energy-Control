@@ -139,6 +139,14 @@ class SetupPreviewRequest(BaseModel):
     options: dict[str, Any] = Field(default_factory=dict)
 
 
+class SetupAssetsRequest(BaseModel):
+    plugin_id: str
+    model: str = ""
+    host: str = ""
+    port: int = 0
+    options: dict[str, Any] = Field(default_factory=dict)
+
+
 class SetupCompleteRequest(SetupPreviewRequest):
     name: str = ""
     asset_names: dict[str, str] = {}
@@ -1058,6 +1066,37 @@ def create_app(
         }
         return await plugin.preview(options)
 
+    @app.post("/api/setup/assets")
+    async def setup_assets(body: SetupAssetsRequest) -> dict[str, Any]:
+        plugin = plugin_for(body.plugin_id)
+        if plugin is None:
+            raise HTTPException(status_code=404, detail="Onbekende plugin")
+        device = DiscoveredDevice(
+            plugin_id=body.plugin_id,
+            device_id="preview",
+            host=body.host,
+            port=body.port,
+            product=body.model,
+            metadata={**body.options},
+        )
+        try:
+            assets = plugin.default_assets(device)
+        except Exception:
+            logger.debug("default_assets voor %s mislukt", body.plugin_id, exc_info=True)
+            assets = []
+        return {
+            "assets": [
+                {
+                    "id": asset.id,
+                    "name": asset.name,
+                    "kind": asset.kind.value,
+                    "brand": asset.brand,
+                    "model": asset.model,
+                }
+                for asset in assets
+            ]
+        }
+
     @app.post("/api/setup/complete")
     async def setup_complete(body: SetupCompleteRequest) -> dict[str, Any]:
         plugin = plugin_for(body.plugin_id)
@@ -1094,7 +1133,8 @@ def create_app(
         assets = plugin.default_assets(device)
         created: list[str] = []
         for asset in assets:
-            asset_id = asset.id
+            base_id = asset.id
+            asset_id = base_id
             index = 2
             while any(item.id == asset_id for item in config.assets):
                 asset_id = f"{asset.id}_{index}"
@@ -1104,6 +1144,9 @@ def create_app(
             clone.adapter = adapter_id
             if body.name and asset.kind is AssetKind.GRID_METER:
                 clone.name = body.name
+            requested = str((body.asset_names or {}).get(base_id) or "").strip()
+            if requested:
+                clone.name = requested
             config.assets.append(clone)
             created.append(asset_id)
         plugin.configure_config(config, options, adapter_id)

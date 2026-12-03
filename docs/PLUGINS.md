@@ -304,9 +304,12 @@ wizard:
 3. model/profiel
 4. verbinding: Modbus TCP/RTU, seriële poort, HomeWizard v1/v2 of
    Home Assistant (URL + token, daarna integratie kiezen)
-5. controleren en toevoegen
+5. controleren en toevoegen, inclusief de **naam per apparaat**
 
-De wizard gebruikt dezelfde pluginmetadata als de discovery. Na opslaan wordt de
+De wizard gebruikt dezelfde pluginmetadata als de discovery. In de stap
+**Controleren** staat per asset dat wordt aangemaakt een naamveld; dezelfde
+velden staan in het bewerken-menu (**Bewerken → Controleren**). De naam komt
+terug in het overzicht, het grootboek en de systeemstatus. Na opslaan wordt de
 adapter live geladen; een herstart is niet nodig.
 
 ## Diagnostiek

@@ -3,6 +3,22 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.33.0] — 2026-12-03
+
+### Toegevoegd
+
+- **Apparaatnamen in de wizard**: de stap **Controleren** toont per asset dat
+  wordt aangemaakt een naamveld. Dezelfde velden verschijnen bij **Bewerken →
+  Controleren**, zodat een bestaand apparaat later hernoemd kan worden.
+- `POST /api/setup/assets` levert de voorgestelde assets (id, naam, type) zodat
+  de wizard de velden kan tonen vóór het apparaat bestaat.
+- `setup/complete` past de ingevulde namen nu toe (ook bij een afwijkende
+  asset-id, zoals `heat_pump_2`).
+
+### Gewijzigd
+
+- Versie 1.33.0.
+
 ## [1.32.0] — 2026-12-03
 
 ### Toegevoegd
