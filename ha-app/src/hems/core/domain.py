@@ -552,6 +552,7 @@ class OptimizationParams(DomainModel):
     battery_max_soc_pct: float = 100.0
     battery_reserve_soc_pct: float = 10.0
     battery_degradation_eur_kwh: float = 0.02
+    battery_allow_export: bool = True
     battery_allow_grid_charge: bool = False
     battery_grid_charge_tax_ack: bool = False
     ev_enabled: bool = True

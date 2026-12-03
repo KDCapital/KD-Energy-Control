@@ -515,6 +515,7 @@ class HemsRuntime:
             battery_max_soc_pct=cfg.battery.max_soc_pct,
             battery_reserve_soc_pct=cfg.battery.reserve_soc_pct,
             battery_degradation_eur_kwh=cfg.battery.degradation_cost_eur_kwh,
+            battery_allow_export=cfg.battery.allow_export,
             battery_allow_grid_charge=cfg.battery.allow_grid_charge,
             battery_grid_charge_tax_ack=cfg.battery.grid_charge_tax_ack,
             ev_enabled=(

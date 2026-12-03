@@ -289,6 +289,11 @@ def solve_milp(data: OptimizationInput, strategy: Strategy) -> DispatchResult:
     )
     if not params.allow_export:
         constraints.append(grid_export == 0)
+    elif not params.battery_allow_export:
+        # Alleen PV-overschot mag naar het net; de accu dekt uitsluitend
+        # eigen verbruik. Zo blijft het lokale zero-exportgedrag van de
+        # omvormer leidend voor de accu.
+        constraints.append(grid_export <= pv_w)
     if not params.allow_curtailment:
         constraints.append(curtail == 0)
 

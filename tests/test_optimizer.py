@@ -251,6 +251,17 @@ def test_battery_arbitrage_saves_cost_and_respects_limits() -> None:
     assert any(slot.battery_discharge_w > 0.0 for slot in plan_with.slots)
 
 
+def test_battery_export_can_be_disabled() -> None:
+    data = _build_case(battery=True, pv_scale=0.0, export_price=0.50)
+    with_export = optimize(data)
+    assert any(slot.grid_export_w > 0.0 for slot in with_export.slots)
+
+    data.params.battery_allow_export = False
+    without_export = optimize(data)
+    _assert_valid_plan(without_export, data)
+    assert all(slot.grid_export_w == 0.0 for slot in without_export.slots)
+
+
 def test_ev_min_power_and_deadline_target() -> None:
     data = _build_case(ev=True)
     plan = optimize(data)

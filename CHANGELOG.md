@@ -3,6 +3,22 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.35.0] — 2026-12-03
+
+### Toegevoegd
+
+- **`battery.allow_export`** (standaard `true`). Staat dit uit, dan mag de accu
+  alleen eigen verbruik dekken; uitsluitend PV-overschot gaat naar het net. De
+  optimizer kiest nog steeds het gunstigste kwartier om te ontladen, maar kan
+  geen accu-energie verkopen. Instelbaar via **Thuisbatterij → Batterij mag
+  terugleveren**.
+
+### Gewijzigd
+
+- De planning kan hiermee geen 10,5 kW-exportmomenten meer plannen puur om de
+  accu leeg te verkopen; die energie blijft beschikbaar voor eigen verbruik.
+- Versie 1.35.0.
+
 ## [1.34.2] — 2026-12-03
 
 ### Gewijzigd

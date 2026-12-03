@@ -179,6 +179,7 @@ energiebelasting, btw, terugleververgoeding, terugleverkosten, saldering).
     "max_soc_pct": 100,
     "reserve_soc_pct": 10,
     "degradation_cost_eur_kwh": 0.02,
+    "allow_export": true,
     "allow_grid_charge": false,
     "grid_charge_tax_ack": false
   }
@@ -188,6 +189,11 @@ energiebelasting, btw, terugleververgoeding, terugleverkosten, saldering).
 Netladen gebeurt alleen als **beide** vlaggen waar zijn. Zonder vrijstelling zijn
 energiebelasting en btw op net-naar-net handel niet terugvorderbaar; de optimizer rekent
 die kosten dus gewoon mee.
+
+`allow_export` bepaalt of de accu mag terugleveren. Staat hij op `false`, dan dekt de
+accu alleen eigen verbruik en mag uitsluitend PV-overschot naar het net. De optimizer
+kiest nog steeds het gunstigste kwartier om te ontladen, maar kan geen energie uit de
+accu verkopen.
 
 ## EV
 
