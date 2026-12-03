@@ -3,6 +3,14 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.51.0] — 2026-12-03
+
+### Toegevoegd
+
+- **Stroomprijs in de planningsgrafieken**: een gestippelde prijslijn met
+  rechteras in ct/kWh, plus legenda-item. Zo kun je in één oogopslag zien of
+  laden, ontladen en export op de juiste prijsmomenten vallen.
+
 ## [1.50.1] — 2026-12-03
 
 ### Gewijzigd

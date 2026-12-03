@@ -938,19 +938,24 @@ function drawPlanChart() {
   const { ctx, width, height } = setup;
   const slots = (state.plan?.slots || []).slice(0, 96);
   if (!slots.length) { drawEmpty(ctx, width, height); return; }
-  const pad = { left: 46, right: 14, top: 16, bottom: 24 };
+  const pad = { left: 46, right: 48, top: 16, bottom: 24 };
   const series = {
     net: slots.map((slot) => (Number(slot.grid_import_w) - Number(slot.grid_export_w)) / 1000),
     ev: slots.map((slot) => Number(slot.ev_power_w) / 1000),
     battery: slots.map((slot) => (Number(slot.battery_charge_w) - Number(slot.battery_discharge_w)) / 1000),
+    price: slots.map((slot) => Number(slot.price_import_eur_kwh || 0) * 100),
   };
   const all = [...series.net, ...series.ev, ...series.battery, 0];
   const min = Math.min(...all);
   const max = Math.max(...all);
   const range = max - min || 1;
+  const priceMin = Math.min(...series.price);
+  const priceMax = Math.max(...series.price);
+  const priceRange = priceMax - priceMin || 1;
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
   const y = (value) => pad.top + plotH * (1 - (value - min) / range);
+  const yPrice = (value) => pad.top + plotH * (1 - (value - priceMin) / priceRange);
   drawGrid(ctx, width, height, pad, min, max, 4);
   ctx.strokeStyle = cssVar("--line-strong");
   ctx.beginPath(); ctx.moveTo(pad.left, y(0)); ctx.lineTo(width - pad.right, y(0)); ctx.stroke();
@@ -967,6 +972,17 @@ function drawPlanChart() {
   drawLine(series.battery, cssVar("--amber"), 2);
   drawLine(series.ev, cssVar("--accent"), 2);
   drawLine(series.net, cssVar("--blue"), 2.2);
+  ctx.save();
+  ctx.setLineDash([4, 3]); ctx.strokeStyle = cssVar("--muted-2"); ctx.lineWidth = 1.2; ctx.globalAlpha = 0.8;
+  ctx.beginPath();
+  series.price.forEach((value, index) => {
+    const x = pad.left + (plotW * index) / (series.price.length - 1 || 1);
+    if (index === 0) ctx.moveTo(x, yPrice(value)); else ctx.lineTo(x, yPrice(value));
+  });
+  ctx.stroke(); ctx.restore();
+  ctx.fillStyle = cssVar("--muted-2"); ctx.font = "9px " + cssVar("--font"); ctx.textAlign = "right";
+  ctx.fillText(`${Math.round(priceMax)} ct`, width - 4, pad.top + 4);
+  ctx.fillText(`${Math.round(priceMin)} ct`, width - 4, pad.top + plotH);
 
   ctx.fillStyle = cssVar("--muted-2"); ctx.font = "10px " + cssVar("--font"); ctx.textAlign = "center";
   const step = Math.ceil(slots.length / 8);
@@ -985,16 +1001,19 @@ function drawFullPlan() {
   const { ctx, width, height } = setup;
   const slots = state.plan?.slots || [];
   if (!slots.length) { drawEmpty(ctx, width, height); return; }
-  const pad = { left: 46, right: 46, top: 18, bottom: 28 };
+  const pad = { left: 46, right: 52, top: 18, bottom: 28 };
   const net = slots.map((slot) => (Number(slot.grid_import_w) - Number(slot.grid_export_w)) / 1000);
   const ev = slots.map((slot) => Number(slot.ev_power_w) / 1000);
   const battery = slots.map((slot) => (Number(slot.battery_charge_w) - Number(slot.battery_discharge_w)) / 1000);
   const soc = slots.map((slot) => Number(slot.soc_pct || 0));
+  const price = slots.map((slot) => Number(slot.price_import_eur_kwh || 0) * 100);
   const all = [...net, ...ev, ...battery, 0];
   const min = Math.min(...all), max = Math.max(...all), range = max - min || 1;
+  const priceMin = Math.min(...price), priceMax = Math.max(...price), priceRange = priceMax - priceMin || 1;
   const plotW = width - pad.left - pad.right, plotH = height - pad.top - pad.bottom;
   const y = (value) => pad.top + plotH * (1 - (value - min) / range);
   const ySoc = (value) => pad.top + plotH * (1 - value / 100);
+  const yPrice = (value) => pad.top + plotH * (1 - (value - priceMin) / priceRange);
   drawGrid(ctx, width, height, pad, min, max, 4);
   ctx.strokeStyle = cssVar("--line-strong"); ctx.beginPath(); ctx.moveTo(pad.left, y(0)); ctx.lineTo(width - pad.right, y(0)); ctx.stroke();
 
@@ -1018,6 +1037,14 @@ function drawFullPlan() {
   drawLine(battery, cssVar("--amber"), y, 1.9);
   drawLine(ev, cssVar("--accent"), y, 2);
   drawLine(net, cssVar("--blue"), y, 2.3);
+  ctx.save();
+  ctx.setLineDash([4, 3]); ctx.strokeStyle = cssVar("--muted-2"); ctx.lineWidth = 1.2; ctx.globalAlpha = 0.85;
+  ctx.beginPath();
+  price.forEach((value, index) => {
+    const x = pad.left + (plotW * index) / (price.length - 1 || 1);
+    if (index === 0) ctx.moveTo(x, yPrice(value)); else ctx.lineTo(x, yPrice(value));
+  });
+  ctx.stroke(); ctx.restore();
 
   ctx.fillStyle = cssVar("--muted-2"); ctx.font = "10px " + cssVar("--font");
   ctx.textAlign = "center";
@@ -1027,7 +1054,9 @@ function drawFullPlan() {
     ctx.fillText(timeLabel(slot.start), pad.left + (plotW * index) / (slots.length - 1 || 1), height - 8);
   });
   ctx.textAlign = "right";
-  ctx.fillText("SoC %", width - 8, pad.top + 4);
+  ctx.fillText(`${Math.round(priceMax)} ct`, width - 6, pad.top + 4);
+  ctx.fillText(`${Math.round(priceMin)} ct`, width - 6, pad.top + plotH);
+  ctx.fillText("prijs", width - 6, pad.top + plotH / 2);
 }
 
 function drawCostChart(days) {
