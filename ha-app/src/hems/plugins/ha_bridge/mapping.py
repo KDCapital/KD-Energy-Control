@@ -114,4 +114,36 @@ def map_heat_pump(entities: list[dict[str, Any]]) -> tuple[dict[str, str], list[
     return mapping, unmapped
 
 
-__all__ = ["EXACT_ONLY", "NAME_KEYWORDS", "TRANSLATION_KEYS", "map_heat_pump"]
+def summary_values(entities: list[dict[str, Any]], mapping: dict[str, str]) -> dict[str, float]:
+    """Kleine numerieke samenvatting voor de preview in de wizard."""
+    by_entity = {entity["entity_id"]: entity for entity in entities}
+
+    def number(key: str) -> float | None:
+        entity = by_entity.get(mapping.get(key, ""))
+        if entity is None:
+            return None
+        try:
+            return float(str(entity.get("state")))
+        except (TypeError, ValueError):
+            return None
+
+    values: dict[str, float] = {}
+    power_in = number("hp_power_in")
+    power_out = number("hp_power_out")
+    cop = number("hp_cop")
+    if power_in is not None:
+        values["Elektrisch vermogen (W)"] = round(power_in, 1)
+    if power_out is not None:
+        values["Warmtevermogen (W)"] = round(power_out, 1)
+    if cop is not None:
+        values["COP"] = round(cop, 2)
+    water_out = number("hp_water_out")
+    if water_out is not None:
+        values["Aanvoer (°C)"] = round(water_out, 1)
+    air_in = number("hp_air_in")
+    if air_in is not None:
+        values["Buiten (°C)"] = round(air_in, 1)
+    return values
+
+
+__all__ = ["EXACT_ONLY", "NAME_KEYWORDS", "TRANSLATION_KEYS", "map_heat_pump", "summary_values"]

@@ -219,10 +219,10 @@ maar krijgt geen plan en geen dead-man-commando. Zolang de pomp niet
 bestuurbaar is, telt haar gemeten verbruik mee in de baseload-forecast; anders
 plant de MPC alsof de pomp niets gebruikt.
 
-Weheat loopt via de Home Assistant-integratie en de HA-bridge. De wizard vraagt
-alleen de HA-URL en een langlevend token; daarna kies je de Weheat-integratie en
-vult de bridge de entiteiten automatisch in. Adapteropties: `url`, `token`,
-`entities` (automatisch), `min_interval_s` en `poll_interval_s`. Zonder poort
+Weheat loopt via de Home Assistant-integratie (plugin-id `weheat`). De wizard
+vraagt alleen de HA-URL en een langlevend token; daarna zie je uitsluitend de
+Weheat-apparaten en vult de plugin de entiteiten automatisch in. Adapteropties:
+`url`, `token`, `entities` (automatisch), `min_interval_s` en `poll_interval_s`. Zonder poort
 probeert de bridge 8123 en 80; `http://host` betekent poort 80, `https://…`
 blijft ongewijzigd. Het HA-token
 staat in `config.json` (zoals bij de bestaande HA-bridge) en wordt in

@@ -3,6 +3,25 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.32.0] — 2026-12-03
+
+### Toegevoegd
+
+- **Merk Weheat in de wizard**: de plugin `weheat` verschijnt onder
+  **Warmtepomp → Weheat**, slaat de modelstap over en vraagt direct de
+  Home Assistant-URL en een token.
+- **Filter op de Weheat-integratie**: de wizard toont alleen apparaten met
+  integratiedomein `weheat` uit de HA-registry; andere integraties worden
+  verborgen.
+- **Automatische mapping** van de Weheat-entiteiten (translation_key, daarna
+  entity-ID/naam) naar het warmtepompvocabulaire.
+
+### Gewijzigd
+
+- De generieke Home Assistant Bridge blijft bestaan voor andere integraties,
+  maar staat niet meer onder Warmtepomp.
+- Versie 1.32.0.
+
 ## [1.31.2] — 2026-12-03
 
 ### Opgelost

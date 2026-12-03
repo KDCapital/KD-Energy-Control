@@ -1,0 +1,1 @@
+"""Weheat via Home Assistant."""

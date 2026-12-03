@@ -1408,6 +1408,10 @@ const ADAPTER_FIELDS = {
     { key: "battery_capacity_kwh", label: "Batterijcapaciteit (kWh)", type: "number", step: "0.1" },
     { key: "max_charge_w", label: "Max. laden (W)", type: "number", step: "100" },
   ],
+  weheat: [
+    { key: "url", label: "Home Assistant-URL", type: "text" },
+    { key: "token", label: "Langlevend token", type: "password" },
+  ],
   ha_bridge: [
     { key: "url", label: "Home Assistant-URL", type: "text" },
     { key: "token", label: "Langlevend token", type: "password" },
@@ -1727,7 +1731,11 @@ async function saveConfig(event, options = {}) {
     if (wizardButton) wizardButton.disabled = false;
   }
 }
-const DEVICE_STEP_ORDER = ["category", "brand", "model", "connection", "review"];
+function deviceSteps() {
+  return state.setup.skipModel
+    ? ["category", "brand", "connection", "review"]
+    : ["category", "brand", "model", "connection", "review"];
+}
 
 async function loadDeviceSetup() {
   try {
@@ -1746,7 +1754,7 @@ async function loadDeviceSetup() {
 }
 
 function deviceStepIndex() {
-  return DEVICE_STEP_ORDER.indexOf(state.setup.step);
+  return deviceSteps().indexOf(state.setup.step);
 }
 
 function renderDeviceWizard() {
@@ -1758,8 +1766,14 @@ function renderDeviceWizard() {
   if (saveButton) saveButton.textContent = setup.editingAdapterId ? "Wijzigingen opslaan" : "Apparaat toevoegen";
   $$("#deviceWizard [data-device-panel]").forEach((panel) => panel.classList.toggle("active", panel.dataset.devicePanel === setup.step));
   $$("#deviceWizard [data-device-indicator]").forEach((item) => {
-    const index = DEVICE_STEP_ORDER.indexOf(item.dataset.deviceIndicator);
+    const steps = deviceSteps();
+    const index = steps.indexOf(item.dataset.deviceIndicator);
     const current = deviceStepIndex();
+    item.classList.toggle("hidden", index < 0);
+    if (index >= 0) {
+      const number = item.querySelector("span");
+      if (number) number.textContent = String(index + 1);
+    }
     item.classList.toggle("active", index === current);
     item.classList.toggle("complete", index >= 0 && index < current);
   });
@@ -2046,7 +2060,7 @@ function renderDeviceReview() {
   container.innerHTML = `
     <div><span>Type</span><strong>${esc(category?.label || "—")}</strong></div>
     <div><span>Merk</span><strong>${esc(plugin?.name || "—")}</strong></div>
-    <div><span>Model</span><strong>${esc(model?.name || model?.model || "—")}</strong></div>
+    <div><span>Model</span><strong>${esc(plugin?.setup?.skip_model ? "automatisch (via HA)" : (model?.name || model?.model || "—"))}</strong></div>
     <div><span>Verbinding</span><strong>${esc(discover ? "Home Assistant" : (setup.transport || "—"))}</strong></div>
     ${discover
       ? `<div><span>HA-URL</span><strong>${esc(setup.values.url || "—")}</strong></div>
@@ -2088,6 +2102,7 @@ async function selectDevicePlugin(plugin) {
   state.setup.preview = null;
   state.setup.devices = [];
   state.setup.discovered = null;
+  state.setup.skipModel = Boolean(plugin.setup?.skip_model);
   const setupDefaults = {};
   if (plugin.setup?.mode === "discover") {
     (plugin.setup.fields || []).forEach((field) => { setupDefaults[field.key] = field.default ?? ""; });
@@ -2109,7 +2124,7 @@ async function selectDevicePlugin(plugin) {
       battery_reserve_soc_pct: "",
     } : {}),
   };
-  state.setup.step = "model";
+  state.setup.step = state.setup.skipModel ? "connection" : "model";
   renderDeviceWizard();
 }
 
@@ -2146,6 +2161,7 @@ async function openDeviceEdit(adapterId) {
     state.setup.preview = null;
     state.setup.devices = [];
     state.setup.discovered = null;
+    state.setup.skipModel = Boolean(plugin.setup?.skip_model);
     state.setup.values = {
       host: options.host || "",
       port: options.port || defaultPort,
@@ -2693,7 +2709,12 @@ function initSettings() {
       return;
     }
     const back = event.target.closest("[data-device-back]");
-    if (back) { state.setup.step = back.dataset.deviceBack; renderDeviceWizard(); }
+    if (back) {
+      let target = back.dataset.deviceBack;
+      if (target === "model" && state.setup.skipModel) target = "brand";
+      state.setup.step = target;
+      renderDeviceWizard();
+    }
   });
   $("#diagClose")?.addEventListener("click", closeDiagnostics);
   $("#diagRefresh")?.addEventListener("click", refreshDiagnostics);

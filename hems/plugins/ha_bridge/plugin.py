@@ -17,13 +17,12 @@ from ...config import HemsConfig
 from ...core.domain import AssetConfig, AssetKind, AssetLimits, Capability
 from ...core.timeutil import DEFAULT_TZ
 from ..contract import (
-    DeviceCategory,
     DevicePlugin,
     DiscoveredDevice,
     PluginManifest,
 )
 from .discovery import HADiscoveryError, candidate_urls, discover_device, list_devices, normalize_url
-from .mapping import map_heat_pump
+from .mapping import map_heat_pump, summary_values
 
 HEAT_PUMP_CAPABILITIES = (
     Capability.MEASURE_POWER,
@@ -51,7 +50,7 @@ class HABridgePlugin(DevicePlugin):
             AssetKind.HEAT_PUMP,
             AssetKind.SMART_PLUG,
         ),
-        categories=(DeviceCategory.HEAT_PUMP,),
+        categories=(),
         capabilities=(
             Capability.MEASURE_POWER,
             Capability.MEASURE_ENERGY,
@@ -139,7 +138,7 @@ class HABridgePlugin(DevicePlugin):
                 "entities": [entity["name"] for entity in info["entities"]][:20],
             }
 
-        values = _summary_values(info["entities"], mapping)
+        values = summary_values(info["entities"], mapping)
         label = " ".join(part for part in (info["manufacturer"], info["model"]) if part).strip()
         return {
             "ok": True,
@@ -201,38 +200,6 @@ class HABridgePlugin(DevicePlugin):
         tz: ZoneInfo = DEFAULT_TZ,
     ) -> Adapter:
         return HABridgeAdapter(adapter_config.id, adapter_config, assets, tz)
-
-
-def _summary_values(entities: list[dict[str, Any]], mapping: dict[str, str]) -> dict[str, float]:
-    """Kleine numerieke samenvatting voor de preview in de wizard."""
-    by_entity = {entity["entity_id"]: entity for entity in entities}
-
-    def number(key: str) -> float | None:
-        entity = by_entity.get(mapping.get(key, ""))
-        if entity is None:
-            return None
-        try:
-            return float(str(entity.get("state")))
-        except (TypeError, ValueError):
-            return None
-
-    values: dict[str, float] = {}
-    power_in = number("hp_power_in")
-    power_out = number("hp_power_out")
-    cop = number("hp_cop")
-    if power_in is not None:
-        values["Elektrisch vermogen (W)"] = round(power_in, 1)
-    if power_out is not None:
-        values["Warmtevermogen (W)"] = round(power_out, 1)
-    if cop is not None:
-        values["COP"] = round(cop, 2)
-    water_out = number("hp_water_out")
-    if water_out is not None:
-        values["Aanvoer (°C)"] = round(water_out, 1)
-    air_in = number("hp_air_in")
-    if air_in is not None:
-        values["Buiten (°C)"] = round(air_in, 1)
-    return values
 
 
 PLUGIN = HABridgePlugin()

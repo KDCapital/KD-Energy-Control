@@ -161,6 +161,7 @@ async def list_devices(
     url: str,
     token: str,
     *,
+    platform: str | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
     timeout_s: float = 10.0,
     verify: bool = True,
@@ -175,16 +176,18 @@ async def list_devices(
     groups: dict[str, dict[str, Any]] = {}
     for entity in entities:
         entity_id = str(entity.get("entity_id") or "")
-        platform = str(entity.get("platform") or "")
-        if not entity_id or not platform:
+        entity_platform = str(entity.get("platform") or "")
+        if not entity_id or not entity_platform:
+            continue
+        if platform and entity_platform != platform:
             continue
         device_id = str(entity.get("device_id") or "")
-        key = f"{platform}:{device_id}" if device_id else f"{platform}:"
+        key = f"{entity_platform}:{device_id}" if device_id else f"{entity_platform}:"
         group = groups.setdefault(
             key,
             {
                 "id": key,
-                "platform": platform,
+                "platform": entity_platform,
                 "device_id": device_id,
                 "name": "",
                 "manufacturer": "",
@@ -195,11 +198,11 @@ async def list_devices(
         group["entity_count"] += 1
         device = devices_by_id.get(device_id, {})
         if device and not group["name"]:
-            group["name"] = _device_label(device, platform)
+            group["name"] = _device_label(device, entity_platform)
             group["manufacturer"] = str(device.get("manufacturer") or "")
             group["model"] = str(device.get("model") or "")
         elif not group["name"]:
-            group["name"] = platform.capitalize()
+            group["name"] = entity_platform.capitalize()
     # Een beetje duidelijke volgorde: bekende merken bovenaan, dan naam.
     return sorted(groups.values(), key=lambda item: (item["platform"], item["name"]))
 

@@ -14,6 +14,7 @@ from hems.plugins.contract import DiscoveredDevice
 from hems.plugins.ha_bridge.discovery import candidate_urls, normalize_url
 from hems.plugins.ha_bridge.mapping import map_heat_pump
 from hems.plugins.ha_bridge.plugin import HABridgePlugin
+from hems.plugins.weheat.plugin import WeheatPlugin
 from hems.runtime.engine import HemsRuntime
 from hems.storage.database import Database
 
@@ -71,6 +72,64 @@ def test_mapping_falls_back_to_entity_id_keywords() -> None:
     assert mapping["hp_power_in"] == "sensor.blackbird_power_input"
     assert mapping["hp_cop"] == "sensor.blackbird_cop"
     assert mapping["hp_air_in"] == "sensor.blackbird_outside_temperature"
+
+
+def test_weheat_plugin_filters_on_integration(monkeypatch) -> None:
+    calls: list[str | None] = []
+
+    async def fake_list(url: str, token: str, *, platform=None, **kwargs):
+        calls.append(platform)
+        return [
+            {
+                "id": "weheat:device-1",
+                "platform": "weheat",
+                "device_id": "device-1",
+                "name": "Weheat Blackbird",
+                "manufacturer": "Weheat",
+                "model": "P60",
+                "entity_count": 21,
+            }
+        ]
+
+    monkeypatch.setattr("hems.plugins.weheat.plugin.list_devices", fake_list)
+    plugin = WeheatPlugin()
+    result = asyncio.run(plugin.preview({"url": "10.0.10.10", "token": "t"}))
+    assert result["ok"] is True
+    assert calls == ["weheat"]
+    assert result["devices"][0]["platform"] == "weheat"
+
+
+def test_weheat_plugin_reports_missing_integration(monkeypatch) -> None:
+    async def fake_list(url: str, token: str, **kwargs):
+        return []
+
+    monkeypatch.setattr("hems.plugins.weheat.plugin.list_devices", fake_list)
+    plugin = WeheatPlugin()
+    result = asyncio.run(plugin.preview({"url": "http://ha", "token": "t"}))
+    assert result["ok"] is False
+    assert "Weheat" in result["message"]
+
+
+def test_weheat_plugin_maps_only_weheat_device(monkeypatch) -> None:
+    async def fake_discover(url: str, token: str, selection: str, **kwargs):
+        return {
+            "selection": selection,
+            "platform": "weheat",
+            "device_id": "device-1",
+            "name": "Weheat Blackbird",
+            "manufacturer": "Weheat",
+            "model": "P60",
+            "entities": ENTITIES,
+        }
+
+    monkeypatch.setattr("hems.plugins.weheat.plugin.discover_device", fake_discover)
+    plugin = WeheatPlugin()
+    result = asyncio.run(
+        plugin.preview({"url": "http://ha", "token": "t", "device_id": "weheat:device-1"})
+    )
+    assert result["ok"] is True
+    assert result["options"]["integration"] == "weheat"
+    assert result["options"]["entities"]["hp_power_in"] == "sensor.weheat_power_input"
 
 
 def test_plugin_preview_lists_devices(monkeypatch) -> None:

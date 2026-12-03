@@ -24,10 +24,12 @@ hems/plugins/
 ├── registry.py          automatische discovery van pluginmappen
 ├── discovery.py         DiscoveryManager voor alle plugins
 ├── legacy.py            dunne wrapper voor bestaande adapters
-├── ha_bridge/           Home Assistant-integraties, incl. Weheat
+├── ha_bridge/           generieke HA-bridge (registry + mapping)
 │   ├── plugin.py
 │   ├── discovery.py     registry (WebSocket) + staten (REST)
 │   └── mapping.py       entiteiten -> warmtepompvelden
+├── weheat/              merk Weheat via de HA-integratie
+│   └── plugin.py
 ├── homewizard_p1/       volledige plugin (discovery, pairing, adapter)
 │   ├── plugin.py
 │   ├── discovery.py
@@ -115,30 +117,31 @@ De plugin leest status, vermogen, energie, stromen en spanningen en kan
 laadstroom en 1P/3P-fasekeuze schrijven. Er is een heartbeat van 25 seconden,
 zoals Alfen vereist. Zie `hems/plugins/alfen/`.
 
-## Home Assistant Bridge (Weheat en andere integraties)
+## Weheat (via Home Assistant)
 
-De HA-bridge leest bestaande Home Assistant-integraties via de REST- en
-WebSocket-API. In de wizard vul je alleen de HA-URL en een langlevend token in;
-daarna toont de bridge de integraties en apparaten die Home Assistant kent
-(bijvoorbeeld **Weheat**) en mapt de entiteiten automatisch op de
-warmtepompvelden. Entity-ID's overtypen is niet nodig.
+Weheat geeft geen selfservice-API-clients uit; de officiële route is de Home
+Assistant-integratie. De plugin verschijnt in de wizard als merk **Weheat**
+onder **Warmtepomp**, slaat de modelstap over en vraagt alleen de HA-URL en een
+langlevend token.
 
-- **Discovery** via `config/entity_registry/list` en
-  `config/device_registry/list` (WebSocket); de wizard toont bijvoorbeeld
-  "Weheat · Blackbird P60 · 21 entiteiten".
-- **Staten** via één `GET /api/states` per poll, niet één call per entiteit.
-- **Mapping** eerst op de stabiele `translation_key` van de integratie
+- **Filter op integratie.** De wizard toont uitsluitend apparaten met
+  integratiedomein `weheat` uit de entity-registry. Andere integraties komen
+  niet in de lijst.
+- **Automatische mapping.** Eerst op de stabiele `translation_key`
   (`power_input`, `cop`, `water_outlet_temperature`, ...), daarna op entity-ID
-  of naam. Hernoemen van een entiteit in HA breekt de koppeling dus niet.
-- **Alleen-lezen**: het asset krijgt geen `SET_ON_OFF`; de optimizer plant de
-  pomp niet en de dead-man stuurt niets. De metingen gaan wel naar het
-  grootboek en het warmtepomppaneel (COP, temperaturen, energie).
-- **Weheat zonder client**: Weheat heeft de gedeelde API-client gesloten en
-  geeft geen selfservice-clients uit. Via de officiële Home Assistant-integratie
-  is er geen eigen client nodig; de bridge leest de HA-entiteiten.
+  of naam. Hernoemen in HA breekt de koppeling niet.
+- **Alleen-lezen.** Het asset krijgt geen `SET_ON_OFF`; de optimizer plant de
+  pomp niet en de dead-man stuurt niets. Het verbruik gaat wel naar het
+  grootboek en de baseload-forecast.
+- **Efficiënt.** Bij veel entiteiten haalt de bridge alle staten in één
+  `GET /api/states` op.
+
+De techniek (WebSocket-registry, REST-staten, mapping) staat gedeeld in
+`hems/plugins/ha_bridge/`; de generieke HA-bridge blijft bestaan voor andere
+integraties, maar valt niet meer onder Warmtepomp.
 
 Opties: `url`, `token`, `entities` (automatisch gevuld), `min_interval_s` en
-`poll_interval_s`. Zie [`hems/plugins/ha_bridge/README.md`](../hems/plugins/ha_bridge/README.md).
+`poll_interval_s`. Zie [`hems/plugins/weheat/README.md`](../hems/plugins/weheat/README.md).
 
 ## Deye hybride omvormers
 

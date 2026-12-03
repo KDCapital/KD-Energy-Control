@@ -185,7 +185,7 @@ de randen gebruikt.
 | Slimme meter | HomeWizard P1 (API v2), DSMR 5.0 P1 (115200 8N1 of P1-over-IP) | Read-only; levert fasecurrenten voor de 1s-veiligheidslus. |
 | EV-laadpaal | OCPP 1.6J, poort 9000 | TxDefaultProfile als veilige terugval; RemoteStart/Stop; MeterValues. |
 | Batterij/omvormer | Modbus TCP (SunSpec of generiek) | Merkregisters moeten per installatie worden ingevuld; write-throttling en hysteresis. |
-| Warmtepomp | Home Assistant-integratie (o.a. Weheat), SG-Ready of Modbus | De HA-bridge leest de Weheat-integratie en mapt de entiteiten automatisch; sturen kan alleen via SG-Ready of Modbus. |
+| Warmtepomp | Weheat via de Home Assistant-integratie, SG-Ready of Modbus | Kies in de wizard het merk Weheat; de plugin leest alleen de Weheat-apparaten uit HA en mapt de entiteiten automatisch. Sturen kan alleen via SG-Ready of Modbus. |
 | Overige domotica | Home Assistant REST-bridge | Leest entiteiten en roept services aan; geen WebSocket-afhankelijkheid. |
 
 Zie [`docs/PLUGINS.md`](docs/PLUGINS.md) voor het plugincontract, discovery en de
