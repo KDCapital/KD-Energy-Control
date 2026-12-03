@@ -2026,6 +2026,7 @@ function bindDeyeActions() {
   const actions = {
     diagDeyeHold: "hold",
     diagDeyeCharge: "charge",
+    diagDeyeHighCharge: "charge_high",
     diagDeyeDischarge: "discharge",
     diagDeyeWatchdog: "watchdog",
     diagDeyeRampCharge: "ramp_charge",

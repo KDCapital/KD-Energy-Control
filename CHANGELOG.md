@@ -3,6 +3,13 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.54.1] — 2026-12-03
+
+### Opgelost
+
+- De knop **Test 12 kW (30 s)** in de Deye-diagnostiek was niet aan de
+  click-handler gekoppeld en deed daarom niets.
+
 ## [1.54.0] — 2026-12-03
 
 ### Verwijderd
