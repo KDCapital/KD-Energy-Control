@@ -1198,6 +1198,16 @@ class HemsRuntime:
 
     # -- status en configuratie ----------------------------------------------
 
+    def _battery_control_status(self) -> dict[str, Any] | None:
+        for adapter in self.adapters.adapters.values():
+            if adapter.type != "deye":
+                continue
+            control_status = getattr(adapter, "control_status", None)
+            if callable(control_status):
+                with contextlib.suppress(Exception):
+                    return control_status()
+        return None
+
     def status(self) -> RuntimeStatus:
         self.warnings = self.warnings[-200:]
         warnings: list[str] = []
@@ -1218,6 +1228,7 @@ class HemsRuntime:
             adapters=self.adapters.health_map(),
             battery_target=self._battery_target_info,
             vehicle_soc=self.vehicle_soc.state.as_dict(),
+            battery_control=self._battery_control_status(),
             active_vehicle=self._ev_profile().id,
             warnings=warnings,
             version=VERSION,

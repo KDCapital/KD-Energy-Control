@@ -259,7 +259,9 @@ class DeyeAdapter(Adapter):
 
     async def _refresh_identity(self) -> None:
         now = datetime.now(UTC)
-        controller_missing = self.control_enabled and self._controller is None
+        controller_missing = self.control_enabled and (
+            self._controller is None or not self._controller.available
+        )
         if (
             self._identity is not None
             and self._last_identity_at is not None
@@ -327,7 +329,11 @@ class DeyeAdapter(Adapter):
         self._last_identity_at = now
 
         if self._controller is not None:
-            if not identity.control_ready or profile.control is None:
+            if (
+                not identity.control_ready
+                or profile.control is None
+                or not self._controller.available
+            ):
                 with contextlib.suppress(Exception):
                     await self._controller.stop(release=True)
                 self._controller = None
@@ -554,6 +560,19 @@ class DeyeAdapter(Adapter):
             )
         except Exception as exc:  # pragma: no cover - defensieve grens
             return self._failure(command, f"Deye kon commando niet uitvoeren: {exc}")
+
+    def control_status(self) -> dict[str, Any]:
+        if self._controller is not None:
+            status = self._controller.status()
+            status["control_enabled"] = self.control_enabled
+            return status
+        return {
+            "enabled": self.control_enabled,
+            "ready": False,
+            "state": "disabled" if not self.control_enabled else "not_started",
+            "reason": self._control_reason(),
+            "remote_active": False,
+        }
 
     def capabilities(self, asset_id: str) -> set[Capability]:
         caps = super().capabilities(asset_id)

@@ -879,6 +879,7 @@ class RuntimeStatus(DomainModel):
     adapters: dict[str, str] = Field(default_factory=dict)
     battery_target: dict[str, Any] | None = None
     vehicle_soc: dict[str, Any] | None = None
+    battery_control: dict[str, Any] | None = None
     active_vehicle: str = ""
     warnings: list[str] = Field(default_factory=list)
     version: str = "1.0.0"

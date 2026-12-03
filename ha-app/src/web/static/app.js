@@ -258,6 +258,26 @@ function renderCurrentPrice() {
 }
 
 function renderBatteryStatus(status = state.status) {
+  const control = status?.battery_control;
+  const controlEl = $("#batteryControlState");
+  if (controlEl) {
+    if (!control) {
+      controlEl.textContent = "geen Deye-controller";
+      controlEl.className = "muted";
+    } else if (!control.enabled) {
+      controlEl.textContent = "besturing uit";
+      controlEl.className = "warn";
+    } else if (!control.ready) {
+      controlEl.textContent = `niet gereed${control.reason ? ` · ${control.reason}` : ""}`;
+      controlEl.className = "neg";
+    } else if (control.state && control.state !== "active" && control.state !== "idle") {
+      controlEl.textContent = `${control.state}${control.last_error ? ` · ${control.last_error}` : ""}`;
+      controlEl.className = "neg";
+    } else {
+      controlEl.textContent = "gereed";
+      controlEl.className = "pos";
+    }
+  }
   const battery = status?.house?.battery;
   const actual = battery ? Number(battery.power_w || 0) : null;
   const actualEl = $("#batteryState");

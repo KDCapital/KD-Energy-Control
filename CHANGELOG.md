@@ -3,6 +3,22 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.48.0] — 2026-12-03
+
+### Opgelost
+
+- **Een degraded Deye-controller werd niet opnieuw opgebouwd.** Alleen een
+  ontbrekende controller werd hersteld; een controller in `degraded`/`offline`
+  bleef staan tot een handmatige herstart. Zolang de controller niet
+  beschikbaar is, wordt de identiteit opnieuw gelezen en wordt de controller
+  vers aangemaakt.
+
+### Toegevoegd
+
+- **Batterijregeling** in de Systeemstatus: `besturing uit`, `niet gereed` met
+  reden, `degraded` met fout, of `gereed`. Zo zie je meteen of de batterij
+  überhaupt aangestuurd kan worden.
+
 ## [1.47.0] — 2026-12-03
 
 ### Toegevoegd
