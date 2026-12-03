@@ -1186,8 +1186,21 @@ async function loadSessionDetail(sessionId) {
       <p class="form-note">ERE* is een schatting: ${ere ? `${num(ere.ere, 2)} ERE × ${euro(ere.price)}/ERE, afgeleid van het Joulo-jaartotaal` : "Joulo-ERE-data niet beschikbaar"}. ERE wordt jaarlijks en portfoliobreed verrekend en is niet per sessie afgerekend.</p>
       <div class="table-wrap"><table class="data-table compact"><thead><tr><th>Tijd</th><th>Meterstand</th><th>Vermogen</th><th>SoC</th></tr></thead><tbody>
       ${(data.meter_values || []).map((row) => `<tr><td>${dateTimeLabel(row.ts)}</td><td>${num(row.meter_kwh, 3)} kWh</td><td>${num(row.power_w)} W</td><td>${num(row.soc_pct, 0)}%</td></tr>`).join("") || `<tr><td colspan="4" class="empty">Geen MeterValues vastgelegd.</td></tr>`}
-      </tbody></table></div>`;
+      </tbody></table></div>
+      <div class="form-actions"><button class="secondary-btn" type="button" id="sessionRecalcBtn">Kosten en vergoeding herberekenen</button></div>`;
+    $("#sessionRecalcBtn")?.addEventListener("click", () => recalcSession(sessionId));
   } catch (error) { toast(error.message, "err"); }
+}
+
+async function recalcSession(sessionId) {
+  try {
+    await api(`ev/sessions/${encodeURIComponent(sessionId)}/finalize`, { method: "POST" });
+    toast("Sessie herberekend.", "ok");
+    await loadSessionDetail(sessionId);
+    await loadSessions();
+  } catch (error) {
+    toast(`Herberekenen mislukt: ${error.message}`, "err");
+  }
 }
 
 async function loadEreSummary(force = false) {

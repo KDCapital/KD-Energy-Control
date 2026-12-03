@@ -3,6 +3,13 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.40.3] — 2026-12-03
+
+### Toegevoegd
+
+- **Herbereken**-knop in het sessiedetail. Bestaande sessies die vóór de
+  MID-fix zijn afgerond, kunnen zo alsnog de E-Flux-vergoeding krijgen.
+
 ## [1.40.2] — 2026-12-03
 
 ### Opgelost
