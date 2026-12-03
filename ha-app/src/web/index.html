@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.38.0">
-  <script src="static/app.js?v=1.38.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.38.1">
+  <script src="static/app.js?v=1.38.1" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -490,7 +490,7 @@
               <label class="check-line"><input type="checkbox" data-config="battery.allow_grid_charge"><span>Netladen toestaan</span></label>
               <label class="check-line"><input type="checkbox" data-config="battery.grid_charge_tax_ack"><span>Ik heb de fiscale implicaties van netladen gecontroleerd</span></label>
               <label class="check-line"><input type="checkbox" data-config="battery.dynamic_target"><span>Dynamisch laaddoel</span></label>
-              <label><span>Dure periode (uur)</span><input type="number" step="0.5" min="0.25" max="12" data-config="battery.target_window_h"></label>
+              <label><span>Dure periode (uur)</span><input type="number" step="0.25" min="0.25" max="12" data-config="battery.target_window_h"></label>
               <label><span>Doelmarge (%)</span><input type="number" step="1" min="0" max="100" data-config="battery.target_margin_pct"></label>
               <label><span>Max. laadprijs (€/kWh, 0 = geen grens)</span><input type="number" step="0.01" min="0" data-config="battery.max_charge_price_eur_kwh"></label>
               <label class="check-line"><input type="checkbox" data-config="battery.target_include_ev"><span>EV meenemen in laaddoel</span></label>

@@ -3,6 +3,14 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.38.1] — 2026-12-03
+
+### Opgelost
+
+- **Dure periode (uur)** accepteerde geen 3 uur doordat het invoerveld een
+  stap van 0,5 vanaf 0,25 gebruikte (geldig: 2,75 en 3,25). De stap is nu 0,25,
+  zodat elk kwartier als vensterduur werkt.
+
 ## [1.38.0] — 2026-12-03
 
 ### Toegevoegd
