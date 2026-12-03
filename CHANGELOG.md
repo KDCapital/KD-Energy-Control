@@ -3,6 +3,14 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.51.2] — 2026-12-03
+
+### Toegevoegd
+
+- **Hover-tooltips op de planningsgrafieken** met tijd, inkoop-/verkoopprijs,
+  net, batterij, EV, warmtepomp, zon, baseload, SOC en planreden. Zo kun je de
+  exacte waarden van elk kwartier lezen zonder de tabel te openen.
+
 ## [1.51.1] — 2026-12-03
 
 ### Gewijzigd

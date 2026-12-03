@@ -931,6 +931,35 @@ function drawPriceChart() {
   }
 }
 
+function bindPlanTooltip(canvas, tooltipId, slotsGetter, pad, plotW) {
+  if (!canvas || canvas.dataset.planTooltipBound) return;
+  canvas.dataset.planTooltipBound = "1";
+  canvas.addEventListener("mousemove", (event) => {
+    const tooltip = $(tooltipId);
+    const slots = slotsGetter();
+    if (!tooltip || !slots.length) return;
+    const rect = canvas.getBoundingClientRect();
+    const ratio = (event.clientX - rect.left - pad.left) / Math.max(1, plotW);
+    const index = clamp(Math.floor(ratio * slots.length), 0, slots.length - 1);
+    const slot = slots[index];
+    if (!slot) return;
+    const net = Number(slot.grid_import_w || 0) - Number(slot.grid_export_w || 0);
+    const battery = Number(slot.battery_charge_w || 0) - Number(slot.battery_discharge_w || 0);
+    const batteryLabel = battery > 50 ? `laden ${num(battery)} W` : battery < -50 ? `ontladen ${num(-battery)} W` : "stand-by";
+    const netLabel = net >= 0 ? `afname ${num(net)} W` : `teruglevering ${num(-net)} W`;
+    tooltip.innerHTML = `<strong>${timeLabel(slot.start)}–${timeLabel(slot.end)}</strong><br>` +
+      `inkoop ${num(Number(slot.price_import_eur_kwh || 0) * 100, 1)} ct · verkoop ${num(Number(slot.price_export_eur_kwh || 0) * 100, 1)} ct<br>` +
+      `net: ${netLabel} · batterij: ${batteryLabel}<br>` +
+      `EV ${num(slot.ev_power_w)} W · warmtepomp ${num(slot.hp_power_w)} W<br>` +
+      `zon ${num(slot.pv_w)} W · baseload ${num(slot.baseload_w)} W<br>` +
+      `SOC ${num(slot.soc_pct, 1)}% · ${esc(reasonLabel(slot.reason))}`;
+    tooltip.style.left = `${clamp(event.clientX - rect.left + 12, 8, rect.width - 290)}px`;
+    tooltip.style.top = `${clamp(event.clientY - rect.top - 90, 4, rect.height - 140)}px`;
+    tooltip.classList.remove("hidden");
+  });
+  canvas.addEventListener("mouseleave", () => $(tooltipId)?.classList.add("hidden"));
+}
+
 function drawPlanChart() {
   const canvas = $("#planChart");
   const setup = setupCanvas(canvas);
@@ -998,6 +1027,7 @@ function drawPlanChart() {
   });
   ctx.textAlign = "left";
   ctx.fillText("kW", 8, pad.top + 6);
+  bindPlanTooltip(canvas, "#planTooltip", () => (state.plan?.slots || []).slice(0, 96), pad, plotW);
 }
 
 function drawFullPlan() {
@@ -1066,6 +1096,7 @@ function drawFullPlan() {
   ctx.fillText(`${Math.round(priceMax)} ct`, width - 6, pad.top + 4);
   ctx.fillText(`${Math.round(priceMin)} ct`, width - 6, pad.top + plotH);
   ctx.fillText("prijs", width - 6, pad.top + plotH / 2);
+  bindPlanTooltip(canvas, "#fullPlanTooltip", () => state.plan?.slots || [], pad, plotW);
 }
 
 function drawCostChart(days) {
