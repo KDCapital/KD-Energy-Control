@@ -237,8 +237,8 @@ async def _run(args: argparse.Namespace) -> int:
             print("Zet Allow_Remote aan of gebruik --force na een eerdere geslaagde Remote-Mode-test.")
             return 2
         soc = values.get("battery_soc")
-        if soc is None or not (15.0 <= float(soc) <= 85.0):
-            print(f"\nBatterij-SOC {soc} buiten 15-85%; test geweigerd.")
+        if soc is None or not (10.0 <= float(soc) <= 95.0):
+            print(f"\nBatterij-SOC {soc} buiten 10-95%; test geweigerd.")
             return 2
 
         options = {

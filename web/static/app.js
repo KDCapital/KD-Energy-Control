@@ -1579,13 +1579,15 @@ async function runDeyeAction(action) {
   if (resultBox) resultBox.classList.add("hidden");
   try {
     const power = Number($("#diagDeyePower")?.value || 600);
-    const duration = Number($("#diagDeyeDuration")?.value || 10);
+    const duration = Number($("#diagDeyeDuration")?.value || 20);
+    const settle = Number($("#diagDeyeSettle")?.value ?? 10);
     const result = await api(`diagnostics/${encodeURIComponent(adapterId)}/deye-test`, {
       method: "POST",
       body: {
         action,
         power_w: action === "watchdog" ? 0 : power,
         duration_s: action === "watchdog" ? 15 : duration,
+        settle_s: action === "watchdog" ? 0 : settle,
         confirm: true,
       },
     });

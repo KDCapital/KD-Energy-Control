@@ -3,6 +3,22 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.33.2] — 2026-12-03
+
+### Gewijzigd
+
+- Deye-tests meten nu met een **settletijd** en een **meetvenster** in plaats
+  van één meting direct na het setpoint. Het resultaat bevat gemiddelde,
+  minimum, maximum en het aantal samples. Dit maakt de invloed van de
+  Deye-ramp en zero-export/load-following zichtbaar.
+- Nieuwe invoervelden **Settletijd (s)** en **Meetvenster (s)** in de
+  Deye-diagnostiek; het testvermogen is instelbaar tot 3000 W.
+- De trapstest doet per stap settle + gemiddelde meting en rapportteert
+  dezelfde statistieken.
+- De Deye-tests staan SOC **10-95%** toe in plaats van 15-85%, zodat ook
+  testen rond 90% SOC mogelijk zijn.
+- API: `settle_s` toegevoegd aan `POST /api/diagnostics/{adapter_id}/deye-test`.
+
 ## [1.33.1] — 2026-12-03
 
 ### Toegevoegd

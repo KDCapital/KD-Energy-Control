@@ -169,7 +169,8 @@ class DeyeTestRequest(BaseModel):
         "ramp_discharge",
     ]
     power_w: float = Field(default=300.0, ge=50.0, le=3000.0)
-    duration_s: float = Field(default=8.0, ge=2.0, le=60.0)
+    duration_s: float = Field(default=20.0, ge=2.0, le=60.0)
+    settle_s: float = Field(default=10.0, ge=0.0, le=30.0)
     confirm: bool = False
 
 
@@ -986,7 +987,7 @@ def create_app(
                 handler = getattr(adapter, "run_control_test", None)
                 if not callable(handler):
                     raise HTTPException(status_code=400, detail="Deze adapter ondersteunt de test niet")
-                result = await handler(body.power_w, body.duration_s)
+                result = await handler(body.power_w, body.duration_s, body.settle_s)
             elif body.action == "watchdog":
                 handler = getattr(adapter, "run_watchdog_test", None)
                 if not callable(handler):
@@ -996,12 +997,22 @@ def create_app(
                 handler = getattr(adapter, "run_ramp_test", None)
                 if not callable(handler):
                     raise HTTPException(status_code=400, detail="Deze adapter ondersteunt de trapstest niet")
-                result = await handler(body.action.removeprefix("ramp_"), body.power_w, body.duration_s)
+                result = await handler(
+                    body.action.removeprefix("ramp_"),
+                    body.power_w,
+                    body.duration_s,
+                    body.settle_s,
+                )
             else:
                 handler = getattr(adapter, "run_control_step", None)
                 if not callable(handler):
                     raise HTTPException(status_code=400, detail="Deze adapter ondersteunt de test niet")
-                result = await handler(body.action, body.power_w, body.duration_s)
+                result = await handler(
+                    body.action,
+                    body.power_w,
+                    body.duration_s,
+                    body.settle_s,
+                )
         except HTTPException:
             raise
         except ValueError as exc:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
@@ -585,6 +586,30 @@ class DeyeAdapter(Adapter):
             "message": "Allow_Remote staat aan" if not enabled else "Allow_Remote stond al aan",
         }
 
+    @staticmethod
+    def _average(samples: list[dict[str, float]], key: str) -> float | None:
+        values = [float(sample[key]) for sample in samples if sample.get(key) is not None]
+        return sum(values) / len(values) if values else None
+
+    async def _measure_window(
+        self,
+        duration_s: float,
+        interval_s: float = 2.0,
+    ) -> list[dict[str, float]]:
+        """Meet een venster en geef alle samples terug voor middeling."""
+        samples: list[dict[str, float]] = []
+        end = time.monotonic() + duration_s
+        while True:
+            values = await self._read_values_once()
+            if values:
+                self._values = values
+                samples.append(values)
+            remaining = end - time.monotonic()
+            if remaining <= 0:
+                break
+            await asyncio.sleep(min(interval_s, remaining))
+        return samples
+
     async def run_control_test(
         self,
         power_w: float = 300.0,
@@ -614,10 +639,11 @@ class DeyeAdapter(Adapter):
             if fresh:
                 self._values = fresh
             soc = self._values.get("battery_soc")
-            if soc is None or not 15.0 <= float(soc) <= 85.0:
-                raise ValueError(f"Batterij-SOC {soc} buiten 15-85%; test geweigerd")
-            power = max(50.0, min(float(power_w), 1000.0))
+            if soc is None or not 10.0 <= float(soc) <= 95.0:
+                raise ValueError(f"Batterij-SOC {soc} buiten 10-95%; test geweigerd")
+            power = max(50.0, min(float(power_w), 3000.0))
             duration = max(2.0, min(float(duration_s), 60.0))
+            settle = max(0.0, min(float(settle_s), 30.0))
             controller = DeyeRemoteController(
                 transport=self._transport,
                 lock=self._io_lock,
@@ -639,28 +665,40 @@ class DeyeAdapter(Adapter):
             }
             try:
                 await controller.set_power(0, reason="Deye-test hold")
-                await asyncio.sleep(settle_s)
+                await asyncio.sleep(settle)
                 charge = await controller.set_power(
                     power, reason="Deye-test laden", respect_charge_limiter=False
                 )
-                await asyncio.sleep(duration)
-                charge_values = await self._read_values_once()
-                if charge_values:
-                    self._values = charge_values
-                charge_measured = float(self._values.get("battery_power") or 0.0)
+                await asyncio.sleep(settle)
+                charge_samples = await self._measure_window(duration)
+                charge_measured = self._average(charge_samples, "battery_power") or 0.0
+                charge_min = min(
+                    (float(s["battery_power"]) for s in charge_samples if s.get("battery_power") is not None),
+                    default=charge_measured,
+                )
+                charge_max = max(
+                    (float(s["battery_power"]) for s in charge_samples if s.get("battery_power") is not None),
+                    default=charge_measured,
+                )
                 await controller.set_power(0, reason="Deye-test hold")
-                await asyncio.sleep(settle_s)
+                await asyncio.sleep(settle)
                 discharge = await controller.set_power(-power, reason="Deye-test ontladen")
-                await asyncio.sleep(duration)
-                discharge_values = await self._read_values_once()
-                if discharge_values:
-                    self._values = discharge_values
-                discharge_measured = float(self._values.get("battery_power") or 0.0)
+                await asyncio.sleep(settle)
+                discharge_samples = await self._measure_window(duration)
+                discharge_measured = self._average(discharge_samples, "battery_power") or 0.0
+                discharge_min = min(
+                    (float(s["battery_power"]) for s in discharge_samples if s.get("battery_power") is not None),
+                    default=discharge_measured,
+                )
+                discharge_max = max(
+                    (float(s["battery_power"]) for s in discharge_samples if s.get("battery_power") is not None),
+                    default=discharge_measured,
+                )
                 await controller.set_power(0, reason="Deye-test hold")
                 charge_ok = bool(charge.ok and charge_measured > 50.0)
                 discharge_ok = bool(discharge.ok and discharge_measured < -50.0)
                 pv_power = sum(
-                    float(self._values.get(key) or 0.0)
+                    self._average(charge_samples, key) or 0.0
                     for key in ("pv1_power", "pv2_power", "pv3_power", "pv4_power")
                 )
                 grid_charge = self._values.get("grid_charge_enable")
@@ -694,11 +732,17 @@ class DeyeAdapter(Adapter):
                             "ok": charge_ok,
                             "applied_w": charge.applied_w,
                             "measured_w": charge_measured,
+                            "measured_min_w": charge_min,
+                            "measured_max_w": charge_max,
+                            "sample_count": len(charge_samples),
                         },
                         "discharge": {
                             "ok": discharge_ok,
                             "applied_w": discharge.applied_w,
                             "measured_w": discharge_measured,
+                            "measured_min_w": discharge_min,
+                            "measured_max_w": discharge_max,
+                            "sample_count": len(discharge_samples),
                         },
                         "grid_power_w": self._values.get("grid_power"),
                         "pv_power_w": pv_power,
@@ -768,10 +812,11 @@ class DeyeAdapter(Adapter):
             if fresh:
                 self._values = fresh
             soc = self._values.get("battery_soc")
-            if soc is None or not 15.0 <= float(soc) <= 85.0:
-                raise ValueError(f"Batterij-SOC {soc} buiten 15-85%; test geweigerd")
-            power = max(50.0, min(float(power_w), 1000.0))
+            if soc is None or not 10.0 <= float(soc) <= 95.0:
+                raise ValueError(f"Batterij-SOC {soc} buiten 10-95%; test geweigerd")
+            power = max(50.0, min(float(power_w), 3000.0))
             duration = max(2.0, min(float(duration_s), 60.0))
+            settle = max(0.0, min(float(settle_s), 30.0))
             target = power if action == "charge" else -power if action == "discharge" else 0.0
             controller = DeyeRemoteController(
                 transport=self._transport,
@@ -785,22 +830,29 @@ class DeyeAdapter(Adapter):
             await controller.start()
             try:
                 await controller.set_power(0, reason=f"Deye-test {action} hold")
-                await asyncio.sleep(settle_s)
+                await asyncio.sleep(settle)
                 outcome = await controller.set_power(
                     target,
                     reason=f"Deye-test {action}",
                     respect_charge_limiter=False,
                 )
-                await asyncio.sleep(duration)
-                measured_values = await self._read_values_once()
-                if measured_values:
-                    self._values = measured_values
-                measured = float(self._values.get("battery_power") or 0.0)
-                await controller.set_power(0, reason=f"Deye-test {action} hold")
+                await asyncio.sleep(settle)
+                samples = await self._measure_window(duration)
+                measured = self._average(samples, "battery_power") or 0.0
+                measured_min = min(
+                    (float(s["battery_power"]) for s in samples if s.get("battery_power") is not None),
+                    default=measured,
+                )
+                measured_max = max(
+                    (float(s["battery_power"]) for s in samples if s.get("battery_power") is not None),
+                    default=measured,
+                )
+                grid_avg = self._average(samples, "grid_power")
                 pv_power = sum(
-                    float(self._values.get(key) or 0.0)
+                    self._average(samples, key) or 0.0
                     for key in ("pv1_power", "pv2_power", "pv3_power", "pv4_power")
                 )
+                await controller.set_power(0, reason=f"Deye-test {action} hold")
                 grid_charge = self._values.get("grid_charge_enable")
                 grid_charge_current = self._values.get("grid_charge_current")
                 if action == "charge":
@@ -826,11 +878,15 @@ class DeyeAdapter(Adapter):
                     "ok": ok,
                     "action": action,
                     "power_w": power,
+                    "settle_s": settle,
                     "duration_s": duration,
+                    "sample_count": len(samples),
                     "applied_w": outcome.applied_w,
                     "measured_w": measured,
-                    "soc_pct": float(soc),
-                    "grid_power_w": self._values.get("grid_power"),
+                    "measured_min_w": measured_min,
+                    "measured_max_w": measured_max,
+                    "soc_pct": self._average(samples, "battery_soc") or float(soc),
+                    "grid_power_w": grid_avg,
                     "pv_power_w": pv_power,
                     "grid_charge_enable": grid_charge,
                     "grid_charge_current": grid_charge_current,
@@ -903,7 +959,7 @@ class DeyeAdapter(Adapter):
         action: str,
         max_power_w: float = 600.0,
         duration_s: float = 10.0,
-        settle_s: float = 2.0,
+        settle_s: float = 5.0,
         steps: int = 3,
     ) -> dict[str, Any]:
         """Trapstest: oplopende laad- of ontlaadstappen met hold ertussen."""
@@ -917,14 +973,15 @@ class DeyeAdapter(Adapter):
             raise ValueError("Netrelais open/onbekend; trapstest geweigerd")
         power = max(50.0, min(float(max_power_w), 3000.0))
         duration = max(2.0, min(float(duration_s), 30.0))
+        settle = max(0.0, min(float(settle_s), 15.0))
         count = max(1, min(int(steps), 5))
         async with self._test_lock:
             fresh = await self._read_values_once()
             if fresh:
                 self._values = fresh
             soc = self._values.get("battery_soc")
-            if soc is None or not 15.0 <= float(soc) <= 85.0:
-                raise ValueError(f"Batterij-SOC {soc} buiten 15-85%; test geweigerd")
+            if soc is None or not 10.0 <= float(soc) <= 95.0:
+                raise ValueError(f"Batterij-SOC {soc} buiten 10-95%; test geweigerd")
             controller = DeyeRemoteController(
                 transport=self._transport,
                 lock=self._io_lock,
@@ -938,7 +995,8 @@ class DeyeAdapter(Adapter):
             step_results: list[dict[str, Any]] = []
             try:
                 await controller.set_power(0, reason="trapstest hold")
-                await asyncio.sleep(settle_s)
+                await asyncio.sleep(settle)
+                last_samples: list[dict[str, float]] = []
                 for index in range(1, count + 1):
                     target = power * index / count
                     if action == "discharge":
@@ -948,11 +1006,17 @@ class DeyeAdapter(Adapter):
                         reason=f"trapstest {index}/{count}",
                         respect_charge_limiter=False,
                     )
-                    await asyncio.sleep(duration)
-                    measured_values = await self._read_values_once()
-                    if measured_values:
-                        self._values = measured_values
-                    measured = float(self._values.get("battery_power") or 0.0)
+                    await asyncio.sleep(settle)
+                    last_samples = await self._measure_window(duration)
+                    measured = self._average(last_samples, "battery_power") or 0.0
+                    measured_min = min(
+                        (float(s["battery_power"]) for s in last_samples if s.get("battery_power") is not None),
+                        default=measured,
+                    )
+                    measured_max = max(
+                        (float(s["battery_power"]) for s in last_samples if s.get("battery_power") is not None),
+                        default=measured,
+                    )
                     step_ok = bool(
                         outcome.ok
                         and (measured > 50.0 if action == "charge" else measured < -50.0)
@@ -963,13 +1027,16 @@ class DeyeAdapter(Adapter):
                             "target_w": round(target, 1),
                             "applied_w": outcome.applied_w,
                             "measured_w": measured,
+                            "measured_min_w": measured_min,
+                            "measured_max_w": measured_max,
+                            "sample_count": len(last_samples),
                             "ok": step_ok,
                         }
                     )
                     await controller.set_power(0, reason="trapstest hold")
-                    await asyncio.sleep(settle_s)
+                    await asyncio.sleep(settle)
                 pv_power = sum(
-                    float(self._values.get(key) or 0.0)
+                    self._average(last_samples, key) or 0.0
                     for key in ("pv1_power", "pv2_power", "pv3_power", "pv4_power")
                 )
                 ok = all(step["ok"] for step in step_results)
@@ -977,10 +1044,11 @@ class DeyeAdapter(Adapter):
                     "ok": ok,
                     "action": f"ramp_{action}",
                     "power_w": power,
+                    "settle_s": settle,
                     "duration_s": duration,
                     "steps": step_results,
-                    "soc_pct": float(soc),
-                    "grid_power_w": self._values.get("grid_power"),
+                    "soc_pct": self._average(last_samples, "battery_soc") or float(soc),
+                    "grid_power_w": self._average(last_samples, "grid_power"),
                     "pv_power_w": pv_power,
                     "grid_charge_enable": self._values.get("grid_charge_enable"),
                     "grid_charge_current": self._values.get("grid_charge_current"),

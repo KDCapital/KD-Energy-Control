@@ -686,3 +686,19 @@ async def test_ramp_test_reports_steps() -> None:
     assert result["steps"][0]["target_w"] == 300.0
     assert result["steps"][1]["target_w"] == 600.0
     assert transport.written(1100)[-1] == 0
+
+
+@pytest.mark.asyncio
+async def test_control_step_allows_soc_up_to_95() -> None:
+    registers = base_registers()
+    registers[588] = 90
+    adapter, _ = _test_adapter(registers)
+    profile = profile_for_id(FAMILY_3PH_LV)
+    assert profile is not None
+    adapter._points = filtered_points(profile, adapter._identity)
+    adapter._blocks = build_read_blocks(adapter._points)
+    result = await adapter.run_control_step("hold", duration_s=2, settle_s=0.01)
+    assert result["ok"] is True
+    assert result["soc_pct"] == 90.0
+    assert result["sample_count"] >= 1
+    assert "measured_min_w" in result
