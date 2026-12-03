@@ -1721,7 +1721,13 @@ function assetMappingHtml() {
 function collectConfig() {
   const config = JSON.parse(JSON.stringify(state.config));
   if (config.ere) delete config.ere.api_token_set;
+  const seenPaths = new Set();
   $$("#configForm [data-config]").forEach((input) => {
+    if (seenPaths.has(input.dataset.config)) {
+      console.warn(`Dubbel configuratieveld genegeerd: ${input.dataset.config}`);
+      return;
+    }
+    seenPaths.add(input.dataset.config);
     let value = input.type === "checkbox" ? input.checked : input.value;
     if (input.type === "number") value = value === "" ? null : Number(value);
     if (input.dataset.config === "tariffs.tax_year") value = value === "" ? null : Number(value);

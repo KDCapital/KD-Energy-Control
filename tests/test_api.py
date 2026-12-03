@@ -53,10 +53,13 @@ def test_config_roundtrip_and_meta(tmp_path) -> None:
         config = data["config"]
         config["grid"]["fuse_a"] = 35
         config["optimizer"]["strategy"] = "max_self_consumption"
+        config["optimizer"]["dry_run"] = False
         response = client.put("/api/config", json=config)
         assert response.status_code == 200
         assert response.json()["config"]["grid"]["fuse_a"] == 35
+        assert response.json()["config"]["optimizer"]["dry_run"] is False
         assert runtime.config.grid.fuse_a == 35
+        assert runtime.config.optimizer.dry_run is False
         meta = client.get("/api/meta").json()
         assert "tax_tables" in meta
         assert meta["strategies"]
