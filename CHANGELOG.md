@@ -3,6 +3,18 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.34.1] — 2026-12-03
+
+### Opgelost
+
+- **Dry-run ging niet uit**: `optimizer.dry_run` stond twee keer in het
+  instellingenformulier (Woning en netaansluiting én Optimizer). Het tweede,
+  verborgen veld bleef aangevinkt en overschreef bij opslaan de wijziging,
+  waarna de UI de oude waarde weer toonde. Er is nu één veld; dubbele
+  configuratievelden worden genegeerd met een consolewaarschuwing.
+- Test toegevoegd die controleert dat `dry_run=false` via `PUT /api/config`
+  bewaard blijft.
+
 ## [1.34.0] — 2026-12-03
 
 ### Toegevoegd
@@ -113,18 +125,6 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
     hold ertussen, met per stap target/applied/measured;
   - invoervelden voor **testvermogen** en **duur per stap**.
 - API-acties uitgebreid met `watchdog`, `ramp_charge` en `ramp_discharge`.
-
-## [1.33.1] — 2026-12-03
-
-### Opgelost
-
-- **Dry-run ging niet uit**: `optimizer.dry_run` stond twee keer in het
-  instellingenformulier (Woning en netaansluiting én Optimizer). Het tweede,
-  verborgen veld bleef aangevinkt en overschreef bij opslaan de wijziging,
-  waarna de UI de oude waarde weer toonde. Er is nu één veld; dubbele
-  configuratievelden worden genegeerd met een consolewaarschuwing.
-- Test toegevoegd die controleert dat `dry_run=false` via `PUT /api/config`
-  bewaard blijft.
 
 ## [1.33.0] — 2026-12-03
 
