@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.52.1">
-  <script src="static/app.js?v=1.52.1" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.53.0">
+  <script src="static/app.js?v=1.53.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -1008,6 +1008,12 @@
       <button class="secondary-btn" type="button" id="diagDeyeRampCharge">Traptest laden</button>
       <button class="secondary-btn" type="button" id="diagDeyeRampDischarge">Traptest ontladen</button>
       <span id="diagDeyeStatus" class="muted"></span>
+      <label class="diag-inline"><span>Testzekering (A)</span><input type="number" id="diagTestLimit" value="16" min="1" max="100" step="1"></label>
+      <label class="diag-inline"><span>Duur (s)</span><input type="number" id="diagTestDuration" value="60" min="5" max="300" step="5"></label>
+      <button class="secondary-btn" type="button" id="diagTestLimitBtn">Testgrens aan</button>
+      <button class="secondary-btn" type="button" id="diagTestLimitStop">Testgrens uit</button>
+      <span id="diagTestLimitStatus" class="muted"></span>
+      <p class="form-note wide">Veilige lasttest: de effectieve grens wordt tijdelijk verlaagd, de fysieke zekering blijft ongewijzigd. Zet de laadpaal op Snel en start daarna Test laden.</p>
     </div>
     <pre class="diag-json hidden" id="diagDeyeResult"></pre>
     <div class="diag-actions">

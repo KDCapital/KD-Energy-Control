@@ -330,3 +330,18 @@ def test_dynamic_target_picks_most_expensive_window(tmp_path) -> None:
     assert data.params.battery_target_kwh > 3.0
     assert runtime._battery_target_info is not None
     assert runtime._battery_target_info["start_label"] == slots[68].start.astimezone(runtime.tz).strftime("%H:%M")
+
+
+
+def test_safety_test_limit_can_be_lowered_and_restored(tmp_path) -> None:
+    from hems.runtime.safety import SafetyController
+
+    config = DEFAULT_CONFIG.model_copy(deep=True)
+    config.grid.fuse_a = 25
+    config.grid.safety_margin_a = 1
+    controller = SafetyController(config)
+    assert controller.effective_limit_a == 24
+    assert controller.set_test_limit(16, 60) == 16
+    assert controller.effective_limit_a == 16
+    controller.clear_test_limit()
+    assert controller.effective_limit_a == 24
