@@ -287,6 +287,13 @@ def test_dynamic_target_is_reached_and_respects_max_charge_price() -> None:
     assert plan_limited.slots[67].soc_pct < 79.0
 
 
+def test_max_self_consumption_never_exports_battery() -> None:
+    data = _build_case(battery=True, pv_scale=0.0, export_price=0.50, strategy=StrategyName.MAX_SELF_CONSUMPTION)
+    plan = optimize(data)
+    assert plan.feasible
+    assert all(slot.grid_export_w == 0.0 for slot in plan.slots)
+
+
 def test_ev_min_power_and_deadline_target() -> None:
     data = _build_case(ev=True)
     plan = optimize(data)

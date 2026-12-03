@@ -3,6 +3,19 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.49.0] — 2026-12-03
+
+### Gewijzigd
+
+- **Maximale zelfconsumptie exporteert de batterij niet meer.** De strategie had
+  alleen een exportboete; bij hoge prijzen kon de accu alsnog verkopen. Nu geldt
+  een harde grens: alleen PV-overschot mag naar het net, de accu niet. PV-over-
+  schot kan dus nog steeds worden teruggeleverd.
+- **Maximale zelfconsumptie gebruikt automatisch het dynamische laaddoel** om
+  vóór een dure periode in de goedkoopste uren bij te laden. Dat gebeurt alleen
+  als netladen is toegestaan en de fiscale bevestiging aan staat; met een
+  maximale laadprijs kun je duur netladen begrenzen.
+
 ## [1.48.0] — 2026-12-03
 
 ### Opgelost

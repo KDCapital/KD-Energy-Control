@@ -43,6 +43,7 @@ class StrategyProfile:
     thermal_soft_penalty_eur_k_dt: float = 50.0
     terminal_soc_mode: TerminalSocMode = "reserve"
     economy_weight: float = 1.0
+    battery_no_export: bool = False
 
 
 class Strategy:
@@ -89,6 +90,7 @@ class MaxSelfConsumptionStrategy(Strategy):
         return replace(
             base,
             export_penalty_eur_kwh=max(0.02, float(params.self_consumption_weight_eur_kwh)),
+            battery_no_export=True,
         )
 
 

@@ -40,6 +40,7 @@ from ..core.domain import (
     PriceSeries,
     PriceSlot,
     RuntimeStatus,
+    StrategyName,
     ThermalState,
     TimeSlot,
 )
@@ -430,7 +431,10 @@ class HemsRuntime:
         """Bereken een zacht laaddoel voor de duurste aaneengesloten periode."""
         self._battery_target_info = None
         cfg = self.config.battery
-        if not cfg.dynamic_target or data.battery is None or not data.params.battery_enabled:
+        dynamic_target = bool(cfg.dynamic_target) or (
+            self.config.optimizer.strategy is StrategyName.MAX_SELF_CONSUMPTION
+        )
+        if not dynamic_target or data.battery is None or not data.params.battery_enabled:
             return
         count = len(data.slots)
         if count == 0:
