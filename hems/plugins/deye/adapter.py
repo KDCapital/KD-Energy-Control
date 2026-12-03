@@ -972,9 +972,11 @@ class DeyeAdapter(Adapter):
         if self._identity.grid_relay_closed is not True:
             raise ValueError("Netrelais open/onbekend; trapstest geweigerd")
         power = max(50.0, min(float(max_power_w), 3000.0))
-        duration = max(2.0, min(float(duration_s), 30.0))
-        settle = max(0.0, min(float(settle_s), 15.0))
-        count = max(1, min(int(steps), 5))
+        # Houd de totale trapstest binnen de HA-proxytijd: 3 stappen x
+        # (5 s settle + 10 s meten) ≈ 45 s.
+        duration = max(2.0, min(float(duration_s), 10.0))
+        settle = max(0.0, min(float(settle_s), 5.0))
+        count = max(1, min(int(steps), 3))
         async with self._test_lock:
             fresh = await self._read_values_once()
             if fresh:

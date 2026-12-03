@@ -3,6 +3,14 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.33.3] — 2026-12-03
+
+### Opgelost
+
+- De Deye-trapstest is begrensd op maximaal 3 stappen met 5 s settle en 10 s
+  meetvenster per stap, zodat de test binnen de HA-proxytijd blijft. De
+  afzonderlijke hold-/laad-/ontlaadtests kunnen wel langere vensters gebruiken.
+
 ## [1.33.2] — 2026-12-03
 
 ### Gewijzigd
