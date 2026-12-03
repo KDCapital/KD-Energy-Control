@@ -3,6 +3,24 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.36.0] — 2026-12-03
+
+### Toegevoegd
+
+- **`battery.local_self_consumption`**: in kwartieren waarin de planner niet
+  laadt, exporteert, curt of de EV laadt, laat de Deye-adapter Remote Mode los.
+  De omvormer volgt dan met zijn lokale zero-export/self-consumptionregeling het
+  werkelijke huisverbruik in plaats van het voorspelde wattage. Laad- en
+  exportvensters blijven door de planner bepaald.
+- **Recency-weging in de baseload-forecast**: de training en het terugvalprofiel
+  wegen recente kwartieren zwaarder (halfwaardetijd 10 dagen). Zo volgt de
+  voorspelling gedragswijzigingen sneller; de data komt uit de bestaande
+  grootboekintervallen.
+
+### Gewijzigd
+
+- Versie 1.36.0.
+
 ## [1.35.0] — 2026-12-03
 
 ### Toegevoegd

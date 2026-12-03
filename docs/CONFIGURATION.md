@@ -180,6 +180,7 @@ energiebelasting, btw, terugleververgoeding, terugleverkosten, saldering).
     "reserve_soc_pct": 10,
     "degradation_cost_eur_kwh": 0.02,
     "allow_export": true,
+    "local_self_consumption": false,
     "allow_grid_charge": false,
     "grid_charge_tax_ack": false
   }
@@ -194,6 +195,13 @@ die kosten dus gewoon mee.
 accu alleen eigen verbruik en mag uitsluitend PV-overschot naar het net. De optimizer
 kiest nog steeds het gunstigste kwartier om te ontladen, maar kan geen energie uit de
 accu verkopen.
+
+`local_self_consumption` laat de omvormer het restvermogen regelen in kwartieren
+waarin de planner niet laadt, exporteert of curt. De Deye-adapter laat dan Remote
+Mode los, zodat de lokale zero-export/self-consumptionregeling het werkelijke
+huisverbruik volgt in plaats van een voorspeld wattage. Voorwaarde is dat de
+omvormer lokaal op zero export/self-consumption staat. De planner blijft de
+laad- en exportvensters bepalen.
 
 ## EV
 

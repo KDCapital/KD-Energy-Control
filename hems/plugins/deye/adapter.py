@@ -516,6 +516,14 @@ class DeyeAdapter(Adapter):
                 return self._failure(command, f"Deye-besturing niet gereed: {reason}")
             if self._last_ok is None:
                 return self._failure(command, "Deye heeft nog geen telemetrie gelezen")
+            if command.mode == "self_consumption":
+                outcome = await self._controller.release()
+                return self._result(
+                    command,
+                    ok=outcome.ok,
+                    applied=outcome.applied,
+                    message=outcome.message or "Remote Mode uit; lokale regeling hervat",
+                )
             value = command.value
             if value is None:
                 value = command.payload.get("power_w")

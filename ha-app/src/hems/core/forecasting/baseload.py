@@ -22,6 +22,8 @@ from ..timeutil import DEFAULT_TZ, ensure_utc
 logger = logging.getLogger(__name__)
 
 MIN_TRAINING_ROWS = 64
+#: Halfwaardetijd voor weging: recente kwartieren tellen zwaarder mee.
+RECENCY_HALF_LIFE_DAYS = 10.0
 
 
 class BaseloadForecaster:
@@ -32,14 +34,15 @@ class BaseloadForecaster:
         self._trained_at: datetime | None = None
         self._profile: dict[tuple[int, int, int], float] = {}
 
-    def _training_rows(self, days: int = 28) -> tuple[np.ndarray, np.ndarray]:
+    def _training_rows(self, days: int = 28) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         if self.store is None:
-            return np.empty((0, 8)), np.empty((0,))
-        end = datetime.now(DEFAULT_TZ)
-        start = end - timedelta(days=days)
-        rows = self.store.energy_intervals(start, start + (end - start))
+            return np.empty((0, 8)), np.empty((0,)), np.empty((0,))
+        now = datetime.now(DEFAULT_TZ)
+        start = now - timedelta(days=days)
+        rows = self.store.energy_intervals(start, now)
         features: list[list[float]] = []
         targets: list[float] = []
+        weights: list[float] = []
         for row in rows:
             try:
                 ts = datetime.fromisoformat(str(row["interval_start"]).replace("Z", "+00:00")).astimezone(DEFAULT_TZ)
@@ -49,11 +52,17 @@ class BaseloadForecaster:
             kwh = self._target_kwh(row)
             if kwh <= 0:
                 continue
+            age_days = max(0.0, (now - local).total_seconds() / 86400.0)
             features.append(_features(local, 12.0))
             targets.append(kwh * 4.0 * 1000.0)
+            weights.append(0.5 ** (age_days / RECENCY_HALF_LIFE_DAYS))
         if not features:
-            return np.empty((0, 8)), np.empty((0,))
-        return np.asarray(features, dtype=float), np.asarray(targets, dtype=float)
+            return np.empty((0, 8)), np.empty((0,)), np.empty((0,))
+        return (
+            np.asarray(features, dtype=float),
+            np.asarray(targets, dtype=float),
+            np.asarray(weights, dtype=float),
+        )
 
     def _target_kwh(self, row: dict) -> float:
         """Vaste last per kwartier voor de training.
@@ -68,14 +77,14 @@ class BaseloadForecaster:
         return value
 
     def _fit(self, temperatures: list[float] | None = None) -> bool:
-        features, targets = self._training_rows()
+        features, targets, weights = self._training_rows()
         if len(targets) < MIN_TRAINING_ROWS:
             return False
         try:
             from sklearn.ensemble import HistGradientBoostingRegressor
 
             model = HistGradientBoostingRegressor(max_iter=100, max_depth=4, learning_rate=0.08, random_state=42)
-            model.fit(features, targets)
+            model.fit(features, targets, sample_weight=weights)
             self._model = model
             self._trained_at = datetime.now(DEFAULT_TZ)
             return True
@@ -88,7 +97,8 @@ class BaseloadForecaster:
             return
         end = datetime.now(DEFAULT_TZ)
         rows = self.store.energy_intervals(end - timedelta(days=28), end)
-        buckets: dict[tuple[int, int, int], list[float]] = {}
+        buckets: dict[tuple[int, int, int], list[tuple[float, float]]] = {}
+        now = end
         for row in rows:
             try:
                 ts = datetime.fromisoformat(str(row["interval_start"]).replace("Z", "+00:00")).astimezone(DEFAULT_TZ)
@@ -98,8 +108,14 @@ class BaseloadForecaster:
             if kwh <= 0:
                 continue
             key = (int(ts.weekday() >= 5), ts.hour, ts.minute // 15)
-            buckets.setdefault(key, []).append(kwh * 4.0 * 1000.0)
-        self._profile = {key: float(np.mean(values)) for key, values in buckets.items() if values}
+            age_days = max(0.0, (now - ts).total_seconds() / 86400.0)
+            weight = 0.5 ** (age_days / RECENCY_HALF_LIFE_DAYS)
+            buckets.setdefault(key, []).append((kwh * 4.0 * 1000.0, weight))
+        self._profile = {
+            key: float(sum(value * weight for value, weight in values) / sum(weight for _, weight in values))
+            for key, values in buckets.items()
+            if values
+        }
 
     def predict(self, slots: list[datetime], temperatures: list[float] | None = None) -> tuple[list[float], str]:
         temperatures = temperatures or [12.0] * len(slots)

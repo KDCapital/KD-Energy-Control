@@ -400,6 +400,7 @@ class ControlCommand(DomainModel):
     asset_id: str
     action: CommandAction
     value: float | None = None
+    mode: Literal["setpoint", "self_consumption"] = "setpoint"
     payload: dict[str, Any] = Field(default_factory=dict)
     source: ControlSource = ControlSource.OPTIMIZER
     reason: str = ""

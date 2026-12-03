@@ -722,3 +722,60 @@ async def test_control_step_allows_soc_up_to_95() -> None:
     assert result["soc_pct"] == 90.0
     assert result["sample_count"] >= 1
     assert "measured_min_w" in result
+
+
+
+@pytest.mark.asyncio
+async def test_adapter_self_consumption_releases_remote_mode() -> None:
+    registers = base_registers()
+    transport = FakeTransport(registers)
+    adapter_config = AdapterConfig(
+        id="deye",
+        type="deye",
+        enabled=True,
+        options={
+            "host": "192.0.2.10",
+            "transport": "modbus_tcp",
+            "port": 502,
+            "control_enabled": True,
+            "battery_capacity_kwh": 10,
+            "battery_max_charge_w": 5000,
+            "battery_max_discharge_w": 5000,
+            "battery_min_soc_pct": 10,
+            "battery_max_soc_pct": 100,
+            "battery_reserve_soc_pct": 10,
+        },
+    )
+    assets = PLUGIN.default_assets(type("Device", (), {"product": "SUN-12K-SG05LP3"})())
+    adapter = DeyeAdapter(adapter_config, assets)
+    adapter._transport = transport
+    adapter._transport_started = True
+    adapter.control_enabled = True
+    await adapter.start()
+    try:
+        for _ in range(20):
+            if adapter._controller is not None:
+                break
+            await asyncio.sleep(0.05)
+        assert adapter._controller is not None
+        armed = await adapter.apply(
+            ControlCommand(
+                asset_id="battery",
+                action=CommandAction.SET_POWER,
+                value=-300,
+            )
+        )
+        assert armed.ok is True
+        assert transport.written(1100)[-1] == 1
+        released = await adapter.apply(
+            ControlCommand(
+                asset_id="battery",
+                action=CommandAction.SET_POWER,
+                value=-300,
+                mode="self_consumption",
+            )
+        )
+        assert released.ok is True
+        assert transport.written(1100)[-1] == 0
+    finally:
+        await adapter.stop()

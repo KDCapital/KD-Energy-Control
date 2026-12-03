@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.35.0">
-  <script src="static/app.js?v=1.35.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.36.0">
+  <script src="static/app.js?v=1.36.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -485,6 +485,7 @@
               <label><span>Reserve-SoC (%)</span><input type="number" step="1" data-config="battery.reserve_soc_pct"></label>
               <label><span>Degradatiekosten (€/kWh)</span><input type="number" step="0.001" data-config="battery.degradation_cost_eur_kwh"></label>
               <label class="check-line"><input type="checkbox" data-config="battery.allow_export"><span>Batterij mag terugleveren (uit = alleen eigen verbruik)</span></label>
+              <label class="check-line"><input type="checkbox" data-config="battery.local_self_consumption"><span>Lokale self-consumption (omvormer regelt restvermogen; Deye)</span></label>
               <label class="check-line"><input type="checkbox" data-config="battery.allow_grid_charge"><span>Netladen toestaan</span></label>
               <label class="check-line"><input type="checkbox" data-config="battery.grid_charge_tax_ack"><span>Ik heb de fiscale implicaties van netladen gecontroleerd</span></label>
             </div>

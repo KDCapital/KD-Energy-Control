@@ -586,13 +586,25 @@ class HemsRuntime:
                 self.config.battery.allow_grid_charge
                 and self.config.battery.grid_charge_tax_ack
             )
+            local_self_consumption = bool(
+                self.config.battery.local_self_consumption
+                and slot.grid_export_w <= 1.0
+                and slot.curtail_w <= 1.0
+                and slot.battery_charge_w <= 1.0
+                and slot.ev_power_w <= 1.0
+            )
             commands.append(
                 ControlCommand(
                     asset_id=self.config.battery.asset_id,
                     action=CommandAction.SET_POWER,
                     value=round(slot.battery_charge_w - slot.battery_discharge_w, 1),
+                    mode="self_consumption" if local_self_consumption else "setpoint",
                     source=ControlSource.OPTIMIZER,
-                    reason=f"MPC {plan.strategy.value}",
+                    reason=(
+                        f"MPC {plan.strategy.value} · lokaal eigen verbruik"
+                        if local_self_consumption
+                        else f"MPC {plan.strategy.value}"
+                    ),
                     payload={"allow_grid_charge": grid_charge_allowed},
                     created_at=now,
                     valid_until=slot.end,

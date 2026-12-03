@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.35.0"
+VERSION = "1.36.0"
 
 
 # ---------------------------------------------------------------------------
@@ -271,6 +271,7 @@ class BatteryConfig(BaseModel):
     reserve_soc_pct: float = 10.0
     degradation_cost_eur_kwh: float = 0.02
     allow_export: bool = True
+    local_self_consumption: bool = False
     allow_grid_charge: bool = False
     grid_charge_tax_ack: bool = False
 
