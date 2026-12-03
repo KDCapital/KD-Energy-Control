@@ -22,9 +22,13 @@ EVCC-documentatie en is meestal 1.
 | Stromen L1–L3 | `0x8010` |
 | Spanningen L1–L3 | `0x8016` |
 | Vermogen | `0x801C` |
-| Geladen energie | `0x801E` |
+| Geladen energie / MID-meter | `0x801E` |
 | Max. stroom (mA) | `0x8100` |
 | Fasekeuze (1/3) | `0x8102` |
+
+Het energieregister `0x801E` wordt standaard als MID-meter gebruikt. Heeft je
+uitvoering geen MID-goedgekeurde meter, zet dan in de adapterconfiguratie
+`mid_meter` uit; anders wordt ten onrechte een MID-vergoeding berekend.
 
 De implementatie is een zelfstandige Python-adapter; het EVCC-project is alleen
 als protocolreferentie gebruikt. Zie

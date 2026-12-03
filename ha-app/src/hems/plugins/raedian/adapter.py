@@ -79,6 +79,9 @@ class RaedianAdapter(Adapter):
         self._session_id: str | None = None
         self._session_start_kwh: float | None = None
         self._session_last_emit = 0.0
+        self.mid_meter = str(opts.get("mid_meter", "true")).strip().lower() not in (
+            "false", "0", "no", "off"
+        )
         self._ev_asset = next((asset for asset in assets if asset.kind is AssetKind.EV_CHARGER), None)
 
     def _build_transport(self) -> TcpTransport | SerialTransport:
@@ -203,7 +206,7 @@ class RaedianAdapter(Adapter):
                     "session_id": self._session_id,
                     "asset_id": asset_id,
                     "meter_start_kwh": round(energy, 6),
-                    "meter_source": "raedian_meter",
+                    "meter_source": "raedian_mid" if self.mid_meter else "raedian_meter",
                     "tag": "",
                     "vehicle": "",
                 },

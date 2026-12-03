@@ -47,6 +47,11 @@ class RaedianPlugin(DevicePlugin):
             "device": {"type": "string"},
             "baudrate": {"type": "integer", "default": 9600},
             "unit_id": {"type": "integer", "default": 1},
+            "mid_meter": {
+                "type": "boolean",
+                "default": True,
+                "label": "MID-gecertificeerde meter (0x801E)",
+            },
         },
     )
 

@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.40.2] — 2026-12-03
+
+### Opgelost
+
+- **RAEDIAN-sessies kregen geen E-Flux-vergoeding.** Het energieregister
+  `0x801E` werd als gewone meter gemarkeerd, waardoor de MID-vereiste de
+  vergoeding op nul zette. De RAEDIAN-adapter markeert dit register nu als
+  MID-meter (`raedian_mid`), standaard aan en uitschakelbaar in de
+  adapterconfiguratie (`mid_meter`).
+
 ## [1.40.1] — 2026-12-03
 
 ### Opgelost

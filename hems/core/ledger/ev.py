@@ -47,7 +47,19 @@ class EvCostService:
         if "mid" in session.meter_source.lower():
             return True
         asset = self.config.asset(asset_id)
-        return bool(asset and Capability.MID_METER in asset.capabilities)
+        if asset is not None and Capability.MID_METER in asset.capabilities:
+            return True
+        # Oudere RAEDIAN-sessies hebben nog meter_source "raedian_meter".
+        # Het 0x801E-register is MID zodra de adapteroptie aan staat.
+        if asset is not None:
+            adapter = next(
+                (item for item in self.config.adapters if item.id == asset.adapter),
+                None,
+            )
+            if adapter is not None and adapter.type == "raedian":
+                value = str(adapter.options.get("mid_meter", "true")).strip().lower()
+                return value not in ("false", "0", "no", "off")
+        return False
 
     def finalize_session(self, session_id: str, prices_from_ledger: bool = True) -> EvSession | None:
         session = self.store.get_ev_session(session_id)

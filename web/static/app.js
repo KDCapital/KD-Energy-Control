@@ -2002,6 +2002,7 @@ function renderDeviceConnection() {
     ${!isSerial ? `<label><span>Poort</span><input type="number" id="devicePort" value="${esc(port)}"></label>` : ""}
     ${isSerial ? `<label><span>Seriële poort</span><input type="text" id="deviceSerialPort" value="${esc(setup.values.device || "/dev/ttyUSB0")}" placeholder="/dev/ttyUSB0"></label><label><span>Baudrate</span><input type="number" id="deviceBaudrate" value="${esc(setup.values.baudrate || 9600)}"></label>` : ""}
     ${(isRaedian || isAlfen || isDeye) ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>` : ""}
+    ${isRaedian ? `<label class="check-line"><input type="checkbox" id="deviceRaedianMid" ${setup.values.mid_meter !== false ? "checked" : ""}><span>MID-gecertificeerde meter (0x801E)</span></label>` : ""}
     ${isHomeWizard ? `<label><span>API-versie</span><select id="deviceApiVersion"><option value="1" ${setup.values.api_version === "1" ? "selected" : ""}>v1 · lokaal, geen token</option><option value="2" ${setup.values.api_version !== "1" ? "selected" : ""}>v2 · HTTPS + token</option></select></label>
     <label><span>API-token (v2)</span><input type="password" id="deviceToken" value="${esc(setup.values.token || "")}"></label>` : ""}
     ${isDeye ? `
@@ -2030,6 +2031,9 @@ function renderDeviceConnection() {
     setup.values.port = setup.values.api_version === "1" ? 80 : 443;
     renderDeviceConnection();
   });
+  $("#deviceRaedianMid")?.addEventListener("change", (event) => {
+    setup.values.mid_meter = Boolean(event.target.checked);
+  });
 }
 
 function pluginSetupOptions(setup, values, includeSecrets = false) {
@@ -2038,6 +2042,9 @@ function pluginSetupOptions(setup, values, includeSecrets = false) {
     if (field.secret && !includeSecrets) return;
     if (values[field.key] !== undefined && values[field.key] !== null) options[field.key] = values[field.key];
   });
+  if (setup.plugin?.id === "raedian") {
+    options.mid_meter = values.mid_meter !== false;
+  }
   if (values.device_id) options.device_id = values.device_id;
   if (values.discovered) Object.assign(options, values.discovered);
   return { ...options, ...deyeSetupOptions(setup, values) };
@@ -2405,6 +2412,7 @@ async function openDeviceEdit(adapterId) {
       unit_id: options.unit_id || 1,
       device: options.device || "",
       baudrate: options.baudrate || 9600,
+      mid_meter: options.mid_meter !== false,
       parity: options.parity || "N",
       stopbits: options.stopbits || 1,
       token: "",
