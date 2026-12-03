@@ -943,6 +943,7 @@ function drawPlanChart() {
     net: slots.map((slot) => (Number(slot.grid_import_w) - Number(slot.grid_export_w)) / 1000),
     ev: slots.map((slot) => Number(slot.ev_power_w) / 1000),
     battery: slots.map((slot) => (Number(slot.battery_charge_w) - Number(slot.battery_discharge_w)) / 1000),
+    soc: slots.map((slot) => Number(slot.soc_pct || 0)),
     price: slots.map((slot) => Number(slot.price_import_eur_kwh || 0) * 100),
   };
   const all = [...series.net, ...series.ev, ...series.battery, 0];
@@ -955,20 +956,22 @@ function drawPlanChart() {
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
   const y = (value) => pad.top + plotH * (1 - (value - min) / range);
+  const ySoc = (value) => pad.top + plotH * (1 - value / 100);
   const yPrice = (value) => pad.top + plotH * (1 - (value - priceMin) / priceRange);
   drawGrid(ctx, width, height, pad, min, max, 4);
   ctx.strokeStyle = cssVar("--line-strong");
   ctx.beginPath(); ctx.moveTo(pad.left, y(0)); ctx.lineTo(width - pad.right, y(0)); ctx.stroke();
 
-  const drawLine = (values, color, widthPx = 1.8) => {
+  const drawLine = (values, color, widthPx = 1.8, scale = y) => {
     ctx.beginPath();
     values.forEach((value, index) => {
       const x = pad.left + (plotW * index) / (values.length - 1 || 1);
-      const yy = y(value);
+      const yy = scale(value);
       if (index === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
     });
     ctx.strokeStyle = color; ctx.lineWidth = widthPx; ctx.globalAlpha = 0.92; ctx.stroke(); ctx.globalAlpha = 1;
   };
+  drawLine(series.soc, cssVar("--purple"), 1.4, ySoc);
   drawLine(series.battery, cssVar("--amber"), 2);
   drawLine(series.ev, cssVar("--accent"), 2);
   drawLine(series.net, cssVar("--blue"), 2.2);
@@ -983,6 +986,9 @@ function drawPlanChart() {
   ctx.fillStyle = cssVar("--muted-2"); ctx.font = "9px " + cssVar("--font"); ctx.textAlign = "right";
   ctx.fillText(`${Math.round(priceMax)} ct`, width - 4, pad.top + 4);
   ctx.fillText(`${Math.round(priceMin)} ct`, width - 4, pad.top + plotH);
+  ctx.textAlign = "left"; ctx.fillStyle = cssVar("--purple");
+  ctx.fillText(`SoC ${Math.round(series.soc[0])}%`, pad.left + 3, Math.max(pad.top + 9, ySoc(series.soc[0]) - 4));
+  ctx.fillText(`SoC ${Math.round(series.soc[series.soc.length - 1])}%`, pad.left + 3, Math.min(pad.top + plotH - 4, ySoc(series.soc[series.soc.length - 1]) + 12));
 
   ctx.fillStyle = cssVar("--muted-2"); ctx.font = "10px " + cssVar("--font"); ctx.textAlign = "center";
   const step = Math.ceil(slots.length / 8);
@@ -1053,7 +1059,10 @@ function drawFullPlan() {
     if (index % step) return;
     ctx.fillText(timeLabel(slot.start), pad.left + (plotW * index) / (slots.length - 1 || 1), height - 8);
   });
-  ctx.textAlign = "right";
+  ctx.textAlign = "left"; ctx.fillStyle = cssVar("--purple");
+  ctx.fillText(`SoC ${Math.round(soc[0])}%`, pad.left + 4, Math.max(pad.top + 10, ySoc(soc[0]) - 4));
+  ctx.fillText(`SoC ${Math.round(soc[soc.length - 1])}%`, pad.left + 4, Math.min(pad.top + plotH - 4, ySoc(soc[soc.length - 1]) + 12));
+  ctx.textAlign = "right"; ctx.fillStyle = cssVar("--muted-2");
   ctx.fillText(`${Math.round(priceMax)} ct`, width - 6, pad.top + 4);
   ctx.fillText(`${Math.round(priceMin)} ct`, width - 6, pad.top + plotH);
   ctx.fillText("prijs", width - 6, pad.top + plotH / 2);

@@ -3,6 +3,14 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.51.1] — 2026-12-03
+
+### Gewijzigd
+
+- De verwachte **batterij-SoC** is nu ook zichtbaar in het kleine
+  vermogensplan (paarse lijn) en beide grafieken tonen de begin- en eind-SoC
+  als label. De legenda vermeldt SoC expliciet.
+
 ## [1.51.0] — 2026-12-03
 
 ### Toegevoegd
