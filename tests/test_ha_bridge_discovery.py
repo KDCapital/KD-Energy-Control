@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
@@ -10,6 +11,7 @@ from hems.config import APP_DEFAULT_CONFIG, Settings
 from hems.core.domain import AssetKind, Capability
 from hems.core.ledger import LedgerStore
 from hems.plugins.contract import DiscoveredDevice
+from hems.plugins.ha_bridge.discovery import normalize_url
 from hems.plugins.ha_bridge.mapping import map_heat_pump
 from hems.plugins.ha_bridge.plugin import HABridgePlugin
 from hems.runtime.engine import HemsRuntime
@@ -27,6 +29,13 @@ ENTITIES = [
     {"entity_id": "sensor.weheat_heat", "name": "Energy output", "translation_key": "energy_output", "state": "28421.8", "device_class": "energy", "unit": "kWh"},
     {"entity_id": "sensor.weheat_electricity_heating", "name": "Electricity used heating", "translation_key": "electricity_used_heating", "state": "5717", "device_class": "energy", "unit": "kWh"},
 ]
+
+
+def test_normalize_url_adds_scheme_and_default_port() -> None:
+    assert normalize_url("10.0.10.10") == "http://10.0.10.10:8123"
+    assert normalize_url("homeassistant.local:8123") == "http://homeassistant.local:8123"
+    assert normalize_url("https://ha.example.com") == "https://ha.example.com"
+    assert normalize_url("http://ha.local:8123/") == "http://ha.local:8123"
 
 
 def test_mapping_prefers_translation_keys_and_keeps_decoys_unmapped() -> None:
@@ -133,6 +142,31 @@ def _api_client(tmp_path: Path) -> tuple[TestClient, HemsRuntime]:
     return TestClient(create_app(runtime, settings, store, start_runtime=False)), runtime
 
 
+def test_preview_api_keeps_token_from_options(tmp_path, monkeypatch) -> None:
+    captured: dict = {}
+
+    class FakePlugin:
+        manifest = SimpleNamespace(setup={"mode": "discover"})
+
+        async def preview(self, options):
+            captured.update(options)
+            return {"ok": False, "message": "test"}
+
+    monkeypatch.setattr("hems.api.app.plugin_for", lambda plugin_id: FakePlugin())
+    client, _runtime = _api_client(tmp_path)
+    with client:
+        response = client.post(
+            "/api/setup/preview",
+            json={
+                "plugin_id": "ha_bridge",
+                "options": {"url": "10.0.10.10", "token": "ha-token"},
+            },
+        )
+    assert response.status_code == 200
+    assert captured["url"] == "10.0.10.10"
+    assert captured["token"] == "ha-token"
+
+
 def test_setup_complete_hostless_ha_bridge(tmp_path) -> None:
     client, runtime = _api_client(tmp_path)
     with client:
@@ -159,6 +193,7 @@ def test_setup_complete_hostless_ha_bridge(tmp_path) -> None:
     adapter = next(item for item in runtime.config.adapters if item.id == data["adapter_id"])
     assert adapter.type == "ha_bridge"
     assert adapter.options["entities"]["hp_power_in"] == "sensor.weheat_power_input"
+    assert adapter.options["token"] == "ha-token"
     asset = next(item for item in runtime.config.assets if item.kind is AssetKind.HEAT_PUMP)
     assert asset.name == "Weheat Blackbird"
     assert runtime.config.heat_pump.asset_id == "heat_pump"

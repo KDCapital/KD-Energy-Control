@@ -3,6 +3,17 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.31.1] — 2026-12-03
+
+### Opgelost
+
+- **HA-bridge-preview kreeg een leeg token**: de API overschreef het token uit
+  de wizardopties met het lege top-level `token`-veld. Daardoor bleef
+  "Integraties ophalen" melden dat URL en token ontbraken.
+- **URL zonder schema/poort**: `10.0.10.10` wordt nu `http://10.0.10.10:8123`
+  (http zonder poort krijgt de HA-standaard 8123; https blijft ongemoeid).
+  De genormaliseerde URL wordt ook als adapteroptie opgeslagen.
+
 ## [1.31.0] — 2026-12-03
 
 ### Verwijderd

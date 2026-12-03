@@ -16,12 +16,35 @@ from __future__ import annotations
 
 import json
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
 #: Entiteiten met deze categorieën zijn diagnostiek/configuratie; die nemen we
 #: wel mee in de lijst maar niet in de automatische mapping.
 SKIP_CATEGORIES = {"diagnostic", "config"}
+
+
+def normalize_url(value: str) -> str:
+    """Maak van ``10.0.10.10`` een bruikbare HA-URL.
+
+    Zonder schema wordt ``http`` gebruikt; zonder poort wordt voor http de
+    HA-standaard 8123 toegevoegd. Een expliciet https-adres (reverse proxy)
+    blijft ongemoeid.
+    """
+    text = str(value or "").strip().rstrip("/")
+    if not text:
+        return ""
+    if "://" not in text:
+        text = f"http://{text}"
+    try:
+        parts = urlsplit(text)
+        port = parts.port
+    except ValueError:
+        return text
+    if parts.scheme == "http" and port is None and parts.path in ("", "/"):
+        text = f"{text}:8123"
+    return text
 
 
 class HADiscoveryError(RuntimeError):
@@ -38,9 +61,10 @@ async def fetch_states(
 ) -> dict[str, dict[str, Any]]:
     """Alle staten in één REST-call, als ``entity_id -> state``."""
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    url = normalize_url(url)
     try:
         async with httpx.AsyncClient(
-            base_url=url.rstrip("/"), headers=headers, transport=transport, timeout=timeout_s, verify=verify
+            base_url=url, headers=headers, transport=transport, timeout=timeout_s, verify=verify
         ) as client:
             response = await client.get("/api/states")
     except httpx.HTTPError as exc:
@@ -69,7 +93,7 @@ async def _registry(url: str, token: str, timeout_s: float = 10.0) -> tuple[list
     except ImportError as exc:  # pragma: no cover - websockets is een dependency
         raise HADiscoveryError("websockets ontbreekt; registry uitlezen niet mogelijk") from exc
 
-    ws_url = url.rstrip("/")
+    ws_url = normalize_url(url)
     if ws_url.startswith("https://"):
         ws_url = "wss://" + ws_url[len("https://") :]
     elif ws_url.startswith("http://"):
@@ -220,4 +244,5 @@ __all__ = [
     "discover_device",
     "fetch_states",
     "list_devices",
+    "normalize_url",
 ]

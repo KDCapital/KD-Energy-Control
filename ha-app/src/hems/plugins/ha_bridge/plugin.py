@@ -22,7 +22,7 @@ from ..contract import (
     DiscoveredDevice,
     PluginManifest,
 )
-from .discovery import HADiscoveryError, discover_device, list_devices
+from .discovery import HADiscoveryError, discover_device, list_devices, normalize_url
 from .mapping import map_heat_pump
 
 HEAT_PUMP_CAPABILITIES = (
@@ -92,7 +92,7 @@ class HABridgePlugin(DevicePlugin):
         self.transport = transport
 
     async def preview(self, options: dict[str, Any]) -> dict[str, Any]:
-        url = str(options.get("url") or "").strip()
+        url = normalize_url(str(options.get("url") or ""))
         token = str(options.get("token") or "").strip()
         if not url or not token:
             return {"ok": False, "message": "Vul de Home Assistant-URL en het token in"}
@@ -139,6 +139,7 @@ class HABridgePlugin(DevicePlugin):
                 + (f" · {len(unmapped)} overige entiteiten" if unmapped else "")
             ),
             "options": {
+                "url": url,
                 "device_id": info["selection"],
                 "integration": info["platform"],
                 "device_name": info["name"],
@@ -165,6 +166,11 @@ class HABridgePlugin(DevicePlugin):
         ]
 
     def configure_config(self, config: HemsConfig, options: dict[str, Any], adapter_id: str) -> None:
+        if options.get("url"):
+            options["url"] = normalize_url(str(options["url"]))
+        adapter = next((item for item in config.adapters if item.id == adapter_id), None)
+        if adapter is not None and adapter.options.get("url"):
+            adapter.options["url"] = normalize_url(str(adapter.options["url"]))
         own = [
             asset
             for asset in config.assets

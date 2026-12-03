@@ -871,10 +871,11 @@ def create_app(
         port = body.port or current.get("port") or (
             8899 if body.transport.startswith("solarman") else 502
         )
+        incoming = dict(body.options or {})
         return {
             **current,
-            **dict(body.options or {}),
-            "host": body.host or current.get("host", ""),
+            **incoming,
+            "host": body.host or incoming.get("host") or current.get("host", ""),
             "port": port,
             "transport": body.transport or current.get("transport", ""),
             "unit_id": body.unit_id,
@@ -882,7 +883,7 @@ def create_app(
             "baudrate": body.baudrate,
             "parity": body.parity,
             "stopbits": body.stopbits,
-            "token": body.token or str(current.get("token", "")),
+            "token": body.token or incoming.get("token") or str(current.get("token", "")),
             "api_version": body.api_version,
         }
 
@@ -1043,7 +1044,7 @@ def create_app(
             raise HTTPException(status_code=404, detail="Onbekende plugin")
         options = {
             **body.options,
-            "host": body.host,
+            "host": body.host or str(body.options.get("host") or ""),
             "port": body.port
             or (8899 if body.transport.startswith("solarman") else 502),
             "transport": body.transport,
@@ -1052,7 +1053,7 @@ def create_app(
             "baudrate": body.baudrate,
             "parity": body.parity,
             "stopbits": body.stopbits,
-            "token": body.token,
+            "token": body.token or str(body.options.get("token") or ""),
             "api_version": body.api_version,
         }
         return await plugin.preview(options)
