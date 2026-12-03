@@ -3,6 +3,16 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.34.2] — 2026-12-03
+
+### Gewijzigd
+
+- **Deye Remote Mode-cleanup bij start** is nu een eenmalige diagnostische
+  melding (zichtbaar in **Ruwe data → startup_notice** en in het log) in plaats
+  van een blijvende adapterwaarschuwing. De automatische reset naar de lokale
+  regeling blijft ongewijzigd; alleen de melding blijft niet meer als banner
+  hangen tot de gebruiker hem wegklikt.
+
 ## [1.34.1] — 2026-12-03
 
 ### Opgelost

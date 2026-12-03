@@ -98,6 +98,7 @@ class DeyeAdapter(Adapter):
         self._last_identity_at: datetime | None = None
         self._last_warnings: list[str] = []
         self._stale_remote_checked = False
+        self._startup_notice = ""
         self._byte_swap = False
         self._test_lock = asyncio.Lock()
 
@@ -268,7 +269,11 @@ class DeyeAdapter(Adapter):
                         await self._transport.write_register(1109, 1)
                         await self._transport.write_register(1109, 0)
                         await self._transport.write_register(1100, 0)
-                        self._warning(
+                        self._startup_notice = (
+                            "Remote Mode stond bij de start nog aan en is automatisch "
+                            "uitgeschakeld; de omvormer volgt weer zijn lokale regeling."
+                        )
+                        self.log.warning(
                             "Deye: achtergebleven Remote Mode bij start uitgeschakeld"
                         )
                     self._stale_remote_checked = True
@@ -1101,6 +1106,7 @@ class DeyeAdapter(Adapter):
                 "host": self.host,
                 "port": self.port,
                 "last_read_at": self._last_ok.isoformat() if self._last_ok else None,
+                "startup_notice": self._startup_notice,
                 "read_only": not self.control_enabled,
                 "stale_remote_checked": self._stale_remote_checked,
                 "byte_swap": self._byte_swap,
