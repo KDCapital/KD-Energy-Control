@@ -40,14 +40,13 @@ def test_plugin_registry_contains_all_builtins() -> None:
         "ha_bridge",
         "sg_ready",
         "deye",
-        "weheat",
     }
     manifests = {manifest.id: manifest for manifest in plugin_manifests()}
     assert manifests["homewizard_p1"].discovery is True
     assert manifests["homewizard_p1"].kinds == (AssetKind.GRID_METER,)
-    assert manifests["weheat"].connection == "cloud"
-    assert manifests["weheat"].categories == ("heat_pump",)
-    assert Capability.SET_ON_OFF not in manifests["weheat"].capabilities
+    assert manifests["ha_bridge"].setup["mode"] == "discover"
+    assert manifests["ha_bridge"].categories == ("heat_pump",)
+    assert Capability.SET_ON_OFF not in manifests["ha_bridge"].capabilities
 
 
 def test_homewizard_mapping_and_stale_behavior() -> None:

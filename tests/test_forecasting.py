@@ -161,7 +161,7 @@ def test_read_only_heat_pump_counts_towards_baseload() -> None:
             id="heat_pump",
             name="Weheat",
             kind=AssetKind.HEAT_PUMP,
-            adapter="weheat_x",
+            adapter="ha_bridge_x",
             capabilities=[Capability.MEASURE_POWER, Capability.READ_TEMPERATURE],
             limits=AssetLimits(phases=1),
         )

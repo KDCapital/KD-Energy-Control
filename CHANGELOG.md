@@ -3,6 +3,33 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.31.0] — 2026-12-03
+
+### Verwijderd
+
+- **Directe Weheat-plugin** inclusief OAuth-login, client-check, probe en het
+  bijbehorende plan. Weheat heeft de gedeelde API-client gesloten en geeft geen
+  selfservice-clients uit; de officiële route loopt via Home Assistant.
+
+### Toegevoegd
+
+- **Home Assistant-discovery in de bridge**: de wizard vraagt alleen de HA-URL
+  en een token, toont daarna de integraties/apparaten (bijvoorbeeld Weheat) en
+  mapt de entiteiten automatisch. Mapping gebeurt eerst op de stabiele
+  `translation_key`, daarna op entity-ID of naam, zodat hernoemde entiteiten
+  blijven werken.
+- **Volledige warmtepompdata via HA**: vermogen in/uit, COP (actueel en
+  seizoen), water-, lucht-, kamer- en tapwatertemperaturen, setpoints,
+  compressor, flows en energietotalen in het warmtepomppaneel en het grootboek.
+- **Efficiënter pollen**: bij veel entiteiten haalt de bridge alle staten in één
+  `GET /api/states` op in plaats van per entiteit.
+
+### Gewijzigd
+
+- `manifest.setup` is nu generiek voor plugins met eigen setupvelden; de
+  host/poort-eis vervalt voor die plugins.
+- Versie 1.31.0.
+
 ## [1.30.3] — 2026-12-03
 
 ### Toegevoegd

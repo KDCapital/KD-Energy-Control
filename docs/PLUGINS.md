@@ -24,15 +24,10 @@ hems/plugins/
 ├── registry.py          automatische discovery van pluginmappen
 ├── discovery.py         DiscoveryManager voor alle plugins
 ├── legacy.py            dunne wrapper voor bestaande adapters
-├── _common/             gedeelde, merkloze bouwstenen (geen plugin)
-│   ├── heatpump.py      COP, PWM -> m³/h, statuslabels, veroudering
-│   └── tokens.py        tokenbestand mode 0600, atomair
-├── weheat/              warmtepomp via de Weheat-cloud (alleen lezen)
+├── ha_bridge/           Home Assistant-integraties, incl. Weheat
 │   ├── plugin.py
-│   ├── auth.py
-│   ├── client.py
-│   ├── models.py
-│   └── adapter.py
+│   ├── discovery.py     registry (WebSocket) + staten (REST)
+│   └── mapping.py       entiteiten -> warmtepompvelden
 ├── homewizard_p1/       volledige plugin (discovery, pairing, adapter)
 │   ├── plugin.py
 │   ├── discovery.py
@@ -120,41 +115,30 @@ De plugin leest status, vermogen, energie, stromen en spanningen en kan
 laadstroom en 1P/3P-fasekeuze schrijven. Er is een heartbeat van 25 seconden,
 zoals Alfen vereist. Zie `hems/plugins/alfen/`.
 
-## Weheat warmtepomp
+## Home Assistant Bridge (Weheat en andere integraties)
 
-De Weheat-plugin leest Blackbird P80/P60, Sparrow P60, Flint P40 en toekomstige
-modellen via de Weheat-cloud-API. De koppeling is **alleen-lezen**: er is geen
-setpoint, aan/uit of SG-Ready-stand. De optimizer ziet de pomp als vaste last en
-de veiligheidslus kan hem niet afschakelen.
+De HA-bridge leest bestaande Home Assistant-integraties via de REST- en
+WebSocket-API. In de wizard vul je alleen de HA-URL en een langlevend token in;
+daarna toont de bridge de integraties en apparaten die Home Assistant kent
+(bijvoorbeeld **Weheat**) en mapt de entiteiten automatisch op de
+warmtepompvelden. Entity-ID's overtypen is niet nodig.
 
-Kenmerken:
+- **Discovery** via `config/entity_registry/list` en
+  `config/device_registry/list` (WebSocket); de wizard toont bijvoorbeeld
+  "Weheat · Blackbird P60 · 21 entiteiten".
+- **Staten** via één `GET /api/states` per poll, niet één call per entiteit.
+- **Mapping** eerst op de stabiele `translation_key` van de integratie
+  (`power_input`, `cop`, `water_outlet_temperature`, ...), daarna op entity-ID
+  of naam. Hernoemen van een entiteit in HA breekt de koppeling dus niet.
+- **Alleen-lezen**: het asset krijgt geen `SET_ON_OFF`; de optimizer plant de
+  pomp niet en de dead-man stuurt niets. De metingen gaan wel naar het
+  grootboek en het warmtepomppaneel (COP, temperaturen, energie).
+- **Weheat zonder client**: Weheat heeft de gedeelde API-client gesloten en
+  geeft geen selfservice-clients uit. Via de officiële Home Assistant-integratie
+  is er geen eigen client nodig; de bridge leest de HA-entiteiten.
 
-- **Model-agnostisch.** Het modelnummer is alleen een label. Onbekende modellen,
-  ontbrekende velden en onbekende statuscodes degraderen naar "onbekend" zonder
-  warning of exception.
-- **OAuth, geen wachtwoord in de app.** De gebruiker logt in op de
-  Weheat-pagina zelf. De plugin gebruikt bij voorkeur de apparaatcode
-  (werkt achter HA Ingress) en anders autorisatiecode met PKCE en een popup.
-  Een eigen client ID en secret van Weheat support zijn nodig; die horen bij de
-  app, niet bij het account.
-- **Alleen tokens op schijf.** Client-secret, access- en refresh-token staan in
-  `data/weheat-<adapter>.json` (mode `0600`), nooit in `config.json`.
-- **Rustig pollen.** Standaard elke 120 s per pomp (minimum 60). `429` wordt met
-  `Retry-After` gerespecteerd, `5xx` met backoff; een `401` ververst het token
-  één keer, daarna vraagt de adapter om opnieuw in te loggen.
-- **Meetwaarden.** Vermogen in/uit, COP (actueel en seizoen), aanvoer/retour,
-  buiten, kamer met setpoint, tapwater boven/onder, flows,
-  compressorpercentage, bedrijfsstatus en de energietotalen per modus.
-- **Grootboek en paneel.** `heat_pump_kwh` en kosten per kwartier, een
-  dashboardkaart en een eigen paneel met 24-uursgrafiek.
-
-Opties: `client_id` (van Weheat support), `poll_interval_s` (120),
-`energy_interval_s` (1800), `api_base` (`https://api.weheat.nl/third_party`),
-`token_file` en `max_power_w`. Het client-secret wordt in het tokenbestand
-bewaard, niet in de configuratie.
-
-Zie [`hems/plugins/weheat/README.md`](../hems/plugins/weheat/README.md) en
-[`docs/PLAN-WEHEAT.md`](PLAN-WEHEAT.md).
+Opties: `url`, `token`, `entities` (automatisch gevuld), `min_interval_s` en
+`poll_interval_s`. Zie [`hems/plugins/ha_bridge/README.md`](../hems/plugins/ha_bridge/README.md).
 
 ## Deye hybride omvormers
 
@@ -315,7 +299,8 @@ wizard:
 1. apparaattype
 2. merk/plugin
 3. model/profiel
-4. verbinding (Modbus TCP/RTU, seriële poort of HomeWizard v1/v2)
+4. verbinding: Modbus TCP/RTU, seriële poort, HomeWizard v1/v2 of
+   Home Assistant (URL + token, daarna integratie kiezen)
 5. controleren en toevoegen
 
 De wizard gebruikt dezelfde pluginmetadata als de discovery. Na opslaan wordt de
@@ -337,42 +322,39 @@ redigeert tokens en wachtwoorden.
 4. Voeg optioneel `discover`, `pair` en `default_assets` toe.
 5. Voeg tests toe voor parser, mapping, fouten en levenscyclus.
 
-### Cloud- of accountplugin
+### Plugin met eigen setupvelden
 
-Een plugin zonder lokaal IP zet `connection="cloud"` in het manifest. De API
-staat dan een lege host toe en de wizard gebruikt `manifest.setup` in plaats van
-host/poort:
+Een plugin zonder host/poort (bijvoorbeeld een clouddienst of de HA-bridge)
+beschrijft zijn velden in `manifest.setup`. De wizard rendert die velden en
+roept `preview(options)` aan; de plugin mag daarin zelf discovery doen:
 
 ```json
 "setup": {
-  "mode": "account",
-  "fields": [{"key": "account", "type": "email", "label": "E-mail", "required": true},
-             {"key": "password", "type": "password", "label": "Wachtwoord", "secret": true}],
-  "action": {"id": "login", "label": "Inloggen"},
-  "selection": {"source": "pumps", "key": "heat_pump_id", "label": "Kies het apparaat"}
+  "mode": "discover",
+  "fields": [{"key": "url", "type": "text", "label": "URL", "required": true},
+             {"key": "token", "type": "password", "label": "Token", "required": true}],
+  "action": {"id": "discover", "label": "Integraties ophalen"},
+  "selection": {"source": "devices", "key": "device_id", "label": "Kies de integratie"}
 }
 ```
 
-Velden met `"secret": true` worden nooit in `config.json` opgeslagen; de API
-stript ze vóór het opslaan. Tokens horen in een bestand met mode `0600`, via
-`_common/tokens.py`. `display` kiest het paneel (bijvoorbeeld
-`{"panel": "heat_pump"}`); het warmtepomppaneel leest het gedeelde
-extra-vocabulaire en toont alleen wat aanwezig is.
+De API staat dan een lege host toe; `setup/complete` bewaart de gekozen
+`device_id` en de door `preview` teruggegeven `options` (zoals een
+entiteitsmapping). Geheimen horen niet in `config.json` als ze daar niet nodig
+zijn; de HA-bridge bewaart het token wel, omdat de adapter het bij elke poll
+nodig heeft (diagnostiek redigeert het).
 
-### Checklist: warmtepompmerk toevoegen
+### Checklist: warmtepomp via een nieuwe integratie
 
-1. Map `hems/plugins/<merk>/` met `plugin.py`, `auth.py` (of lokale
-   verbinding), `client.py`, `models.py`, `adapter.py`.
-2. Manifest: `kind=heat_pump`, `capabilities` alleen meten (tenzij het merk
-   schrijven ondersteunt), `connection`, `setup`, `display`.
-3. Map de merkvelden op het gedeelde vocabulaire (`indoor_temp_c`,
-   `outdoor_temp_c`, `buffer_temp_c`, `dhw_temp_c`, setpoints, `cop`,
-   `power_out_w`) en gebruik `_common/heatpump.py` voor COP, flow en statussen.
-4. `adapter.read()` doet geen I/O en `apply()` blijft de veilige afwijzing.
-5. Fixtures van een onbekend model en ontbrekende velden toevoegen; die moeten
-   zonder warning slagen.
-6. Geen wijziging nodig in `hems/core`, `hems/runtime`, `hems/api` of
-   `web/static/app.js`.
+1. Gebruik bij voorkeur de HA-bridge; die kent de registry en het gedeelde
+   vocabulaire al.
+2. Alleen bij een eigen protocol: map `hems/plugins/<merk>/` met `plugin.py`,
+   `client.py`, `models.py`, `adapter.py`.
+3. Manifest: `kind=heat_pump`, alleen meet-capabilities tenzij het merk schrijven
+   ondersteunt.
+4. Map de velden op het vocabulaire (`indoor_temp_c`, `outdoor_temp_c`,
+   `buffer_temp_c`, `dhw_temp_c`, setpoints, `cop`, `power_out_w`).
+5. `apply()` blijft de veilige afwijzing zolang de bron alleen leest.
 
 De registry vindt de map automatisch. Verwijder de map om de ondersteuning te
 verwijderen; bestaande configuraties met dat type worden dan bij het bouwen

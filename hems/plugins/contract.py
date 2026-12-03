@@ -48,14 +48,9 @@ class PluginManifest(BaseModel):
     transports: list[dict[str, Any]] = Field(default_factory=list)
     capabilities: tuple[Capability, ...] = ()
     discovery: bool = False
-    #: ``cloud`` betekent: geen lokaal IP. De setupwizard vraagt dan
-    #: accountgegevens in plaats van host/poort en de API staat een lege host toe.
-    connection: Literal["local", "cloud"] = "local"
     #: Generieke beschrijving van de setupwizard (velden, actie, keuze).
     #: Zie ``docs/PLUGINS.md``; leeg betekent: gebruik het bestaande pad.
     setup: dict[str, Any] = Field(default_factory=dict)
-    #: Weergavehint voor de UI, bijvoorbeeld ``{"panel": "heat_pump"}``.
-    display: dict[str, Any] = Field(default_factory=dict)
     docs_url: str = ""
     option_schema: dict[str, Any] = Field(default_factory=dict)
     built_in: bool = True
@@ -145,28 +140,6 @@ class DevicePlugin(ABC):
         tz: ZoneInfo = DEFAULT_TZ,
     ) -> Adapter:
         """Maak de daadwerkelijke adapter voor deze configuratie."""
-
-    async def auth_start(self, options: dict[str, Any]) -> dict[str, Any]:
-        """Start een accountlogin (OAuth/apparaatcode) voor cloudplugins.
-
-        De standaard ondersteunt geen login; een plugin die het wel kan,
-        retourneert een ``authorize_url`` of een apparaatcode plus ``state``.
-        """
-        return {"ok": False, "message": "Deze plugin ondersteunt geen accountlogin"}
-
-    async def auth_complete(
-        self, options: dict[str, Any], state: str, redirect_url: str = ""
-    ) -> dict[str, Any]:
-        """Rond een autorisatiecode af (geplakte terugkeer-URL of code)."""
-        return {"ok": False, "message": "Deze plugin ondersteunt geen accountlogin"}
-
-    async def auth_check(self, options: dict[str, Any]) -> dict[str, Any]:
-        """Controleer de client/credentials zonder dat er iemand inlogt."""
-        return {"ok": False, "message": "Deze plugin ondersteunt geen clientcontrole"}
-
-    async def auth_poll(self, options: dict[str, Any], state: str) -> dict[str, Any]:
-        """Controleer of een apparaatlogin inmiddels is goedgekeurd."""
-        return {"ok": False, "message": "Deze plugin ondersteunt geen accountlogin"}
 
     def default_assets(self, device: DiscoveredDevice) -> list[AssetConfig]:
         """Standaard assets voor een gevonden apparaat (leeg = geen voorstel)."""

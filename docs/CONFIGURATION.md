@@ -219,11 +219,12 @@ maar krijgt geen plan en geen dead-man-commando. Zolang de pomp niet
 bestuurbaar is, telt haar gemeten verbruik mee in de baseload-forecast; anders
 plant de MPC alsof de pomp niets gebruikt.
 
-Voor Weheat zijn er adapteropties `client_id`, `poll_interval_s` (standaard
-120, minimum 60), `energy_interval_s` (1800), `api_base` en `max_power_w`. De
-client ID/secret komen van Weheat support; de gebruiker logt in op de
-Weheat-pagina. Client-secret en tokens staan niet in `config.json`, maar in
-`data/weheat-<adapter>.json` (mode `0600`).
+Weheat loopt via de Home Assistant-integratie en de HA-bridge. De wizard vraagt
+alleen de HA-URL en een langlevend token; daarna kies je de Weheat-integratie en
+vult de bridge de entiteiten automatisch in. Adapteropties: `url`, `token`,
+`entities` (automatisch), `min_interval_s` en `poll_interval_s`. Het HA-token
+staat in `config.json` (zoals bij de bestaande HA-bridge) en wordt in
+diagnostiek geredigeerd.
 
 ## Optimizer
 

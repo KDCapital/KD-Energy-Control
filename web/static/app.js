@@ -36,7 +36,7 @@ const state = {
   setup: {
     categories: [], plugins: [], models: [], step: "category",
     category: "", plugin: null, model: "", transport: "", values: {}, preview: null,
-    pumps: [], editingAdapterId: "", assetNames: {},
+    pumps: [], devices: [], discovered: null, editingAdapterId: "", assetNames: {},
   },
 };
 
@@ -1412,11 +1412,6 @@ const ADAPTER_FIELDS = {
     { key: "url", label: "Home Assistant-URL", type: "text" },
     { key: "token", label: "Langlevend token", type: "password" },
   ],
-  weheat: [
-    { key: "client_id", label: "Weheat client ID", type: "text" },
-    { key: "poll_interval_s", label: "Pollinterval (s)", type: "number", step: "10" },
-    { key: "max_power_w", label: "Max. vermogen grafiek (W)", type: "number", step: "100" },
-  ],
   sg_ready: [
     { key: "relay_1_entity", label: "Relais 1-entiteit", type: "text" },
     { key: "relay_2_entity", label: "Relais 2-entiteit", type: "text" },
@@ -1804,7 +1799,7 @@ function renderDeviceConnection() {
   const container = $("#deviceConnectionFields");
   if (!container || !setup.plugin) return;
   const plugin = setup.plugin;
-  if (plugin.setup?.mode === "oauth" || plugin.setup?.mode === "account" || plugin.connection === "cloud") {
+  if (plugin.setup?.mode === "discover") {
     renderAccountConnection(plugin);
     return;
   }
@@ -1860,8 +1855,8 @@ function pluginSetupOptions(setup, values, includeSecrets = false) {
     if (field.secret && !includeSecrets) return;
     if (values[field.key] !== undefined && values[field.key] !== null) options[field.key] = values[field.key];
   });
-  if (values.heat_pump_id) options.heat_pump_id = values.heat_pump_id;
-  if (values.pump) options.pump = values.pump;
+  if (values.device_id) options.device_id = values.device_id;
+  if (values.discovered) Object.assign(options, values.discovered);
   return { ...options, ...deyeSetupOptions(setup, values) };
 }
 
@@ -1876,15 +1871,6 @@ function renderPreviewResult(result) {
   box.innerHTML = `<strong>Verbinding OK · ${esc(result.model || setup.model)}</strong>${note}<div class="preview-values">${valuesHtml}</div>`;
 }
 
-let weheatPollTimer = null;
-
-function stopWeheatPolling() {
-  if (weheatPollTimer) {
-    clearInterval(weheatPollTimer);
-    weheatPollTimer = null;
-  }
-}
-
 function renderAccountConnection(plugin) {
   const setup = state.setup;
   const container = $("#deviceConnectionFields");
@@ -1893,239 +1879,95 @@ function renderAccountConnection(plugin) {
   const inputs = fields.map((field) => {
     const key = esc(field.key);
     const value = field.secret ? "" : (setup.values[field.key] ?? field.default ?? "");
-    const type = field.type === "email" ? "email" : field.type === "password" ? "password" : field.type === "number" ? "number" : "text";
+    const type = field.type === "password" ? "password" : field.type === "number" ? "number" : "text";
     const placeholder = field.secret && setup.values.logged_in
-      ? "laat leeg om de bestaande login te houden"
+      ? "laat leeg om het bestaande token te houden"
       : (field.placeholder || "");
     const minimum = type === "number" && field.minimum !== undefined ? `min="${esc(field.minimum)}"` : "";
-    return `<label><span>${esc(field.label)}${field.required ? " *" : ""}</span><input type="${type}" id="deviceField-${key}" value="${esc(value)}" placeholder="${esc(placeholder)}" ${minimum} autocomplete="${esc(field.autocomplete || "off")}"></label>
+    return `<label><span>${esc(field.label)}${field.required ? " *" : ""}</span><input type="${type}" id="deviceField-${key}" value="${esc(value)}" placeholder="${esc(placeholder)}" ${minimum} autocomplete="off"></label>
       ${field.help ? `<p class="muted small wide">${esc(field.help)}</p>` : ""}`;
   }).join("");
 
-  const pumps = setup.pumps || [];
-  const pumpList = pumps.length
-    ? `<div class="wide pump-list"><span class="field-label">${esc(plugin.setup?.selection?.label || "Kies de warmtepomp")}</span>${pumps.map((pump) => `
+  const devices = setup.devices || [];
+  const deviceList = devices.length
+    ? `<div class="wide pump-list"><span class="field-label">${esc(plugin.setup?.selection?.label || "Kies de integratie")}</span>${devices.map((device) => `
         <label class="check-line pump-option">
-          <input type="radio" name="devicePump" value="${esc(pump.id)}" ${setup.values.heat_pump_id === pump.id ? "checked" : ""}>
-          <span><strong>${esc(pump.name || pump.model)}</strong> · ${esc(pump.model)} · ${esc(pump.serial || "")} · ${esc(pump.state_label || "")}</span>
+          <input type="radio" name="deviceSetupTarget" value="${esc(device.id)}" ${setup.values.device_id === device.id ? "checked" : ""}>
+          <span><strong>${esc(device.name || device.platform)}</strong> · ${esc(device.manufacturer || device.platform)} ${esc(device.model || "")} · ${esc(device.entity_count)} entiteiten</span>
         </label>`).join("")}</div>`
     : "";
 
-  const devicePanel = setup.device
-    ? `<div class="wide device-preview">
-        <strong>Open de Weheat-pagina en voer deze code in</strong>
-        <div class="oauth-code">${esc(setup.device.user_code)}</div>
-        <a class="text-link" href="${esc(setup.device.verification_uri_complete || setup.device.verification_uri)}" target="_blank" rel="noopener">Open de Weheat-login →</a>
-        <p class="muted small">De app wacht tot je daar hebt ingelogd en de koppeling hebt bevestigd.</p>
-      </div>`
-    : "";
-
-  const pastePanel = setup.oauthMode === "code"
-    ? `<div class="wide device-preview">
-        <label><span>Terugkeer-URL van Weheat</span><input type="text" id="deviceRedirectResult" placeholder="Plak hier de volledige URL met code=…"></label>
-        <button class="secondary-btn" type="button" id="deviceCompleteBtn">Login voltooien</button>
-        <p class="muted small">De popup eindigt op de URL die Weheat voor deze client registreerde. Kopieer die volledige URL uit de adresbalk en plak hem hier.</p>
-      </div>`
+  const mapped = setup.preview?.mapped
+    ? `<p class="muted small wide">${esc(setup.preview.message || "")}${setup.preview.unmapped?.length ? ` · niet gebruikt: ${esc(setup.preview.unmapped.slice(0, 6).join(", "))}` : ""}</p>`
     : "";
 
   container.innerHTML = `
     ${inputs}
     <div class="wide account-action">
-      <button class="secondary-btn" type="button" id="deviceCheckBtn">Client controleren</button>
-      <button class="secondary-btn" type="button" id="deviceLoginBtn">${esc(setup.device ? "Opnieuw starten" : (plugin.setup?.action?.label || "Inloggen"))}</button>
-      <span class="muted small" id="deviceLoginState">${setup.values.logged_in ? "Ingelogd; kies een pomp." : "Nog niet ingelogd."}</span>
+      <button class="secondary-btn" type="button" id="deviceDiscoverBtn">${esc(plugin.setup?.action?.label || "Integraties ophalen")}</button>
+      <span class="muted small" id="deviceLoginState">${setup.values.device_id ? "Kies indien nodig een andere integratie." : "Nog niet opgehaald."}</span>
     </div>
-    ${devicePanel}
-    ${pastePanel}
-    ${pumpList}
-    <p class="muted small wide">Je logt in op de Weheat-pagina zelf; je Weheat-wachtwoord komt nooit in deze app. De koppeling is alleen-lezen: meten wel, sturen niet.</p>
+    ${deviceList}
+    ${mapped}
+    <p class="muted small wide">Weheat wordt via de officiële Home Assistant-integratie gelezen. De app zoekt de entiteiten zelf op; je hoeft geen entity-ID's te typen.</p>
   `;
-  $("#deviceCheckBtn")?.addEventListener("click", checkWeheatClient);
-  $("#deviceLoginBtn")?.addEventListener("click", loginDeviceAccount);
-  $("#deviceCompleteBtn")?.addEventListener("click", completeWeheatLogin);
-  $$('input[name="devicePump"]').forEach((input) => input.addEventListener("change", () => {
-    setup.values.heat_pump_id = input.value;
-    setup.values.pump = pumps.find((pump) => pump.id === input.value) || null;
-    renderDeviceReview();
+  $("#deviceDiscoverBtn")?.addEventListener("click", runSetupDiscovery);
+  $$('input[name="deviceSetupTarget"]').forEach((input) => input.addEventListener("change", () => {
+    setup.values.device_id = input.value;
+    setup.values.discovered = null;
+    setup.preview = null;
+    runSetupDiscovery();
   }));
 }
 
-async function checkWeheatClient() {
+async function runSetupDiscovery() {
   const setup = state.setup;
   const values = collectDeviceConnection();
   const box = $("#devicePreview");
-  const status = $("#deviceLoginState");
-  if (!values.client_id) {
-    toast("Vul de client ID van Weheat in.", "err");
+  if (!values.url) {
+    toast("Vul de Home Assistant-URL in.", "err");
     return;
   }
-  if (status) status.textContent = "Controleren…";
-  try {
-    const result = await api("setup/auth/check", {
-      method: "POST",
-      body: { plugin_id: setup.plugin.id, options: pluginSetupOptions(setup, values, true) },
-    });
-    if (!result.ok) {
-      if (status) status.textContent = result.message || "Controle mislukt.";
-      toast(result.message || "Controle mislukt.", "err", 9000);
-      return;
-    }
-    if (status) status.textContent = result.accepted ? "Client geaccepteerd." : "Client niet geaccepteerd.";
-    if (box) {
-      box.innerHTML = `<p class="muted">${esc(result.message || "")}</p>`;
-    }
-    toast(result.message || "", result.accepted ? "ok" : "err", 9000);
-  } catch (error) {
-    if (status) status.textContent = error.message;
-    toast(error.message, "err", 8000);
-  }
-}
-
-async function loginDeviceAccount() {
-  const setup = state.setup;
-  stopWeheatPolling();
-  setup.device = null;
-  setup.oauthMode = "";
-  setup.pumps = [];
-  setup.preview = null;
-  setup.values.heat_pump_id = "";
-  setup.values.pump = null;
-  setup.values.logged_in = false;
-
-  const values = collectDeviceConnection();
-  if (!values.client_id) {
-    toast("Vul de client ID in die je van Weheat support hebt gekregen.", "err");
+  if (!values.token && !setup.values.logged_in) {
+    toast("Vul een langlevend toegangstoken in.", "err");
     return;
   }
-  const box = $("#devicePreview");
-  const button = $("#deviceLoginBtn");
+  const button = $("#deviceDiscoverBtn");
   if (button) button.disabled = true;
-  if (box) box.innerHTML = `<p class="muted">Inloggen voorbereiden…</p>`;
-  const popup = window.open("", "weheat-oauth", "width=520,height=760");
+  if (box) box.innerHTML = `<p class="muted">Home Assistant uitlezen…</p>`;
   try {
-    const result = await api("setup/auth/start", {
+    const result = await api("setup/preview", {
       method: "POST",
-      body: { plugin_id: setup.plugin.id, options: pluginSetupOptions(setup, values, true) },
+      body: { plugin_id: setup.plugin.id, options: pluginSetupOptions(setup, values) },
     });
     if (!result.ok) {
-      if (popup) popup.close();
-      if (box) box.innerHTML = `<p class="muted">${esc(result.message || "Inloggen mislukt.")}</p>`;
-      toast(result.message || "Inloggen mislukt.", "err", 9000);
+      if (box) box.innerHTML = `<p class="muted">${esc(result.message || "Uitlezen mislukt.")}</p>`;
+      toast(result.message || "Uitlezen mislukt.", "err", 9000);
       return;
     }
-    setup.oauthState = result.state;
-    if (result.mode === "device") {
-      if (popup) popup.close();
-      setup.device = result;
+    if (result.devices) {
+      setup.devices = result.devices;
+      setup.preview = null;
+      setup.values.discovered = null;
       renderDeviceConnection();
-      startWeheatPolling(result.interval || 5);
-      toast("Open de Weheat-pagina en voer de code in.", "ok", 9000);
-    } else {
-      setup.oauthMode = "code";
-      setup.redirectUri = result.redirect_uri;
-      if (popup) popup.location.href = result.authorize_url;
-      else window.open(result.authorize_url, "_blank", "noopener");
-      renderDeviceConnection();
-      toast("Log in op de Weheat-pagina en plak daarna de terugkeer-URL.", "ok", 9000);
+      if (box) box.innerHTML = `<p class="muted">${esc(result.message || "Kies een integratie.")}</p>`;
+      return;
     }
+    setup.preview = result;
+    setup.values.device_id = result.device_id || setup.values.device_id;
+    setup.values.logged_in = true;
+    if (result.options) setup.values.discovered = result.options;
+    const tokenField = $("#deviceField-token");
+    if (tokenField) tokenField.value = "";
+    renderDeviceConnection();
+    renderDeviceReview();
+    renderPreviewResult(result);
+    toast(result.message || "Integratie herkend.", "ok", 7000);
   } catch (error) {
-    if (popup) popup.close();
     if (box) box.innerHTML = `<p class="muted">${esc(error.message)}</p>`;
   } finally {
     if (button) button.disabled = false;
   }
-}
-
-function startWeheatPolling(intervalSeconds) {
-  stopWeheatPolling();
-  const stateToken = state.setup.oauthState;
-  const delay = Math.max(2, Number(intervalSeconds) || 5) * 1000;
-  const tick = async () => {
-    const setup = state.setup;
-    if (!setup.oauthState || setup.oauthState !== stateToken) {
-      stopWeheatPolling();
-      return;
-    }
-    try {
-      const result = await api("setup/auth/poll", {
-        method: "POST",
-        body: { plugin_id: setup.plugin.id, state: stateToken, options: pluginSetupOptions(setup, setup.values) },
-      });
-      if (!result.ok) {
-        stopWeheatPolling();
-        if (result.expired) {
-          setup.device = null;
-          renderDeviceConnection();
-        }
-        toast(result.message || "Login mislukt.", "err", 9000);
-        return;
-      }
-      if (result.pending) {
-        if (result.interval && Number(result.interval) > Number(intervalSeconds)) {
-          startWeheatPolling(result.interval);
-        }
-        return;
-      }
-      stopWeheatPolling();
-      handleWeheatSuccess(result);
-    } catch (error) {
-      console.warn("Weheat-poll:", error);
-    }
-  };
-  weheatPollTimer = setInterval(tick, delay);
-  tick();
-}
-
-async function completeWeheatLogin() {
-  const setup = state.setup;
-  const redirectUrl = $("#deviceRedirectResult")?.value?.trim() || "";
-  if (!redirectUrl) {
-    toast("Plak de volledige terugkeer-URL van Weheat.", "err");
-    return;
-  }
-  const button = $("#deviceCompleteBtn");
-  if (button) button.disabled = true;
-  try {
-    const result = await api("setup/auth/complete", {
-      method: "POST",
-      body: {
-        plugin_id: setup.plugin.id,
-        state: setup.oauthState,
-        redirect_url: redirectUrl,
-        options: pluginSetupOptions(setup, setup.values),
-      },
-    });
-    if (!result.ok) {
-      toast(result.message || "Login voltooien mislukt.", "err", 9000);
-      return;
-    }
-    handleWeheatSuccess(result);
-  } catch (error) {
-    toast(error.message, "err", 8000);
-  } finally {
-    if (button) button.disabled = false;
-  }
-}
-
-function handleWeheatSuccess(result) {
-  const setup = state.setup;
-  stopWeheatPolling();
-  setup.pumps = result.pumps || [];
-  setup.preview = result;
-  setup.device = null;
-  setup.oauthMode = "";
-  setup.values.logged_in = true;
-  if (!setup.values.heat_pump_id && setup.pumps.length) {
-    setup.values.heat_pump_id = setup.pumps[0].id;
-    setup.values.pump = setup.pumps[0];
-  }
-  const secretField = $("#deviceField-client_secret");
-  if (secretField) secretField.value = "";
-  setup.values.client_secret = "";
-  renderDeviceConnection();
-  renderDeviceReview();
-  renderPreviewResult(result);
-  toast("Ingelogd bij Weheat; kies de pomp.", "ok", 5000);
 }
 
 function optionalDeviceNumber(selector) {
@@ -2170,11 +2012,8 @@ function collectDeviceConnection() {
       ? (raw === "" ? (field.default ?? null) : Number(raw))
       : raw.trim();
   });
-  const checkedPump = document.querySelector('input[name="devicePump"]:checked');
-  if (checkedPump) {
-    setup.values.heat_pump_id = checkedPump.value;
-    setup.values.pump = (setup.pumps || []).find((pump) => pump.id === checkedPump.value) || null;
-  }
+  const checkedTarget = document.querySelector('input[name="deviceSetupTarget"]:checked');
+  if (checkedTarget) setup.values.device_id = checkedTarget.value;
   return setup.values;
 }
 
@@ -2203,19 +2042,18 @@ function renderDeviceReview() {
   const plugin = setup.plugin;
   const model = (plugin?.models || []).find((item) => item.id === setup.model);
   const category = setup.categories.find((item) => item.id === setup.category);
-  const cloud = plugin?.connection === "cloud";
+  const discover = plugin?.setup?.mode === "discover";
   container.innerHTML = `
     <div><span>Type</span><strong>${esc(category?.label || "—")}</strong></div>
     <div><span>Merk</span><strong>${esc(plugin?.name || "—")}</strong></div>
     <div><span>Model</span><strong>${esc(model?.name || model?.model || "—")}</strong></div>
-    <div><span>Verbinding</span><strong>${esc(cloud ? "Cloud-account" : (setup.transport || "—"))}</strong></div>
-    ${cloud
-      ? `<div><span>Client ID</span><strong>${esc(setup.values.client_id || "—")}</strong></div>
-         <div><span>Warmtepomp</span><strong>${esc(setup.values.pump?.name || setup.values.pump?.model || (setup.values.heat_pump_id ? "gekoppeld" : "—"))}</strong></div>
-         <div><span>Account</span><strong>${esc(setup.preview?.account || (setup.values.logged_in ? "gekoppeld" : "—"))}</strong></div>
-         <div><span>Pollinterval</span><strong>${esc(setup.values.poll_interval_s || 120)} s</strong></div>`
+    <div><span>Verbinding</span><strong>${esc(discover ? "Home Assistant" : (setup.transport || "—"))}</strong></div>
+    ${discover
+      ? `<div><span>HA-URL</span><strong>${esc(setup.values.url || "—")}</strong></div>
+         <div><span>Integratie</span><strong>${esc(setup.values.discovered?.device_name || setup.values.device_id || "—")}</strong></div>
+         <div><span>Herkende velden</span><strong>${esc(setup.preview?.mapped ?? "—")}</strong></div>`
       : `<div><span>Host</span><strong>${esc(setup.values.host || "—")}</strong></div>`}
-    <div><span>Modus</span><strong>${model?.read_only || cloud ? "Alleen lezen" : "Standaard"}</strong></div>
+    <div><span>Modus</span><strong>${model?.read_only || discover ? "Alleen lezen" : "Standaard"}</strong></div>
     ${plugin?.id === "deye" ? `
       <div><span>Batterij</span><strong>${setup.values.battery_capacity_kwh ? `${esc(setup.values.battery_capacity_kwh)} kWh` : "—"}</strong></div>
       <div><span>Netmeter</span><strong>${setup.values.ct_as_grid_meter ? "Deye CT" : "P1"}</strong></div>
@@ -2248,18 +2086,16 @@ async function selectDevicePlugin(plugin) {
   state.setup.transport = plugin.transports?.[0]?.id || "";
   state.setup.pumps = [];
   state.setup.preview = null;
-  state.setup.device = null;
-  state.setup.oauthMode = "";
-  state.setup.oauthState = "";
-  stopWeheatPolling();
-  const accountDefaults = {};
-  if (plugin.setup?.mode === "oauth" || plugin.setup?.mode === "account" || plugin.connection === "cloud") {
-    (plugin.setup.fields || []).forEach((field) => { accountDefaults[field.key] = field.default ?? ""; });
+  state.setup.devices = [];
+  state.setup.discovered = null;
+  const setupDefaults = {};
+  if (plugin.setup?.mode === "discover") {
+    (plugin.setup.fields || []).forEach((field) => { setupDefaults[field.key] = field.default ?? ""; });
   }
   state.setup.values = {
-    port: plugin.connection === "cloud" ? 0 : (plugin.transports?.[0]?.default_port || 502),
+    port: plugin.transports?.[0]?.default_port || 502,
     api_version: "1",
-    ...accountDefaults,
+    ...setupDefaults,
     ...(plugin.id === "deye" ? {
       unit_id: 1,
       logger_serial: 0,
@@ -2293,8 +2129,8 @@ async function openDeviceEdit(adapterId) {
     const transport = adapter.type === "homewizard_p1"
       ? (options.api_version === "1" ? "v1" : "v2")
       : (options.transport || transports[0]?.id || "");
-    const cloudPlugin = plugin.connection === "cloud";
-    const defaultPort = cloudPlugin
+    const setupPlugin = plugin.setup?.mode === "discover";
+    const defaultPort = setupPlugin
       ? 0
       : (adapter.type === "deye"
         ? (transport === "solarman_v5" ? 8899 : 502)
@@ -2308,10 +2144,8 @@ async function openDeviceEdit(adapterId) {
     state.setup.transport = transport;
     state.setup.pumps = [];
     state.setup.preview = null;
-    state.setup.device = null;
-    state.setup.oauthMode = "";
-    state.setup.oauthState = "";
-    stopWeheatPolling();
+    state.setup.devices = [];
+    state.setup.discovered = null;
     state.setup.values = {
       host: options.host || "",
       port: options.port || defaultPort,
@@ -2320,15 +2154,21 @@ async function openDeviceEdit(adapterId) {
       baudrate: options.baudrate || 9600,
       parity: options.parity || "N",
       stopbits: options.stopbits || 1,
-      token: options.token || "",
+      token: "",
       api_version: options.api_version || "2",
       enabled: adapter.enabled !== false,
-      ...(cloudPlugin ? {
-        client_id: options.client_id || "",
-        poll_interval_s: options.poll_interval_s || 120,
-        heat_pump_id: options.heat_pump_id || "",
-        pump: options.pump || null,
-        logged_in: Boolean(options.heat_pump_id),
+      ...(setupPlugin ? {
+        url: options.url || "",
+        device_id: options.device_id || "",
+        discovered: options.entities ? {
+          device_id: options.device_id || "",
+          integration: options.integration || "",
+          device_name: options.device_name || "",
+          manufacturer: options.manufacturer || "",
+          model: options.model || "",
+          entities: options.entities,
+        } : null,
+        logged_in: Boolean(options.url && options.entities),
       } : {}),
       ...(adapter.type === "deye" ? {
         logger_serial: options.logger_serial || 0,
@@ -2351,12 +2191,8 @@ async function openDeviceEdit(adapterId) {
 
 async function previewDevice() {
   const setup = state.setup;
-  if (setup.plugin?.setup?.mode === "account" || setup.plugin?.setup?.mode === "oauth") {
-    if (!setup.values.logged_in || !setup.preview) {
-      toast("Log eerst in bij Weheat.", "err");
-      return;
-    }
-    renderPreviewResult(setup.preview);
+  if (setup.plugin?.setup?.mode === "discover") {
+    await runSetupDiscovery();
     return;
   }
   const values = collectDeviceConnection();
@@ -2392,14 +2228,14 @@ async function previewDevice() {
 async function saveDevice() {
   const setup = state.setup;
   const values = collectDeviceConnection();
-  const cloud = setup.plugin?.connection === "cloud";
-  if (cloud) {
-    if (!values.client_id) {
-      toast("Vul de client ID van Weheat in.", "err");
+  const discover = setup.plugin?.setup?.mode === "discover";
+  if (discover) {
+    if (!values.url) {
+      toast("Vul de Home Assistant-URL in.", "err");
       return;
     }
-    if (!values.heat_pump_id) {
-      toast("Log in bij Weheat en kies een warmtepomp.", "err", 7000);
+    if (!values.device_id || !values.discovered?.entities) {
+      toast("Haal de integraties op en kies een apparaat.", "err", 7000);
       return;
     }
   } else if (values.transport === "rs485" ? !values.device : !values.host) {
@@ -2470,10 +2306,8 @@ async function saveDevice() {
     state.setup.values = {};
     state.setup.pumps = [];
     state.setup.preview = null;
-    state.setup.device = null;
-    state.setup.oauthMode = "";
-    state.setup.oauthState = "";
-    stopWeheatPolling();
+    state.setup.devices = [];
+    state.setup.discovered = null;
     state.setup.editingAdapterId = "";
     state.setup.assetNames = {};
     renderDeviceWizard();

@@ -139,20 +139,6 @@ class SetupPreviewRequest(BaseModel):
     options: dict[str, Any] = Field(default_factory=dict)
 
 
-class SetupAuthStartRequest(BaseModel):
-    plugin_id: str
-    options: dict[str, Any] = Field(default_factory=dict)
-
-
-class SetupAuthCompleteRequest(SetupAuthStartRequest):
-    state: str
-    redirect_url: str = ""
-
-
-class SetupAuthPollRequest(SetupAuthStartRequest):
-    state: str
-
-
 class SetupCompleteRequest(SetupPreviewRequest):
     name: str = ""
     asset_names: dict[str, str] = {}
@@ -880,29 +866,14 @@ def create_app(
         return {"ok": True, "asset_id": asset_id, "restart_required": restart, "config": _public_config(config)}
 
     def _setup_options(plugin: Any, body: Any, existing: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Bouw adapteropties voor de setup, generiek voor lokale en cloudplugins.
-
-        Velden die het manifest als ``secret`` markeert (wachtwoorden) worden
-        nooit bewaard; ze zijn alleen tijdens de preview nodig. ``data_dir``
-        gaat mee zodat de plugin zijn tokenbestand op de juiste plek zet.
-        """
+        """Bouw adapteropties voor de setup, gelijk voor alle plugins."""
         current = dict(existing or {})
-        secret_keys = {
-            str(field.get("key"))
-            for field in plugin.manifest.setup.get("fields", [])
-            if field.get("secret")
-        }
-        incoming = {
-            key: value
-            for key, value in (body.options or {}).items()
-            if key not in secret_keys
-        }
         port = body.port or current.get("port") or (
             8899 if body.transport.startswith("solarman") else 502
         )
-        options = {
+        return {
             **current,
-            **incoming,
+            **dict(body.options or {}),
             "host": body.host or current.get("host", ""),
             "port": port,
             "transport": body.transport or current.get("transport", ""),
@@ -914,9 +885,6 @@ def create_app(
             "token": body.token or str(current.get("token", "")),
             "api_version": body.api_version,
         }
-        if plugin.manifest.connection == "cloud":
-            options["data_dir"] = str(settings.data_dir)
-        return options
 
     @app.put("/api/setup/devices/{adapter_id}")
     async def setup_update(adapter_id: str, body: SetupUpdateRequest) -> dict[str, Any]:
@@ -1075,7 +1043,6 @@ def create_app(
             raise HTTPException(status_code=404, detail="Onbekende plugin")
         options = {
             **body.options,
-            "data_dir": str(settings.data_dir),
             "host": body.host,
             "port": body.port
             or (8899 if body.transport.startswith("solarman") else 502),
@@ -1090,55 +1057,24 @@ def create_app(
         }
         return await plugin.preview(options)
 
-    @app.post("/api/setup/auth/check")
-    async def setup_auth_check(body: SetupAuthStartRequest) -> dict[str, Any]:
-        plugin = plugin_for(body.plugin_id)
-        if plugin is None:
-            raise HTTPException(status_code=404, detail="Onbekende plugin")
-        options = {**body.options, "data_dir": str(settings.data_dir)}
-        return await plugin.auth_check(options)
-
-    @app.post("/api/setup/auth/start")
-    async def setup_auth_start(body: SetupAuthStartRequest) -> dict[str, Any]:
-        plugin = plugin_for(body.plugin_id)
-        if plugin is None:
-            raise HTTPException(status_code=404, detail="Onbekende plugin")
-        options = {**body.options, "data_dir": str(settings.data_dir)}
-        return await plugin.auth_start(options)
-
-    @app.post("/api/setup/auth/complete")
-    async def setup_auth_complete(body: SetupAuthCompleteRequest) -> dict[str, Any]:
-        plugin = plugin_for(body.plugin_id)
-        if plugin is None:
-            raise HTTPException(status_code=404, detail="Onbekende plugin")
-        options = {**body.options, "data_dir": str(settings.data_dir)}
-        return await plugin.auth_complete(options, body.state, body.redirect_url)
-
-    @app.post("/api/setup/auth/poll")
-    async def setup_auth_poll(body: SetupAuthPollRequest) -> dict[str, Any]:
-        plugin = plugin_for(body.plugin_id)
-        if plugin is None:
-            raise HTTPException(status_code=404, detail="Onbekende plugin")
-        options = {**body.options, "data_dir": str(settings.data_dir)}
-        return await plugin.auth_poll(options, body.state)
-
     @app.post("/api/setup/complete")
     async def setup_complete(body: SetupCompleteRequest) -> dict[str, Any]:
         plugin = plugin_for(body.plugin_id)
         if plugin is None:
             raise HTTPException(status_code=404, detail="Onbekende plugin")
-        cloud = plugin.manifest.connection == "cloud"
-        if not cloud and not body.host and not body.device:
-            raise HTTPException(status_code=400, detail="Host/IP of seriële poort ontbreekt")
         config = runtime.config.model_copy(deep=True)
-        if cloud:
+        options = _setup_options(plugin, body)
+        if plugin.manifest.setup:
             identifier = str(
-                body.options.get("heat_pump_id")
-                or body.options.get("serial")
-                or body.options.get("account")
-                or "account"
+                options.get("device_id")
+                or options.get("heat_pump_id")
+                or options.get("serial")
+                or options.get("integration")
+                or "device"
             )
         else:
+            if not body.host and not body.device:
+                raise HTTPException(status_code=400, detail="Host/IP of seriële poort ontbreekt")
             identifier = body.host or body.device
         suffix = "".join(ch for ch in identifier.lower() if ch.isalnum())[-8:] or "device"
         adapter_id = f"{body.plugin_id.split('_')[0]}_{suffix}"
@@ -1146,7 +1082,6 @@ def create_app(
         while any(adapter.id == adapter_id for adapter in config.adapters):
             adapter_id = f"{body.plugin_id.split('_')[0]}_{suffix}_{index}"
             index += 1
-        options = _setup_options(plugin, body)
         config.adapters.append(AdapterConfig(id=adapter_id, type=body.plugin_id, enabled=True, options=options))
         device = DiscoveredDevice(
             plugin_id=body.plugin_id,

@@ -87,6 +87,43 @@ _ENTITY_ALIASES: dict[str, tuple[str, ...]] = {
 }
 
 
+_HP_STATE_LABELS: dict[str, str] = {
+    "heating": "verwarmen",
+    "dhw": "tapwater",
+    "hot_water": "tapwater",
+    "standby": "standby",
+    "cooling": "koelen",
+    "defrosting": "ontdooien",
+    "legionella_prevention": "legionella",
+    "water_check": "watercontrole",
+    "self_test": "zelftest",
+    "manual_control": "handmatig",
+    "updating": "bijwerken",
+    "offline": "offline",
+}
+
+_HP_ACTIVE_STATES = {
+    "heating",
+    "dhw",
+    "hot_water",
+    "cooling",
+    "defrosting",
+    "legionella_prevention",
+}
+
+
+def _heat_pump_label(state: str | None) -> str | None:
+    if not state:
+        return None
+    return _HP_STATE_LABELS.get(state.strip().lower(), state.replace("_", " "))
+
+
+def _heat_pump_active(state: str | None) -> bool:
+    if not state:
+        return False
+    return state.strip().lower() in _HP_ACTIVE_STATES
+
+
 class HABridgeError(RuntimeError):
     """Home Assistant gaf een fout of is niet bereikbaar."""
 
@@ -216,6 +253,24 @@ class HABridgeAdapter(Adapter):
             raise HABridgeError(f"GET {entity_id} gaf geen JSON-object")
         return payload
 
+    async def _get_states(self) -> dict[str, dict[str, Any]]:
+        """Alle staten in één call; gebruikt bij veel entiteiten (warmtepomp)."""
+        client = self._ensure_client()
+        response = await client.get("/api/states")
+        status = int(getattr(response, "status_code", 0) or 0)
+        if status >= 400:
+            raise HABridgeError(f"GET /api/states gaf HTTP {status}")
+        payload = response.json()
+        if inspect.isawaitable(payload):
+            payload = await payload
+        if not isinstance(payload, list):
+            raise HABridgeError("GET /api/states gaf geen lijst")
+        return {
+            str(row["entity_id"]): row
+            for row in payload
+            if isinstance(row, dict) and row.get("entity_id")
+        }
+
     async def _post_service(
         self,
         domain: str,
@@ -254,17 +309,32 @@ class HABridgeAdapter(Adapter):
         if not unique:
             self._set_health(DeviceHealth.UNKNOWN, "geen Home Assistant-entiteiten geconfigureerd")
             return ["geen Home Assistant-entiteiten geconfigureerd"]
-        results = await asyncio.gather(
-            *(self._get_state(entity_id) for entity_id in unique), return_exceptions=True
-        )
         warnings: list[str] = []
         successes = 0
-        for entity_id, result in zip(unique, results, strict=True):
-            if isinstance(result, BaseException):
-                warnings.append(f"{entity_id}: {result}")
-                continue
-            self._cache[entity_id] = result
-            successes += 1
+        if len(unique) > 4:
+            # Bij een warmtepomp met tientallen entiteiten is één /api/states
+            # veel vriendelijker voor Home Assistant dan losse calls.
+            try:
+                batch = await self._get_states()
+            except HABridgeError as exc:
+                return [f"/api/states: {exc}"]
+            for entity_id in unique:
+                payload = batch.get(entity_id)
+                if payload is None:
+                    warnings.append(f"{entity_id}: onbekend in /api/states")
+                    continue
+                self._cache[entity_id] = payload
+                successes += 1
+        else:
+            results = await asyncio.gather(
+                *(self._get_state(entity_id) for entity_id in unique), return_exceptions=True
+            )
+            for entity_id, result in zip(unique, results, strict=True):
+                if isinstance(result, BaseException):
+                    warnings.append(f"{entity_id}: {result}")
+                    continue
+                self._cache[entity_id] = result
+                successes += 1
         if successes:
             self._last_ok = datetime.now(UTC)
             self._last_error = ""
@@ -307,6 +377,15 @@ class HABridgeAdapter(Adapter):
         if state in {"off", "false", "0", "no", "closed", "not_home", "idle"}:
             return False
         return None
+
+    def _text(self, key: str) -> str | None:
+        payload = self._raw(key)
+        if payload is None:
+            return None
+        state = str(payload.get("state", "")).strip()
+        if state.lower() in {"", "unknown", "unavailable", "none", "null"}:
+            return None
+        return state
 
     def _entity_ts(self, key: str, fallback: datetime) -> datetime:
         payload = self._raw(key)
@@ -416,16 +495,67 @@ class HABridgeAdapter(Adapter):
                 ts=self._entity_ts("ev_power", now),
             )
         if asset.kind is AssetKind.HEAT_PUMP:
-            hp_power = self._value("hp_power")
-            on = self._bool("hp_on")
+            power_in = self._value("hp_power_in")
+            if power_in is None:
+                power_in = self._value("hp_power")
+            power_out = self._value("hp_power_out")
+            cop = self._value("hp_cop")
+            if cop is None and power_in and power_out is not None:
+                cop = power_out / power_in if power_in else None
+            state_text = self._text("hp_state")
+            label = _heat_pump_label(state_text)
+            energy_electric = self._value("hp_energy_electric")
+            energy_heat = self._value("hp_energy_heat")
+            seasonal = (
+                energy_heat / energy_electric
+                if energy_heat is not None and energy_electric not in (None, 0)
+                else None
+            )
+            extra = {
+                "state": label,
+                "on": bool(self._bool("hp_on")) or _heat_pump_active(state_text) or (power_in or 0) > 20,
+                "cop": round(cop, 2) if cop is not None else None,
+                "cop_seasonal": round(seasonal, 2) if seasonal is not None else None,
+                "power_out_w": power_out,
+                "indoor_temp_c": self._value("hp_room"),
+                "outdoor_temp_c": self._value("hp_air_in"),
+                "buffer_temp_c": self._value("hp_water_out"),
+                "dhw_temp_c": self._value("hp_dhw_top"),
+                "setpoint_c": self._value("hp_room_target"),
+                "buffer_setpoint_c": self._value("hp_thermostat_setpoint"),
+                "dhw_setpoint_c": self._value("hp_dhw_target"),
+                "water_in_c": self._value("hp_water_in"),
+                "water_out_c": self._value("hp_water_out"),
+                "water_house_in_c": self._value("hp_water_house_in"),
+                "air_in_c": self._value("hp_air_in"),
+                "air_out_c": self._value("hp_air_out"),
+                "dhw_top_c": self._value("hp_dhw_top"),
+                "dhw_bottom_c": self._value("hp_dhw_bottom"),
+                "rpm": self._value("hp_rpm"),
+                "compressor_pct": self._value("hp_compressor"),
+                "ch_flow_m3h": self._value("hp_ch_flow"),
+                "dhw_flow_m3h": self._value("hp_dhw_flow"),
+                "energy_electric_kwh": energy_electric,
+                "energy_heat_kwh": energy_heat,
+            }
+            extra = {key: value for key, value in extra.items() if value is not None}
+            extra.setdefault("on", False)
+            detail = f"Home Assistant warmtepomp · {label}" if label else "Home Assistant warmtepomp"
+            if cop is not None:
+                detail += f" · COP {cop:.1f}"
             return self._state(
                 asset,
-                power_w=hp_power or 0.0,
-                temperature_c=self._value("temperature"),
-                online=online and (hp_power is not None or on is not None),
-                detail="Home Assistant warmtepomp",
-                extra={"on": bool(on), "hp_power_w": hp_power},
-                ts=self._entity_ts("hp_power", now),
+                power_w=power_in or 0.0,
+                temperature_c=(
+                    self._value("hp_water_out")
+                    if self.entities.get("hp_water_out")
+                    else self._value("temperature")
+                ),
+                energy_kwh=energy_electric,
+                online=online and (power_in is not None or state_text is not None or power_out is not None),
+                detail=detail,
+                extra=extra,
+                ts=self._entity_ts("hp_power_in", now) if self.entities.get("hp_power_in") else self._entity_ts("hp_power", now),
             )
         return self._state(asset, online=online, detail="Home Assistant", ts=now)
 

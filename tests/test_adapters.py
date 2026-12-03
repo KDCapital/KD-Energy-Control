@@ -857,11 +857,22 @@ HA_STATES = {
 }
 
 
+def ha_state_rows(states: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    rows = states or HA_STATES
+    return [
+        {"entity_id": entity_id, "state": value, "last_updated": "2026-11-28T10:00:00Z"}
+        for entity_id, value in rows.items()
+    ]
+
+
 async def test_ha_bridge_read_mapping() -> None:
     adapter = make_ha_adapter()
     calls: list[str] = []
 
     async def fake_get(path: str) -> SimpleNamespace:
+        if path == "/api/states":
+            calls.append(path)
+            return fake_ha_response(ha_state_rows())
         entity_id = path.rsplit("/", 1)[-1]
         calls.append(entity_id)
         return fake_ha_response(
@@ -888,7 +899,77 @@ async def test_ha_bridge_read_mapping() -> None:
     assert hp.temperature_c == pytest.approx(20.4)
     assert hp.extra["on"] is True
     assert adapter.health() is DeviceHealth.ONLINE
-    assert len(calls) == len(set(HA_STATES))
+    assert calls == ["/api/states"]
+
+
+async def test_ha_bridge_heat_pump_full_mapping() -> None:
+    hp_entities = {
+        "hp_power_in": "sensor.weheat_power_input",
+        "hp_power_out": "sensor.weheat_power_output",
+        "hp_cop": "sensor.weheat_cop",
+        "hp_water_in": "sensor.weheat_water_inlet",
+        "hp_water_out": "sensor.weheat_water_outlet",
+        "hp_water_house_in": "sensor.weheat_ch_inlet",
+        "hp_air_in": "sensor.weheat_outside",
+        "hp_air_out": "sensor.weheat_air_outlet",
+        "hp_room": "sensor.weheat_room",
+        "hp_room_target": "sensor.weheat_room_target",
+        "hp_thermostat_setpoint": "sensor.weheat_water_setpoint",
+        "hp_dhw_top": "sensor.weheat_dhw_top",
+        "hp_dhw_bottom": "sensor.weheat_dhw_bottom",
+        "hp_dhw_target": "sensor.weheat_dhw_target",
+        "hp_rpm": "sensor.weheat_rpm",
+        "hp_compressor": "sensor.weheat_compressor",
+        "hp_ch_flow": "sensor.weheat_ch_flow",
+        "hp_state": "sensor.weheat_state",
+        "hp_energy_electric": "sensor.weheat_electricity",
+        "hp_energy_heat": "sensor.weheat_heat",
+    }
+    states = {
+        hp_entities["hp_power_in"]: "1240",
+        hp_entities["hp_power_out"]: "4100",
+        hp_entities["hp_cop"]: "3.31",
+        hp_entities["hp_water_in"]: "34.2",
+        hp_entities["hp_water_out"]: "38.1",
+        hp_entities["hp_water_house_in"]: "37.9",
+        hp_entities["hp_air_in"]: "3.4",
+        hp_entities["hp_air_out"]: "1.2",
+        hp_entities["hp_room"]: "20.8",
+        hp_entities["hp_room_target"]: "21",
+        hp_entities["hp_thermostat_setpoint"]: "38.5",
+        hp_entities["hp_dhw_top"]: "52.4",
+        hp_entities["hp_dhw_bottom"]: "44.8",
+        hp_entities["hp_dhw_target"]: "55",
+        hp_entities["hp_rpm"]: "2100",
+        hp_entities["hp_compressor"]: "46.7",
+        hp_entities["hp_ch_flow"]: "1.11",
+        hp_entities["hp_state"]: "heating",
+        hp_entities["hp_energy_electric"]: "9874.9",
+        hp_entities["hp_energy_heat"]: "28421.8",
+    }
+    adapter = make_ha_adapter(entities=hp_entities)
+
+    async def fake_get(path: str) -> SimpleNamespace:
+        assert path == "/api/states"
+        return fake_ha_response(
+            [{"entity_id": entity_id, "state": value, "last_updated": "2026-12-03T11:55:00Z"} for entity_id, value in states.items()]
+        )
+
+    adapter._client = SimpleNamespace(get=fake_get, post=AsyncMock(), aclose=AsyncMock())
+    snapshot = await adapter.read()
+    hp = state_by_id(snapshot, "heat_pump")
+    assert hp.power_w == pytest.approx(1240)
+    assert hp.temperature_c == pytest.approx(38.1)
+    assert hp.energy_kwh == pytest.approx(9874.9)
+    assert hp.extra["state"] == "verwarmen"
+    assert hp.extra["on"] is True
+    assert hp.extra["cop"] == pytest.approx(3.31)
+    assert hp.extra["cop_seasonal"] == pytest.approx(2.88, abs=0.01)
+    assert hp.extra["indoor_temp_c"] == pytest.approx(20.8)
+    assert hp.extra["outdoor_temp_c"] == pytest.approx(3.4)
+    assert hp.extra["dhw_temp_c"] == pytest.approx(52.4)
+    assert hp.extra["setpoint_c"] == pytest.approx(21)
+    assert hp.extra["ch_flow_m3h"] == pytest.approx(1.11)
 
 
 async def test_ha_bridge_cache_voorkomt_hameren() -> None:
@@ -897,6 +978,8 @@ async def test_ha_bridge_cache_voorkomt_hameren() -> None:
 
     async def fake_get(path: str) -> SimpleNamespace:
         calls.append(path)
+        if path == "/api/states":
+            return fake_ha_response(ha_state_rows())
         entity_id = path.rsplit("/", 1)[-1]
         return fake_ha_response({"state": HA_STATES[entity_id], "last_updated": "2026-11-28T10:00:00Z"})
 

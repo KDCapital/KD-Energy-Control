@@ -171,7 +171,7 @@ async def test_thermal_state_works_for_read_only_heat_pump(tmp_path) -> None:
             id="heat_pump",
             name="Weheat",
             kind=AssetKind.HEAT_PUMP,
-            adapter="weheat_x",
+            adapter="ha_bridge_x",
             capabilities=[Capability.MEASURE_POWER, Capability.READ_TEMPERATURE],
         )
     )

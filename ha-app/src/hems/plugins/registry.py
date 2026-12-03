@@ -30,13 +30,7 @@ def builtin_plugin_modules() -> tuple[str, ...]:
     of verwijderen; er is geen centrale registratielijst meer.
     """
     root = Path(__file__).parent
-    return tuple(
-        sorted(
-            info.name
-            for info in pkgutil.iter_modules([str(root)])
-            if info.ispkg and not info.name.startswith("_")
-        )
-    )
+    return tuple(sorted(info.name for info in pkgutil.iter_modules([str(root)]) if info.ispkg))
 
 
 def resolve_timezone(name: str | None) -> ZoneInfo:
