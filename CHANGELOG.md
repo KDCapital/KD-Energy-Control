@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.33.6] — 2026-12-03
+
+### Toegevoegd
+
+- De kwartierprijzengrafiek markeert nu geplande batterij-acties: een groene
+  rand betekent laden, een rode rand ontladen. De tooltip toont het geplande
+  batterijvermogen en de SOC. Zo is in één oogopslag te zien wanneer de
+  optimizer een laad- of ontlaadvenster plant.
+
 ## [1.33.5] — 2026-12-03
 
 ### Opgelost

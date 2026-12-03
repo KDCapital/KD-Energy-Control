@@ -636,6 +636,10 @@ function drawPriceChart() {
   const y = (value) => pad.top + plotH * (1 - (value - min) / range);
   drawGrid(ctx, width, height, pad, min, max, 4);
 
+  const planSlots = state.plan?.slots || [];
+  const planByStart = new Map(planSlots.map((slot) => [new Date(slot.start).getTime(), slot]));
+  let hasPlannedCharge = false;
+  let hasPlannedDischarge = false;
   slots.forEach((slot, index) => {
     const value = values[index];
     const x = pad.left + (plotW * index) / slots.length;
@@ -648,12 +652,23 @@ function drawPriceChart() {
     roundedRect(ctx, x + 1, top, barW, Math.max(2, bottom - top), 2);
     ctx.fill();
     ctx.globalAlpha = 1;
+    const planSlot = planByStart.get(new Date(slot.start).getTime());
+    if (planSlot) {
+      const charge = Number(planSlot.battery_charge_w || 0);
+      const discharge = Number(planSlot.battery_discharge_w || 0);
+      if (charge > 50 || discharge > 50) {
+        ctx.strokeStyle = charge > 50 ? cssVar("--accent") : cssVar("--danger");
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, top, barW, Math.max(2, bottom - top));
+        if (charge > 50) hasPlannedCharge = true;
+        if (discharge > 50) hasPlannedDischarge = true;
+      }
+    }
   });
 
   // planningsoverlay: netafname als lijn
-  const planSlots = state.plan?.slots || [];
   if (planSlots.length) {
-    const byStart = new Map(planSlots.map((slot) => [new Date(slot.start).getTime(), slot]));
+    const byStart = planByStart;
     ctx.beginPath();
     let started = false;
     slots.forEach((slot, index) => {
@@ -690,7 +705,8 @@ function drawPriceChart() {
     ctx.fillText(timeLabel(slot.start), x, height - 8);
   });
   const fallback = (state.prices?.series?.warnings || []).length ? " · deels terugvalprijs (morgen nog niet gepubliceerd)" : "";
-  $("#priceChartSub").textContent = `${slots.length} kwartieren · ${timeLabel(slots[0].start)}–${timeLabel(slots[slots.length - 1].end)}${fallback}`;
+  const planLegend = hasPlannedCharge || hasPlannedDischarge ? " · groen = laden, rood = ontladen" : "";
+  $("#priceChartSub").textContent = `${slots.length} kwartieren · ${timeLabel(slots[0].start)}–${timeLabel(slots[slots.length - 1].end)}${fallback}${planLegend}`;
 
   if (!canvas.dataset.bound) {
     canvas.dataset.bound = "1";
@@ -701,7 +717,14 @@ function drawPriceChart() {
       const slot = currentSlots[index];
       if (!slot) return;
       const tooltip = $("#priceTooltip");
-      tooltip.innerHTML = `<strong>${timeLabel(slot.start)}–${timeLabel(slot.end)}</strong><br>inkoop ${num(slot.import_eur_kwh * 100, 1)} ct · verkoop ${num(slot.export_eur_kwh * 100, 1)} ct`;
+      const planSlot = (state.plan?.slots || []).find((item) => new Date(item.start).getTime() === new Date(slot.start).getTime());
+      let planText = "";
+      if (planSlot) {
+        const battery = Number(planSlot.battery_charge_w || 0) - Number(planSlot.battery_discharge_w || 0);
+        const label = battery > 50 ? `laden ${num(battery)} W` : battery < -50 ? `ontladen ${num(-battery)} W` : "hold";
+        planText = `<br>plan: ${label} · SOC ${num(planSlot.soc_pct, 0)}%`;
+      }
+      tooltip.innerHTML = `<strong>${timeLabel(slot.start)}–${timeLabel(slot.end)}</strong><br>inkoop ${num(slot.import_eur_kwh * 100, 1)} ct · verkoop ${num(slot.export_eur_kwh * 100, 1)} ct${planText}`;
       tooltip.style.left = `${clamp(event.clientX - rect.left + 10, 8, rect.width - 180)}px`;
       tooltip.style.top = `${clamp(event.clientY - rect.top - 48, 4, rect.height - 60)}px`;
       tooltip.classList.remove("hidden");
