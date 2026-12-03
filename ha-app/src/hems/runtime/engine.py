@@ -268,6 +268,8 @@ class HemsRuntime:
         soc_source = "charger"
         soc_updated_at: datetime | None = state.ts
         soc_stale = soc is None
+        target_soc = float(extra.get("target_soc_pct", self.config.ev.target_soc_pct))
+        range_km = _optional_float(extra.get("range_km"))
         if self.config.ev.soc_source == "home_assistant":
             external = self.vehicle_soc.usable(self.config)
             if external.soc_pct is not None and not external.stale:
@@ -275,6 +277,10 @@ class HemsRuntime:
                 soc_source = "home_assistant"
                 soc_updated_at = external.updated_at
                 soc_stale = False
+                if external.target_soc_pct is not None:
+                    target_soc = external.target_soc_pct
+                if external.range_km is not None:
+                    range_km = external.range_km
             elif soc is None and external.soc_pct is not None:
                 soc = external.soc_pct
                 soc_source = "home_assistant"
@@ -285,7 +291,7 @@ class HemsRuntime:
             connected=connected,
             charging=bool(extra.get("charging", state.power_w > 0)),
             soc_pct=float(soc) if soc is not None else None,
-            target_soc_pct=float(extra.get("target_soc_pct", self.config.ev.target_soc_pct)),
+            target_soc_pct=target_soc,
             battery_capacity_kwh=self.config.ev.battery_capacity_kwh,
             departure=departure,
             deadline_hard=self.config.ev.deadline_hard,
@@ -300,6 +306,7 @@ class HemsRuntime:
             soc_source=soc_source,
             soc_updated_at=soc_updated_at,
             soc_stale=soc_stale,
+            range_km=range_km,
         )
         return ev
 

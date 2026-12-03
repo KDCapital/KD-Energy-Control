@@ -499,6 +499,7 @@ class EvState(DomainModel):
     soc_source: str = "charger"
     soc_updated_at: datetime | None = None
     soc_stale: bool = False
+    range_km: float | None = None
 
     @field_validator("departure")
     @classmethod

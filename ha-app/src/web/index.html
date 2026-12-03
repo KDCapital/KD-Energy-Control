@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.41.0">
-  <script src="static/app.js?v=1.41.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.41.1">
+  <script src="static/app.js?v=1.41.1" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -323,11 +323,12 @@
           <button data-ev-mode="fast">Snel</button>
           <button data-ev-mode="smart">Slim</button>
         </div>
-        <div class="metric-row">
+        <div class="metric-row five">
           <div class="metric"><span>Laadstroom</span><strong id="evCurrent">—</strong></div>
           <div class="metric"><span>Vermogen</span><strong id="evPower">—</strong></div>
           <div class="metric"><span>Auto-SoC</span><strong id="evSoc">—</strong></div>
           <div class="metric"><span>Doel-SoC</span><strong id="evTarget">—</strong></div>
+          <div class="metric"><span>Actieradius</span><strong id="evRange">—</strong></div>
         </div>
         <p class="form-note" id="evControlReason">—</p>
         <p class="form-note" id="evSocInfo">—</p>
@@ -530,6 +531,8 @@
               <label><span>RFID / tag</span><input type="text" data-config="ev.tag"></label>
               <label><span>Auto-SoC bron</span><select data-config="ev.soc_source"><option value="charger">Laadpaal</option><option value="home_assistant">Home Assistant (Tibber)</option></select></label>
               <label><span>HA SoC-entiteit</span><input type="text" data-config="ev.soc_entity" placeholder="sensor.auto_battery_level"></label>
+              <label><span>HA range-entiteit</span><input type="text" data-config="ev.range_entity" placeholder="sensor.auto_range"></label>
+              <label><span>HA target-SoC-entiteit</span><input type="text" data-config="ev.target_soc_entity" placeholder="sensor.auto_target_soc"></label>
               <label><span>PV-prioriteit</span><select data-config="ev.pv_priority"><option value="ev_first">EV eerst</option><option value="battery_first">Accu eerst</option></select></label>
             </div>
           </section>

@@ -392,6 +392,7 @@ function renderEvControl() {
   $("#evPower").textContent = ev ? `${num(ev.power_w, 0)} W` : "—";
   $("#evSoc").textContent = ev?.soc_pct !== null && ev?.soc_pct !== undefined ? `${num(ev.soc_pct, 0)}%` : "—";
   $("#evTarget").textContent = ev ? `${num(ev.target_soc_pct, 0)}%` : "—";
+  $("#evRange").textContent = ev?.range_km !== null && ev?.range_km !== undefined ? `${num(ev.range_km, 0)} km` : "—";
   $("#evControlReason").textContent = !ev
     ? "Geen laadpaal geconfigureerd."
     : !ev.connected

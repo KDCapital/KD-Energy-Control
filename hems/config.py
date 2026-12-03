@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.41.0"
+VERSION = "1.41.1"
 
 
 # ---------------------------------------------------------------------------
@@ -322,6 +322,8 @@ class EvConfig(BaseModel):
     control_interval_s: float = 5.0
     soc_source: Literal["charger", "home_assistant"] = "charger"
     soc_entity: str = ""
+    range_entity: str = ""
+    target_soc_entity: str = ""
     soc_refresh_s: float = 300.0
     soc_max_age_s: float = 1800.0
     default_mode: Literal["price", "solar", "off"] = "price"

@@ -3,6 +3,20 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.41.1] — 2026-12-03
+
+### Toegevoegd
+
+- **Actieradius en target-SoC uit Home Assistant.** Naast de SoC-entiteit kun
+  je nu een range-entiteit (km) en een target-SoC-entiteit (%) opgeven. De
+  actieradius verschijnt op de EV-kaart; de target-SoC uit HA wordt gebruikt
+  voor het laaddoel en het stoppen bij doel-SoC. Ontbrekende of ongeldige
+  optionele entiteiten laten de SoC-lezing intact.
+
+### Gewijzigd
+
+- Versie 1.41.1.
+
 ## [1.41.0] — 2026-12-03
 
 ### Opgelost

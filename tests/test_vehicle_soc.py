@@ -11,6 +11,8 @@ def _config():
     config = DEFAULT_CONFIG.model_copy(deep=True)
     config.ev.soc_source = "home_assistant"
     config.ev.soc_entity = "sensor.auto_battery_level"
+    config.ev.range_entity = "sensor.auto_range"
+    config.ev.target_soc_entity = "sensor.auto_target_soc"
     config.adapters = [
         AdapterConfig(
             id="weheat",
@@ -25,13 +27,19 @@ def _config():
 @pytest.mark.asyncio
 async def test_vehicle_soc_reads_ha_entity() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/api/states/sensor.auto_battery_level"
         assert request.headers["Authorization"] == "Bearer geheim"
-        return httpx.Response(200, json={"state": "62", "attributes": {"unit_of_measurement": "%"}})
+        values = {
+            "/api/states/sensor.auto_battery_level": "62",
+            "/api/states/sensor.auto_range": "173.0",
+            "/api/states/sensor.auto_target_soc": "80",
+        }
+        return httpx.Response(200, json={"state": values[request.url.path], "attributes": {}})
 
     service = VehicleSocService(transport=httpx.MockTransport(handler))
     state = await service.refresh(_config(), force=True)
     assert state.soc_pct == 62.0
+    assert state.range_km == 173.0
+    assert state.target_soc_pct == 80.0
     assert state.source == "home_assistant"
     assert state.stale is False
 

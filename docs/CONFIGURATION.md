@@ -234,6 +234,8 @@ het tekort.
 | `control_interval_s` | Regellus voor PV/min+PV/snel, 2–60 s (standaard 5). |
 | `soc_source` | `charger` of `home_assistant` (Tibber via de HA-bridge). |
 | `soc_entity` | HA-entiteit met het auto-accupercentage, bijvoorbeeld `sensor.auto_battery_level`. |
+| `range_entity` | Optionele HA-entiteit met de geschatte actieradius (km). |
+| `target_soc_entity` | Optionele HA-entiteit met de target-SoC van de auto (%). |
 | `soc_refresh_s` | Verversinterval voor de HA-SoC (standaard 300 s). |
 | `soc_max_age_s` | Maximale leeftijd voordat de SoC als verouderd geldt (standaard 1800 s). |
 | `default_mode` | Legacyveld; gebruik `mode`. |

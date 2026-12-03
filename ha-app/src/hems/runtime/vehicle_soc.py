@@ -7,6 +7,7 @@ De planner gebruikt de waarde alleen zolang die vers genoeg is.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -21,6 +22,8 @@ from ..plugins.ha_bridge.discovery import normalize_url
 @dataclass
 class VehicleSocState:
     soc_pct: float | None = None
+    range_km: float | None = None
+    target_soc_pct: float | None = None
     source: str = ""
     updated_at: datetime | None = None
     stale: bool = True
@@ -29,6 +32,8 @@ class VehicleSocState:
     def as_dict(self) -> dict[str, object]:
         return {
             "soc_pct": self.soc_pct,
+            "range_km": self.range_km,
+            "target_soc_pct": self.target_soc_pct,
             "source": self.source,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
             "stale": self.stale,
@@ -65,7 +70,13 @@ class VehicleSocService:
             )
             return self.state
         url, token, verify = credentials
-        entity = cfg.soc_entity.strip()
+        soc_entity = cfg.soc_entity.strip()
+        entities = [soc_entity]
+        if cfg.range_entity.strip():
+            entities.append(cfg.range_entity.strip())
+        if cfg.target_soc_entity.strip():
+            entities.append(cfg.target_soc_entity.strip())
+        unique_entities = list(dict.fromkeys(entities))
         try:
             async with httpx.AsyncClient(
                 base_url=normalize_url(url),
@@ -74,30 +85,53 @@ class VehicleSocService:
                 verify=verify,
                 transport=self.transport,
             ) as client:
-                response = await client.get(f"/api/states/{entity}")
+                responses = await asyncio.gather(
+                    *(client.get(f"/api/states/{entity}") for entity in unique_entities),
+                    return_exceptions=True,
+                )
         except httpx.HTTPError as exc:
             self.state = self._failed(f"Home Assistant niet bereikbaar: {exc.__class__.__name__}")
             return self._mark_age(config)
-        if response.status_code in (401, 403):
+        by_entity: dict[str, httpx.Response] = {}
+        for entity, response in zip(unique_entities, responses, strict=True):
+            if isinstance(response, httpx.Response):
+                by_entity[entity] = response
+        soc_response = by_entity.get(soc_entity)
+        if soc_response is None:
+            self.state = self._failed("Home Assistant gaf geen antwoord voor de SoC-entiteit.")
+            return self._mark_age(config)
+        if soc_response.status_code in (401, 403):
             self.state = self._failed("Home Assistant weigert het token.")
             return self._mark_age(config)
-        if response.status_code == 404:
-            self.state = self._failed(f"Entiteit {entity} bestaat niet.")
+        if soc_response.status_code == 404:
+            self.state = self._failed(f"Entiteit {soc_entity} bestaat niet.")
             return self._mark_age(config)
-        if response.status_code >= 400:
-            self.state = self._failed(f"Home Assistant gaf HTTP {response.status_code}.")
+        if soc_response.status_code >= 400:
+            self.state = self._failed(f"Home Assistant gaf HTTP {soc_response.status_code}.")
             return self._mark_age(config)
-        try:
-            payload = response.json()
-            value = float(str(payload.get("state", "")).replace(",", "."))
-        except (TypeError, ValueError):
-            self.state = self._failed(f"Entiteit {entity} heeft geen numerieke SoC.")
+        value = _entity_number(soc_response)
+        if value is None:
+            self.state = self._failed(f"Entiteit {soc_entity} heeft geen numerieke SoC.")
             return self._mark_age(config)
         if not 0.0 <= value <= 100.0:
-            self.state = self._failed(f"SoC {value} van {entity} ligt buiten 0-100%.")
+            self.state = self._failed(f"SoC {value} van {soc_entity} ligt buiten 0-100%.")
             return self._mark_age(config)
+        range_km = None
+        if cfg.range_entity.strip():
+            range_response = by_entity.get(cfg.range_entity.strip())
+            if range_response is not None and range_response.status_code < 400:
+                range_km = _entity_number(range_response)
+        target_soc = None
+        if cfg.target_soc_entity.strip():
+            target_response = by_entity.get(cfg.target_soc_entity.strip())
+            if target_response is not None and target_response.status_code < 400:
+                target_value = _entity_number(target_response)
+                if target_value is not None and 0.0 <= target_value <= 100.0:
+                    target_soc = round(target_value, 1)
         self.state = VehicleSocState(
             soc_pct=round(value, 1),
+            range_km=round(range_km, 1) if range_km is not None else None,
+            target_soc_pct=target_soc,
             source="home_assistant",
             updated_at=datetime.now(UTC),
             stale=False,
@@ -108,6 +142,8 @@ class VehicleSocService:
     def _failed(self, message: str) -> VehicleSocState:
         return VehicleSocState(
             soc_pct=self.state.soc_pct,
+            range_km=self.state.range_km,
+            target_soc_pct=self.state.target_soc_pct,
             source="home_assistant",
             updated_at=self.state.updated_at,
             stale=True,
@@ -124,6 +160,14 @@ class VehicleSocService:
 
     def usable(self, config: HemsConfig) -> VehicleSocState:
         return self._mark_age(config)
+
+
+def _entity_number(response: httpx.Response) -> float | None:
+    try:
+        payload = response.json()
+        return float(str(payload.get("state", "")).replace(",", "."))
+    except (TypeError, ValueError):
+        return None
 
 
 def _ha_credentials(config: HemsConfig) -> tuple[str, str, bool] | None:
