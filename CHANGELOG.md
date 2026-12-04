@@ -10,6 +10,22 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.62.0] — 2026-12-04
+
+### Opnieuw gebouwd
+
+- **Kosten-tab** met periodekeuze **Dag / Week / Maand / Jaar**, vooruit/terug
+  navigeren, datumpicker en vergelijking met de vorige periode.
+- Nieuwe KPI's voor netto totaal, energie, vaste kosten, eigen zon en verschil
+  met de vorige periode.
+- Kostenverloop met klikbare balken, metric-keuze (netto/import/export),
+  vergelijkingslijn en hover-details.
+- Verdeling per apparaat, inzichten (duurste/goedkoopste periode, grootste
+  kostenpost) en een sorteerbare periodetabel met doorklik naar dagdetail.
+- Dagdetail met duurste kwartieren en toerekening per apparaat.
+- Benchmark en tariefopbouw verplaatst naar **Analyse**.
+- Nieuwe API's `GET /api/ledger/overview` en `GET /api/ledger/day`.
+
 ## [1.61.0] — 2026-12-04
 
 ### Verwijderd

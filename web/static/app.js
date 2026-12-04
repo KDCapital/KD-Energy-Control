@@ -12,6 +12,10 @@ const state = {
   plan: null,
   forecast: null,
   costs: null,
+  costMode: "month",
+  costAnchor: new Date(),
+  costMetric: "total_eur",
+  costDetailDay: "",
   sessions: [],
   tab: "overzicht",
   settingsSection: "algemeen",
@@ -1113,40 +1117,79 @@ function drawFullPlan() {
   bindPlanTooltip(canvas, "#fullPlanTooltip", () => state.plan?.slots || [], pad, plotW);
 }
 
-function drawCostChart(days) {
-  const canvas = $("#costChart");
+function drawCostOverview() {
+  const canvas = $("#costOverviewChart");
   const setup = setupCanvas(canvas);
-  if (!setup) return;
+  if (!setup || !state.costs?.series) return;
   const { ctx, width, height } = setup;
-  if (!days || !days.length) { drawEmpty(ctx, width, height); return; }
-  const pad = { left: 46, right: 14, top: 16, bottom: 26 };
-  const values = days.map((day) => Number(day.cost_eur || 0));
-  const min = Math.min(0, ...values), max = Math.max(0.01, ...values), range = max - min || 1;
+  const series = state.costs.series;
+  if (!series.length) { drawEmpty(ctx, width, height); return; }
+  const metric = state.costMetric || "total_eur";
+  const values = series.map((item) => Number(item[metric] || 0));
+  const previous = (state.costs.previous_series || []).map((item) => Number(item[metric] || 0));
+  const all = [...values, ...previous, 0];
+  const min = Math.min(...all), max = Math.max(...all), range = max - min || 1;
+  const pad = { left: 48, right: 14, top: 18, bottom: 28 };
   const plotW = width - pad.left - pad.right, plotH = height - pad.top - pad.bottom;
   const y = (value) => pad.top + plotH * (1 - (value - min) / range);
   drawGrid(ctx, width, height, pad, min, max, 4);
-  const barW = Math.max(4, plotW / days.length - 3);
-  days.forEach((day, index) => {
-    const x = pad.left + (plotW * index) / days.length + 1;
-    const value = Number(day.cost_eur || 0);
+  const barW = Math.max(3, plotW / series.length - 3);
+  series.forEach((item, index) => {
+    const value = values[index];
+    const x = pad.left + (plotW * index) / series.length + 1.5;
     const top = y(Math.max(value, 0));
     const bottom = y(Math.min(value, 0));
-    ctx.fillStyle = value >= 0 ? cssVar("--blue") : cssVar("--accent");
-    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = value < 0 ? cssVar("--accent") : cssVar("--blue");
+    ctx.globalAlpha = 0.82;
     roundedRect(ctx, x, top, barW, Math.max(2, bottom - top), 3); ctx.fill();
     ctx.globalAlpha = 1;
   });
+  if (previous.length) {
+    ctx.beginPath();
+    previous.forEach((value, index) => {
+      const x = pad.left + (plotW * (index + 0.5)) / previous.length;
+      const yy = y(value);
+      if (index === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+    });
+    ctx.strokeStyle = cssVar("--muted-2"); ctx.lineWidth = 1.4; ctx.setLineDash([4, 3]);
+    ctx.globalAlpha = 0.9; ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  }
   ctx.fillStyle = cssVar("--muted-2"); ctx.font = "10px " + cssVar("--font"); ctx.textAlign = "center";
-  const step = Math.ceil(days.length / 8);
-  days.forEach((day, index) => {
+  const step = Math.max(1, Math.ceil(series.length / 9));
+  series.forEach((item, index) => {
     if (index % step) return;
-    ctx.fillText(shortDayFmt.format(new Date(`${day.day}T12:00:00Z`)), pad.left + (plotW * (index + 0.5)) / days.length, height - 8);
+    ctx.fillText(item.label, pad.left + (plotW * (index + 0.5)) / series.length, height - 8);
   });
+  ctx.textAlign = "left"; ctx.fillText("€", 8, pad.top + 6);
+  if (!canvas.dataset.costBound) {
+    canvas.dataset.costBound = "1";
+    canvas.addEventListener("mousemove", (event) => {
+      const current = state.costs;
+      if (!current?.series?.length) return;
+      const rect = canvas.getBoundingClientRect();
+      const index = clamp(Math.floor(((event.clientX - rect.left - pad.left) / plotW) * current.series.length), 0, current.series.length - 1);
+      const item = current.series[index];
+      const tooltip = $("#costChartTooltip");
+      if (!item || !tooltip) return;
+      tooltip.innerHTML = `<strong>${esc(item.label)}</strong><br>netto ${euro(item.total_eur)} · energie ${euro(item.net_eur)}<br>import ${num(item.import_kwh, 1)} kWh · export ${num(item.export_kwh, 1)} kWh`;
+      tooltip.style.left = `${clamp(event.clientX - rect.left + 12, 8, rect.width - 220)}px`;
+      tooltip.style.top = `${clamp(event.clientY - rect.top - 56, 4, rect.height - 70)}px`;
+      tooltip.classList.remove("hidden");
+    });
+    canvas.addEventListener("mouseleave", () => $("#costChartTooltip")?.classList.add("hidden"));
+    canvas.addEventListener("click", (event) => {
+      const current = state.costs;
+      if (!current?.series?.length) return;
+      const rect = canvas.getBoundingClientRect();
+      const index = clamp(Math.floor(((event.clientX - rect.left - pad.left) / plotW) * current.series.length), 0, current.series.length - 1);
+      costDrill(index);
+    });
+  }
 }
 
 function redrawCharts() {
   drawPriceChart(); drawPlanChart(); drawFullPlan();
-  if (state.costs?.days) drawCostChart(state.costs.days);
+  drawCostOverview();
   if (state.heatpump) drawHeatPumpChart();
 }
 
@@ -1276,29 +1319,214 @@ function initPlanning() {
 /* ------------------------------------------------------------------ */
 /* Kosten                                                             */
 /* ------------------------------------------------------------------ */
+function costRange() {
+  const base = state.costAnchor || new Date();
+  const year = base.getFullYear(), month = base.getMonth(), day = base.getDate();
+  let start, end;
+  if (state.costMode === "day") {
+    start = new Date(year, month, day);
+    end = new Date(year, month, day + 1);
+  } else if (state.costMode === "week") {
+    const weekday = (base.getDay() + 6) % 7;
+    start = new Date(year, month, day - weekday);
+    end = new Date(year, month, day - weekday + 7);
+  } else if (state.costMode === "year") {
+    start = new Date(year, 0, 1);
+    end = new Date(year + 1, 0, 1);
+  } else {
+    start = new Date(year, month, 1);
+    end = new Date(year, month + 1, 1);
+  }
+  return { start, end };
+}
+
+function costGroup() {
+  return state.costMode === "day" ? "hour" : state.costMode === "year" ? "month" : "day";
+}
+
+function costPeriodLabel() {
+  const { start, end } = costRange();
+  if (state.costMode === "day") return dayFmt.format(start);
+  if (state.costMode === "week") return `Week van ${shortDayFmt.format(start)} – ${shortDayFmt.format(new Date(end.getTime() - 86400000))}`;
+  if (state.costMode === "year") return String(start.getFullYear());
+  return new Intl.DateTimeFormat("nl-NL", { month: "long", year: "numeric" }).format(start);
+}
+
+function updateCostControls() {
+  $("#costPeriodLabel").textContent = costPeriodLabel();
+  $("#costDate").value = `${state.costAnchor.getFullYear()}-${String(state.costAnchor.getMonth() + 1).padStart(2, "0")}-${String(state.costAnchor.getDate()).padStart(2, "0")}`;
+  $$("#costModes [data-cost-mode]").forEach((button) => button.classList.toggle("active", button.dataset.costMode === state.costMode));
+  $$("#costMetrics [data-cost-metric]").forEach((button) => button.classList.toggle("active", button.dataset.costMetric === (state.costMetric || "total_eur")));
+}
+
 async function loadCosts() {
-  const period = $("#costPeriod")?.value || "today";
+  const { start, end } = costRange();
+  updateCostControls();
+  const compare = Boolean($("#costCompare")?.checked);
   try {
-    const [summary, daily] = await Promise.all([api(`ledger/summary?period=${encodeURIComponent(period)}`), api("ledger/daily?days=30")]);
-    state.costs = { summary, days: daily.days };
+    state.costs = await api(`ledger/overview?start=${encodeURIComponent(start.toISOString())}&end=${encodeURIComponent(end.toISOString())}&group=${costGroup()}&compare=${compare}`);
     renderCosts();
+  } catch (error) {
+    toast(error.message, "err");
+  }
+}
+
+function renderCosts() {
+  const data = state.costs;
+  if (!data) return;
+  const totals = data.totals || {};
+  $("#costKpiTotal").textContent = euro(totals.total_eur);
+  $("#costKpiTotalSub").textContent = `${num(totals.import_kwh, 1)} kWh import · ${num(totals.export_kwh, 1)} kWh export`;
+  $("#costKpiEnergy").textContent = euro(totals.energy_eur);
+  $("#costKpiEnergySub").textContent = `import ${euro(totals.import_eur)} · export ${euro(totals.export_eur)}`;
+  $("#costKpiStanding").textContent = euro(totals.standing_eur);
+  $("#costKpiSolar").textContent = totals.self_consumption_pct !== null && totals.self_consumption_pct !== undefined ? `${num(totals.self_consumption_pct, 0)}%` : "—";
+  $("#costKpiSolarSub").textContent = `${num(totals.solar_kwh, 1)} kWh eigen zon`;
+  if (data.delta) {
+    const delta = Number(data.delta.total_eur || 0);
+    $("#costKpiDelta").textContent = `${delta > 0 ? "+" : ""}${euro(delta)}`;
+    $("#costKpiDelta").className = delta > 0 ? "neg" : delta < 0 ? "pos" : "";
+    $("#costKpiDeltaSub").textContent = data.delta.pct === null || data.delta.pct === undefined ? "vorige periode" : `${data.delta.pct > 0 ? "+" : ""}${num(data.delta.pct, 1)}%`;
+  } else {
+    $("#costKpiDelta").textContent = "—";
+    $("#costKpiDelta").className = "";
+    $("#costKpiDeltaSub").textContent = "geen vergelijking";
+  }
+  $("#costChartSub").textContent = `${costPeriodLabel()} · ${({ total_eur: "netto", import_eur: "importkosten", export_eur: "exportopbrengst" })[state.costMetric] || state.costMetric}`;
+  $("#costPeriodMeta").textContent = `${data.series?.length || 0} periode(n)`;
+  const quality = data.data_quality || {};
+  $("#costDataQuality").textContent = quality.complete
+    ? `${quality.intervals} kwartieren verwerkt.`
+    : `Let op: ${quality.intervals} van ${quality.expected_intervals} kwartieren aanwezig; bedragen kunnen onvolledig zijn.`;
+  renderCostAssets();
+  renderCostTable();
+  drawCostOverview();
+}
+
+function renderCostAssets() {
+  const totals = state.costs?.totals || {};
+  const assets = totals.per_asset || [];
+  const box = $("#costAssetBars");
+  const max = Math.max(1, ...assets.map((item) => Math.abs(Number(item.cost_eur || 0))));
+  const rows = assets.map((item) => {
+    const value = Number(item.cost_eur || 0);
+    return `<div class="cost-bar-row"><span>${esc(item.name)}</span><div class="cost-bar-track"><i style="width:${Math.min(100, Math.abs(value) / max * 100)}%"></i></div><strong>${euro(value)}</strong><small>${num(item.kwh, 1)} kWh</small></div>`;
+  });
+  if (Number(totals.standing_eur || 0)) {
+    rows.push(`<div class="cost-bar-row"><span>Vaste kosten</span><div class="cost-bar-track"><i style="width:${Math.min(100, Math.abs(Number(totals.standing_eur)) / max * 100)}%"></i></div><strong>${euro(totals.standing_eur)}</strong><small>netbeheer</small></div>`);
+  }
+  box.innerHTML = rows.length ? rows.join("") : `<p class="muted">Nog geen toerekening.</p>`;
+  const insights = state.costs?.insights || {};
+  const expensive = insights.most_expensive;
+  const cheapest = insights.cheapest;
+  const biggest = insights.biggest_asset;
+  $("#costInsights").innerHTML = [
+    expensive ? `<div><span>Duurste periode</span><strong>${esc(expensive.label)} · ${euro(expensive.total_eur)}</strong></div>` : "",
+    cheapest ? `<div><span>Goedkoopste periode</span><strong>${esc(cheapest.label)} · ${euro(cheapest.total_eur)}</strong></div>` : "",
+    biggest ? `<div><span>Grootste kostenpost</span><strong>${esc(biggest.name)} · ${euro(biggest.cost_eur)}</strong></div>` : "",
+  ].filter(Boolean).join("");
+}
+
+function renderCostTable() {
+  const data = state.costs;
+  const body = $("#costPeriodTable tbody");
+  if (!data?.series?.length) {
+    body.innerHTML = `<tr><td colspan="8" class="empty">Nog geen data voor deze periode.</td></tr>`;
+    return;
+  }
+  const previous = data.previous_series || [];
+  body.innerHTML = data.series.map((item, index) => {
+    const prev = previous[index] ? Number(previous[index].total_eur || 0) : null;
+    const delta = prev === null ? null : Number(item.total_eur || 0) - prev;
+    const deltaText = delta === null ? "—" : `${delta > 0 ? "+" : ""}${euro(delta)}`;
+    const deltaClass = delta === null ? "muted" : delta > 0 ? "neg" : delta < 0 ? "pos" : "";
+    return `<tr data-cost-index="${index}"><td><strong>${esc(item.label)}</strong></td><td class="num">${num(item.import_kwh, 1)}</td><td class="num">${num(item.export_kwh, 1)}</td><td class="num">${euro(item.import_eur)}</td><td class="num">${euro(item.export_eur)}</td><td class="num">${euro(item.standing_eur)}</td><td class="num">${euro(item.total_eur)}</td><td class="num ${deltaClass}">${deltaText}</td></tr>`;
+  }).join("");
+}
+
+async function costDrill(index) {
+  const item = state.costs?.series?.[index];
+  if (!item) return;
+  const start = new Date(item.start);
+  if (state.costMode === "day") {
+    await loadCostDetail(String(item.key || item.start).slice(0, 10));
+    return;
+  }
+  state.costAnchor = start;
+  state.costMode = "day";
+  await loadCosts();
+}
+
+async function loadCostDetail(day) {
+  try {
+    const data = await api(`ledger/day?day=${encodeURIComponent(day)}`);
+    state.costDetailDay = day;
+    const totals = data.totals || {};
+    const intervals = data.intervals || [];
+    const assets = data.per_asset || [];
+    $("#costDetailTitle").textContent = `Dagdetail · ${dayFmt.format(new Date(`${day}T12:00:00`))}`;
+    $("#costDetailBody").innerHTML = `
+      <div class="metric-row four">
+        <div class="metric"><span>Totaal</span><strong>${euro(totals.total_eur)}</strong></div>
+        <div class="metric"><span>Import</span><strong>${euro(totals.grid_import_eur)}</strong></div>
+        <div class="metric"><span>Export</span><strong>${euro(totals.grid_export_eur)}</strong></div>
+        <div class="metric"><span>Vast</span><strong>${euro(totals.standing_charges_eur)}</strong></div>
+      </div>
+      <div class="split-grid">
+        <div><h3>Duurste kwartieren</h3><div class="table-wrap"><table class="data-table compact"><thead><tr><th>Tijd</th><th class="num">Import</th><th class="num">Export</th><th class="num">Kosten</th></tr></thead><tbody>${intervals.map((item) => `<tr><td>${timeLabel(item.start)}</td><td class="num">${num(item.import_kwh, 1)} kWh</td><td class="num">${num(item.export_kwh, 1)} kWh</td><td class="num">${euro(Number(item.import_eur) - Number(item.export_eur))}</td></tr>`).join("")}</tbody></table></div></div>
+        <div><h3>Per apparaat</h3><div class="table-wrap"><table class="data-table compact"><thead><tr><th>Apparaat</th><th class="num">kWh</th><th class="num">Kosten</th></tr></thead><tbody>${assets.map((item) => `<tr><td>${esc(item.name)}</td><td class="num">${num(item.kwh, 1)}</td><td class="num">${euro(item.cost_eur)}</td></tr>`).join("")}</tbody></table></div></div>
+      </div>`;
+    $("#costDetailPanel").classList.remove("hidden");
+    $("#costDetailPanel").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (error) { toast(error.message, "err"); }
 }
-function renderCosts() {
-  if (!state.costs) return;
-  const { summary, days } = state.costs;
-  $("#costTotal").textContent = euro(summary.total_eur);
-  $("#costImport").textContent = `${num(summary.grid_import_kwh, 1)} kWh`;
-  $("#costExport").textContent = `${num(summary.grid_export_kwh, 1)} kWh`;
-  $("#costSolar").textContent = `${num(summary.solar_kwh, 1)} kWh`;
-  $("#costStanding").textContent = euro(summary.standing_charges_eur);
-  const names = summary.per_asset_names || {};
-  const body = $("#assetCostTable tbody");
-  const entries = Object.entries(summary.per_asset || {}).sort(([, a], [, b]) => b - a);
-  body.innerHTML = entries.length ? entries.map(([asset, cost]) => `<tr><td>${esc(names[asset] || asset)}</td><td class="num">${num(summary.per_asset_kwh?.[asset], 1)}</td><td class="num">${euro(cost)}</td></tr>`).join("") : `<tr><td colspan="3" class="empty">Nog geen toerekening.</td></tr>`;
-  $("#reconcileNote").textContent = (summary.notes || []).join(" ");
-  drawCostChart(days);
+
+function initCosts() {
+  $("#costPrev")?.addEventListener("click", () => {
+    const mode = state.costMode;
+    const d = new Date(state.costAnchor);
+    if (mode === "day") d.setDate(d.getDate() - 1);
+    else if (mode === "week") d.setDate(d.getDate() - 7);
+    else if (mode === "year") d.setFullYear(d.getFullYear() - 1);
+    else d.setMonth(d.getMonth() - 1, 1);
+    state.costAnchor = d;
+    loadCosts();
+  });
+  $("#costNext")?.addEventListener("click", () => {
+    const mode = state.costMode;
+    const d = new Date(state.costAnchor);
+    if (mode === "day") d.setDate(d.getDate() + 1);
+    else if (mode === "week") d.setDate(d.getDate() + 7);
+    else if (mode === "year") d.setFullYear(d.getFullYear() + 1);
+    else d.setMonth(d.getMonth() + 1, 1);
+    state.costAnchor = d;
+    loadCosts();
+  });
+  $("#costToday")?.addEventListener("click", () => { state.costAnchor = new Date(); loadCosts(); });
+  $("#costDate")?.addEventListener("change", (event) => {
+    if (!event.target.value) return;
+    state.costAnchor = new Date(`${event.target.value}T12:00:00`);
+    loadCosts();
+  });
+  $$("#costModes [data-cost-mode]").forEach((button) => button.addEventListener("click", () => {
+    state.costMode = button.dataset.costMode;
+    loadCosts();
+  }));
+  $$("#costMetrics [data-cost-metric]").forEach((button) => button.addEventListener("click", () => {
+    state.costMetric = button.dataset.costMetric;
+    updateCostControls();
+    drawCostOverview();
+    $("#costChartSub").textContent = `${costPeriodLabel()} · ${({ total_eur: "netto", import_eur: "importkosten", export_eur: "exportopbrengst" })[state.costMetric] || state.costMetric}`;
+  }));
+  $("#costCompare")?.addEventListener("change", loadCosts);
+  $("#costPeriodTable tbody")?.addEventListener("click", (event) => {
+    const row = event.target.closest("tr[data-cost-index]");
+    if (row) costDrill(Number(row.dataset.costIndex));
+  });
+  $("#costDetailClose")?.addEventListener("click", () => $("#costDetailPanel").classList.add("hidden"));
+  $("#backtestBtn")?.addEventListener("click", runBacktest);
 }
+
 function renderTariffBreakdown() {
   const price = state.prices?.current;
   const container = $("#tariffBreakdown");
@@ -1340,11 +1568,6 @@ async function runBacktest() {
     $("#backtestBody").textContent = error.message;
   } finally { $("#backtestBtn").disabled = false; }
 }
-function initCosts() {
-  $("#costPeriod").addEventListener("change", loadCosts);
-  $("#backtestBtn").addEventListener("click", runBacktest);
-}
-
 /* ------------------------------------------------------------------ */
 /* EV en declaratie                                                   */
 /* ------------------------------------------------------------------ */

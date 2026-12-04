@@ -52,6 +52,7 @@ from ..core.domain import (
 from ..core.ere import JouloClient, JouloError, fetch_ere_price
 from ..core.ledger import LedgerStore, declaration_to_csv, declaration_to_pdf, period_bounds
 from ..core.ledger.compensation import average_rate
+from ..core.ledger.overview import build_overview
 from ..core.pricing.catalog import VERIFIED_ON, provider_payload
 from ..core.timeutil import DEFAULT_TZ, UTC, local_day_bounds, parse_datetime
 from ..plugins.contract import DeviceCategory, DiscoveredDevice
@@ -946,6 +947,100 @@ def create_app(
         tariff = runtime.price_service.engine.capacity_tariff()
         data["capacity_tariff"] = _model(tariff) if tariff else None
         return data
+
+    @app.get("/api/ledger/overview")
+    async def ledger_overview(
+        start: str,
+        end: str,
+        group: str = Query("day", pattern=r"^(hour|day|week|month|year)$"),
+        compare: bool = True,
+    ) -> dict[str, Any]:
+        try:
+            start_dt = parse_datetime(start)
+            end_dt = parse_datetime(end)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if end_dt <= start_dt:
+            raise HTTPException(status_code=400, detail="Einde moet na het begin liggen")
+        if end_dt - start_dt > timedelta(days=366):
+            raise HTTPException(status_code=400, detail="Periode is maximaal één jaar")
+        names = {asset.id: asset.name for asset in runtime.config.assets}
+        standing = _standing_charges(runtime, start_dt, end_dt)
+        data = build_overview(store, start_dt, end_dt, group, runtime.tz, standing, names)
+        if compare:
+            duration = end_dt - start_dt
+            prev_start, prev_end = start_dt - duration, start_dt
+            previous = build_overview(
+                store,
+                prev_start,
+                prev_end,
+                group,
+                runtime.tz,
+                _standing_charges(runtime, prev_start, prev_end),
+                names,
+            )
+            data["previous"] = previous["totals"]
+            data["previous_series"] = previous["series"]
+            current_total = float(data["totals"]["total_eur"])
+            previous_total = float(previous["totals"]["total_eur"])
+            data["delta"] = {
+                "total_eur": round(current_total - previous_total, 3),
+                "pct": round((current_total - previous_total) / previous_total * 100.0, 1)
+                if previous_total
+                else None,
+            }
+        return data
+
+    @app.get("/api/ledger/day")
+    async def ledger_day(day: str) -> dict[str, Any]:
+        try:
+            from datetime import date as date_type
+
+            local_day = date_type.fromisoformat(day)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Ongeldige datum") from exc
+        start_dt, end_dt = local_day_bounds(local_day, runtime.tz)
+        summary = store.summary(start_dt, end_dt, _standing_charges(runtime, start_dt, end_dt))
+        names = {asset.id: asset.name for asset in runtime.config.assets}
+        rows = store.energy_intervals(start_dt, end_dt)
+        intervals = [
+            {
+                "start": row["interval_start"],
+                "end": row["interval_end"],
+                "import_kwh": row["grid_import_kwh"],
+                "export_kwh": row["grid_export_kwh"],
+                "import_eur": round(
+                    float(row["grid_import_kwh"] or 0.0) * float(row["import_price_eur_kwh"] or 0.0), 4
+                ),
+                "export_eur": round(
+                    float(row["grid_export_kwh"] or 0.0) * float(row["export_price_eur_kwh"] or 0.0), 4
+                ),
+                "solar_kwh": row["solar_kwh"],
+            }
+            for row in rows
+        ]
+        intervals.sort(key=lambda item: float(item["import_eur"]), reverse=True)
+        allocations = store.allocations_between(start_dt, end_dt)
+        per_asset: dict[str, dict[str, float]] = {}
+        for allocation in allocations:
+            asset_id = str(allocation["asset_id"])
+            entry = per_asset.setdefault(asset_id, {"kwh": 0.0, "cost_eur": 0.0})
+            entry["kwh"] += float(allocation["total_kwh"] or 0.0)
+            entry["cost_eur"] += float(allocation["cost_eur"] or 0.0)
+        return {
+            "day": day,
+            "totals": _model(summary),
+            "intervals": intervals[:12],
+            "per_asset": [
+                {
+                    "asset_id": asset_id,
+                    "name": names.get(asset_id, asset_id),
+                    "kwh": round(value["kwh"], 3),
+                    "cost_eur": round(value["cost_eur"], 3),
+                }
+                for asset_id, value in sorted(per_asset.items(), key=lambda item: -item[1]["cost_eur"])
+            ],
+        }
 
     @app.get("/api/ledger/intervals")
     async def ledger_intervals(start: str, end: str) -> dict[str, Any]:

@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.61.0">
-  <script src="static/app.js?v=1.61.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.62.0">
+  <script src="static/app.js?v=1.62.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -277,43 +277,73 @@
     <!-- ================= KOSTEN ================= -->
     <section class="tab-page" id="tab-kosten">
       <div class="page-head">
-        <div><p class="eyebrow">Tijdreeksgrootboek</p><h1>Kosten per apparaat en per dag</h1><p class="lede">Elke kWh wordt toegerekend aan net, zon of batterij. De som sluit aan op de meter.</p></div>
-        <div class="head-actions">
-          <label class="select-wrap"><span>Periode</span><select id="costPeriod"><option value="today">Vandaag</option><option value="week">7 dagen</option><option value="month">Deze maand</option><option value="30d">30 dagen</option></select></label>
-          <button class="secondary-btn" id="backtestBtn">Benchmark berekenen</button>
+        <div><p class="eyebrow">Financieel</p><h1>Kosten</h1><p class="lede">Netto kosten, opbrengsten en verbruik per dag, week, maand of jaar.</p></div>
+      </div>
+
+      <div class="cost-toolbar">
+        <div class="period-nav">
+          <button class="icon-btn" type="button" id="costPrev" aria-label="Vorige periode">‹</button>
+          <button class="period-label" type="button" id="costPeriodLabel">—</button>
+          <button class="icon-btn" type="button" id="costNext" aria-label="Volgende periode">›</button>
+          <button class="secondary-btn" type="button" id="costToday">Vandaag</button>
         </div>
+        <div class="segmented" id="costModes">
+          <button type="button" data-cost-mode="day">Dag</button>
+          <button type="button" data-cost-mode="week">Week</button>
+          <button type="button" data-cost-mode="month" class="active">Maand</button>
+          <button type="button" data-cost-mode="year">Jaar</button>
+        </div>
+        <label class="date-picker"><span>Datum</span><input type="date" id="costDate"></label>
+        <label class="check-line"><input type="checkbox" id="costCompare" checked><span>Vergelijk vorige periode</span></label>
       </div>
+
       <div class="metric-row five">
-        <div class="metric"><span>Totaal inclusief vast</span><strong id="costTotal">—</strong></div>
-        <div class="metric"><span>Netafname</span><strong id="costImport">—</strong></div>
-        <div class="metric"><span>Teruggeleverd</span><strong id="costExport">—</strong></div>
-        <div class="metric"><span>Eigen zon</span><strong id="costSolar">—</strong></div>
-        <div class="metric"><span>Vaste kosten</span><strong id="costStanding">—</strong></div>
+        <div class="metric"><span>Netto totaal</span><strong id="costKpiTotal">—</strong><small id="costKpiTotalSub">—</small></div>
+        <div class="metric"><span>Energie</span><strong id="costKpiEnergy">—</strong><small id="costKpiEnergySub">—</small></div>
+        <div class="metric"><span>Vaste kosten</span><strong id="costKpiStanding">—</strong><small>netbeheer e.d.</small></div>
+        <div class="metric"><span>Eigen zon</span><strong id="costKpiSolar">—</strong><small id="costKpiSolarSub">—</small></div>
+        <div class="metric"><span>t.o.v. vorige</span><strong id="costKpiDelta">—</strong><small id="costKpiDeltaSub">—</small></div>
       </div>
-      <div class="split-grid">
+
+      <div class="split-grid wide-left">
         <article class="panel chart-panel">
-          <div class="panel-head"><div><h2>Kosten per dag</h2><p>Netto energiekosten uit het grootboek</p></div></div>
-          <div class="chart-wrap"><canvas id="costChart" height="250"></canvas></div>
+          <div class="panel-head"><div><h2>Kostenverloop</h2><p id="costChartSub">Netto kosten per periode</p></div><div class="segmented small" id="costMetrics"><button type="button" data-cost-metric="total_eur" class="active">Netto</button><button type="button" data-cost-metric="import_eur">Import</button><button type="button" data-cost-metric="export_eur">Export</button></div></div>
+          <div class="chart-wrap"><canvas id="costOverviewChart" height="280"></canvas><div class="chart-tooltip hidden" id="costChartTooltip"></div></div>
         </article>
         <article class="panel">
-          <div class="panel-head"><div><h2>Per apparaat</h2><p>Toerekening op basis van herkomst</p></div></div>
-          <div class="table-wrap">
-            <table class="data-table compact" id="assetCostTable">
-              <thead><tr><th>Apparaat</th><th>kWh</th><th>Kosten</th></tr></thead>
-              <tbody><tr><td colspan="3" class="empty">Nog geen data.</td></tr></tbody>
-            </table>
-          </div>
-          <div class="reconcile-note" id="reconcileNote"></div>
+          <div class="panel-head"><div><h2>Waar gaat het geld naartoe?</h2><p>Toerekening per apparaat</p></div></div>
+          <div id="costAssetBars" class="cost-bars"><p class="muted">Nog geen data.</p></div>
+          <div id="costInsights" class="cost-insights"></div>
         </article>
       </div>
-      <article class="panel" id="backtestPanel">
-        <div class="panel-head"><div><h2>Perfect-optimization benchmark</h2><p>Wat was haalbaar geweest met volledige voorkennis?</p></div><span class="status-pill" id="backtestStatus">Niet berekend</span></div>
-        <div id="backtestBody" class="muted">Klik op “Benchmark berekenen” om de afgelopen 7 dagen te herspelen.</div>
-      </article>
+
       <article class="panel">
-        <div class="panel-head"><div><h2>Huidig tarief</h2><p>Opbouw van de marginale kwartierprijs</p></div><span class="muted" id="tariffTime">—</span></div>
-        <div class="tariff-breakdown" id="tariffBreakdown"><span class="muted">Nog geen prijsinformatie.</span></div>
+        <div class="panel-head"><div><h2>Perioden</h2><p>Klik op een rij voor details</p></div><span class="muted" id="costPeriodMeta">—</span></div>
+        <div class="table-wrap">
+          <table class="data-table" id="costPeriodTable">
+            <thead><tr><th>Periode</th><th class="num">Import</th><th class="num">Export</th><th class="num">Import €</th><th class="num">Export €</th><th class="num">Vast</th><th class="num">Netto</th><th class="num">vs vorige</th></tr></thead>
+            <tbody><tr><td colspan="8" class="empty">Nog geen data.</td></tr></tbody>
+          </table>
+        </div>
+        <p class="form-note" id="costDataQuality">—</p>
       </article>
+
+      <article class="panel hidden" id="costDetailPanel">
+        <div class="panel-head"><div><h2 id="costDetailTitle">Dagdetail</h2><p>Duurste kwartieren en toerekening</p></div><button class="icon-btn" type="button" id="costDetailClose" aria-label="Sluiten">×</button></div>
+        <div id="costDetailBody" class="cost-detail-body"></div>
+      </article>
+
+      <details class="advanced-config">
+        <summary>Analyse: benchmark en tariefopbouw</summary>
+        <article class="panel" id="backtestPanel">
+          <div class="panel-head"><div><h2>Perfect-optimization benchmark</h2><p>Wat was haalbaar geweest met volledige voorkennis?</p></div><div class="head-actions"><button class="secondary-btn" type="button" id="backtestBtn">Benchmark berekenen</button><span class="status-pill" id="backtestStatus">Niet berekend</span></div></div>
+          <div id="backtestBody" class="muted">Klik op “Benchmark berekenen” om de afgelopen 7 dagen te herspelen.</div>
+        </article>
+        <article class="panel">
+          <div class="panel-head"><div><h2>Huidig tarief</h2><p>Opbouw van de marginale kwartierprijs</p></div><span class="muted" id="tariffTime">—</span></div>
+          <div class="tariff-breakdown" id="tariffBreakdown"><span class="muted">Nog geen prijsinformatie.</span></div>
+        </article>
+      </details>
     </section>
 
     <!-- ================= LADEN ================= -->
