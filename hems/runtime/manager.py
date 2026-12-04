@@ -39,6 +39,8 @@ class AdapterManager:
         self.config = config
         self.adapters: dict[str, Adapter] = {}
         self.asset_adapter: dict[str, str] = {}
+        self.safe_mode = False
+        self.writes_enabled = True
         try:
             self.adapters = build_adapters(config)
         except Exception as exc:  # een configuratiefout mag de app niet stoppen
@@ -46,6 +48,12 @@ class AdapterManager:
         for asset in config.assets:
             if asset.adapter in self.adapters:
                 self.asset_adapter[asset.id] = asset.adapter
+
+    def set_safe_mode(self, enabled: bool) -> None:
+        self.safe_mode = bool(enabled)
+        self.writes_enabled = not self.safe_mode
+        for adapter in self.adapters.values():
+            adapter.safe_mode = self.safe_mode
 
     @property
     def enabled(self) -> bool:
@@ -122,6 +130,13 @@ class AdapterManager:
         return aggregated
 
     async def apply(self, command: ControlCommand, timeout_s: float = 10.0) -> CommandResult:
+        if not self.writes_enabled:
+            return CommandResult(
+                asset_id=command.asset_id,
+                command_id=command.command_id or "safe-mode",
+                ok=False,
+                message="Veilige modus: schrijfacties zijn geblokkeerd",
+            )
         adapter = self.adapter_for_asset(command.asset_id)
         if adapter is None:
             return CommandResult(

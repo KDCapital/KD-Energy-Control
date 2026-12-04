@@ -10,6 +10,18 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.55.0] — 2026-12-04
+
+### Gewijzigd
+
+- **Home Assistant-configuratie opgeruimd**: alleen `log_level` en
+  `safe_mode` blijven over. Alle energie-instellingen horen in de app-wizard;
+  de oude HA-opties werden na de eerste installatie toch genegeerd.
+- **Veilige modus** (`safe_mode`): de app leest en plant wel, maar blokkeert
+  alle schrijfcommando's — batterij, EV, warmtepomp, Remote Mode,
+  diagnosetests en noodfallbacks. De status verschijnt als **veilige modus ·
+  alleen lezen** in de Systeemstatus.
+
 ## [1.54.1] — 2026-12-03
 
 ### Opgelost

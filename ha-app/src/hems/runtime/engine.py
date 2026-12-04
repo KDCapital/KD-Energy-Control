@@ -68,6 +68,7 @@ class HemsRuntime:
         self.store = store
         self.tz = ZoneInfo(config.site.timezone or DEFAULT_TZ.key)
         self.adapters = AdapterManager(config)
+        self.adapters.set_safe_mode(settings.safe_mode)
         self.discovery = DiscoveryManager()
         self.discovered_at: datetime | None = None
         self.price_service = PriceService(config, self.tz)
@@ -1341,6 +1342,7 @@ class HemsRuntime:
             setup_required=not self.config.setup_completed,
             mode=self.mode,
             demo=self.demo,
+            safe_mode=self.settings.safe_mode,
             strategy=self.config.optimizer.strategy,
             house=self.house,
             optimizer=self.optimizer_status,

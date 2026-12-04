@@ -871,6 +871,7 @@ class RuntimeStatus(DomainModel):
     now: datetime = Field(default_factory=lambda: datetime.now(UTC))
     mode: Literal["live", "dry_run", "simulation"] = "dry_run"
     demo: bool = False
+    safe_mode: bool = False
     strategy: StrategyName = StrategyName.COST_MINIMIZATION
     house: HouseState = Field(default_factory=HouseState)
     optimizer: OptimizerStatus = Field(default_factory=OptimizerStatus)

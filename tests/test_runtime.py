@@ -12,6 +12,8 @@ from hems.core.domain import (
     BatteryState,
     Capability,
     CommandAction,
+    ControlCommand,
+    ControlSource,
     ForecastPoint,
     ForecastSeries,
     MeterReading,
@@ -26,6 +28,7 @@ from hems.core.forecasting.service import ForecastBundle
 from hems.core.ledger import LedgerStore
 from hems.core.timeutil import UTC, floor_to
 from hems.runtime.engine import HemsRuntime
+from hems.runtime.manager import AdapterManager
 from hems.storage.database import Database
 
 
@@ -37,6 +40,10 @@ async def test_runtime_produces_plan_with_simulator(tmp_path) -> None:
     config.optimizer.dry_run = True
     config.setup_completed = True
     config.optimizer.time_limit_s = 10.0
+    # Maak de test tijdsonafhankelijk: een harde 80%-deadline kan 's ochtends
+    # onhaalbaar zijn en dan terecht op de heuristische fallback uitkomen.
+    config.ev.vehicles[0].target_soc_pct = 50.0
+    config.ev.vehicles[0].deadline_hard = False
     runtime = HemsRuntime(settings, config, store)
     await runtime.adapters.start_all()
     try:
@@ -330,3 +337,23 @@ def test_dynamic_target_picks_most_expensive_window(tmp_path) -> None:
     assert data.params.battery_target_kwh > 3.0
     assert runtime._battery_target_info is not None
     assert runtime._battery_target_info["start_label"] == slots[68].start.astimezone(runtime.tz).strftime("%H:%M")
+
+
+
+def test_safe_mode_blocks_all_adapter_writes() -> None:
+    import asyncio
+
+    manager = AdapterManager(DEFAULT_CONFIG.model_copy(deep=True))
+    manager.set_safe_mode(True)
+    result = asyncio.run(
+        manager.apply(
+            ControlCommand(
+                asset_id="battery",
+                action=CommandAction.SET_POWER,
+                value=0.0,
+                source=ControlSource.OPTIMIZER,
+            )
+        )
+    )
+    assert result.ok is False
+    assert "Veilige modus" in result.message

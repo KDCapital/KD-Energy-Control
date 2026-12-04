@@ -375,6 +375,7 @@ def create_app(
         )
         data = payload.model_dump(mode="json")
         data["auth_required"] = bool(settings.auth_token)
+        data["safe_mode"] = bool(settings.safe_mode)
         data["mode"] = runtime.mode
         return data
 
@@ -1077,6 +1078,8 @@ def create_app(
 
     @app.post("/api/diagnostics/{adapter_id}/deye-test")
     async def deye_test(adapter_id: str, body: DeyeTestRequest) -> dict[str, Any]:
+        if not runtime.adapters.writes_enabled:
+            raise HTTPException(status_code=400, detail="Veilige modus: schrijfacties zijn geblokkeerd")
         adapter = runtime.adapters.adapters.get(adapter_id)
         if adapter is None:
             raise HTTPException(status_code=404, detail="Adapter niet gevonden")

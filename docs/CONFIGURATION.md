@@ -13,6 +13,7 @@ Omgevingsvariabelen (prefix `HEMS_`):
 | `HEMS_DATABASE_URL` | `sqlite:///<data>/hems.db` | SQLite of `postgresql://...`. |
 | `HEMS_HOST` / `HEMS_PORT` | `0.0.0.0` / `8099` | Webinterface. |
 | `HEMS_AUTH_TOKEN` | leeg | Verplichte toegangscode als gezet. |
+| `HEMS_SAFE_MODE` | `false` | Alleen lezen: blokkeert alle schrijfcommando's. |
 | `HEMS_TRUST_INGRESS` | `true` | Vertrouw HA Ingress-headers. |
 | `HEMS_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. |
 | `HEMS_DEMO` | leeg | Alleen voor tests: forceer simulator aan/uit. Productie start zonder simulator. |

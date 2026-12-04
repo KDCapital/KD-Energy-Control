@@ -95,6 +95,7 @@ class Adapter(ABC):
     ) -> None:
         self.adapter_id = adapter_id
         self.config = config
+        self.safe_mode = False
         self.assets: list[AssetConfig] = list(assets)
         self.tz = tz
         self.options: dict[str, Any] = dict(config.options or {})

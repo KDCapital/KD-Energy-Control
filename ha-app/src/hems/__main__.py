@@ -54,6 +54,8 @@ def main() -> None:
             options = {}
         if options.get("log_level"):
             settings.log_level = str(options["log_level"]).upper()
+        if options.get("safe_mode") is not None:
+            settings.safe_mode = bool(options["safe_mode"])
 
     configure_logging(settings)
     logger = logging.getLogger("hems")

@@ -274,7 +274,10 @@ class DeyeAdapter(Adapter):
             if identity.byte_swap and not isinstance(self._transport, ByteSwapTransport):
                 self._transport = ByteSwapTransport(self._transport)
                 self._byte_swap = True
-            if not self._stale_remote_checked:
+            if self.safe_mode:
+                # Veilige modus: nooit Remote Mode aanraken, ook niet opschonen.
+                self._stale_remote_checked = True
+            elif not self._stale_remote_checked:
                 with contextlib.suppress(Exception):
                     current = await self._transport.read_holding(1100, 1)
                     if int(current[0]) != 0:
@@ -341,6 +344,7 @@ class DeyeAdapter(Adapter):
                 self._controller.update(identity, profile)
         if (
             self.control_enabled
+            and not self.safe_mode
             and self._controller is None
             and identity.control_ready
             and profile.control is not None
@@ -586,6 +590,8 @@ class DeyeAdapter(Adapter):
 
     async def set_allow_remote(self) -> dict[str, Any]:
         """Zet Allow_Remote (228, bits 14-15) op 11 en lees terug."""
+        if self.safe_mode:
+            raise ValueError("Veilige modus: schrijfacties zijn geblokkeerd")
         if self._identity is None:
             raise ValueError("Deye-identiteit is nog niet gelezen")
         async with self._io_lock:

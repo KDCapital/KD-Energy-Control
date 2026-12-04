@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.54.2"
+VERSION = "1.55.0"
 
 
 # ---------------------------------------------------------------------------
@@ -137,6 +137,7 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8099
     log_level: str = "INFO"
+    safe_mode: bool = False
     auth_token: str = ""
     trust_ingress: bool = True
     demo: bool | None = None

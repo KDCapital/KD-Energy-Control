@@ -161,6 +161,13 @@ onder `/api/hassio_ingress/<token>/`. De API vertrouwt Ingress-headers wanneer
 toegangscode meer. Voor Docker kan de API optioneel met `HEMS_AUTH_TOKEN` beveiligd
 worden.
 
+## Veilige modus
+
+Onder **Configuratie → safe_mode** kan de App in alleen-lezen modus starten. De
+App leest en plant dan wel, maar blokkeert alle schrijfcommando's, inclusief
+Remote Mode, EV-sturing en diagnosetests. Dit is bedoeld om een probleem te
+onderzoeken zonder dat de installatie iets aanstuurt.
+
 ## Probleemoplossing
 
 | Symptoom | Oorzaak/oplossing |

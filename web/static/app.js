@@ -417,6 +417,9 @@ function renderStatus(status) {
   const online = adapters.filter(([, value]) => value === "online" || value === "degraded").length;
   $("#adapterState").textContent = adapters.length ? `${online}/${adapters.length} online` : "geen adapters";
   $("#adapterState").className = adapters.length && online === adapters.length ? "pos" : adapters.length ? "neg" : "muted";
+  const safeMode = Boolean(status.safe_mode);
+  $("#safeModeState").textContent = safeMode ? "veilige modus · alleen lezen" : "normaal";
+  $("#safeModeState").className = safeMode ? "warn" : "pos";
   $("#ledgerState").textContent = state.health?.database ? "database actief" : "databasefout";
   $("#ledgerState").className = state.health?.database ? "pos" : "neg";
   renderBatteryStatus(status);
