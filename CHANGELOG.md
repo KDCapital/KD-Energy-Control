@@ -10,6 +10,17 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.58.0] — 2026-12-04
+
+### Gewijzigd
+
+- **Warmtepomp-dagkWh** worden nog steeds uit de vermogensentiteit berekend.
+  Daarnaast gebruikt de API nu de cumulatieve `electricity_used`-entiteit als
+  controle: de dagwaarde is het verschil tussen de laatste stand en de stand om
+  lokale middernacht. De Weheat-teller hoeft dus **niet** gereset te worden.
+  Bij een teller-reset of onmogelijke waarde valt de app terug op de
+  vermogensreeks.
+
 ## [1.57.0] — 2026-12-04
 
 ### Opgelost

@@ -293,6 +293,28 @@ def _integrate_kwh(points: list[tuple[datetime, float]]) -> float:
     return round(total, 3)
 
 
+def _daily_counter_delta(
+    points: list[tuple[datetime, float]],
+    start: datetime,
+) -> float | None:
+    """Dagdelta van een cumulatieve energieteller; None bij reset/geen data."""
+    ordered = sorted(points, key=lambda item: item[0])
+    before = [value for ts, value in ordered if ts <= start]
+    after = [value for ts, value in ordered if ts > start]
+    if before:
+        baseline = before[-1]
+    elif after:
+        baseline = after[0]
+    else:
+        return None
+    if not after:
+        return None
+    delta = after[-1] - baseline
+    if delta < 0.0:
+        return None
+    return round(delta, 3)
+
+
 def _integrate_cost(
     store: Any,
     points: list[tuple[datetime, float]],
@@ -793,6 +815,7 @@ def create_app(
         rows = store.asset_samples_between(now - timedelta(hours=24), now)
         heat_points: list[tuple[datetime, float]] = []
         power_points: list[tuple[datetime, float]] = []
+        counter_points: list[tuple[datetime, float]] = []
         series: list[tuple[str, float, float | None]] = []
         for row in rows:
             if str(row["asset_id"]) != asset.id:
@@ -813,6 +836,10 @@ def create_app(
                 and start <= ts <= now
             ):
                 heat_points.append((ts, float(payload["power_out_w"])))
+            if isinstance(payload, dict):
+                counter = payload.get("energy_electric_kwh")
+                if isinstance(counter, (int, float)):
+                    counter_points.append((ts, float(counter)))
             cop_raw = payload.get("cop") if isinstance(payload, dict) else None
             cop_value = round(float(cop_raw), 2) if isinstance(cop_raw, (int, float)) else None
             series.append((ts.isoformat(), round(power, 1), cop_value))
@@ -832,10 +859,19 @@ def create_app(
         measured_electric = _integrate_kwh(power_points)
         max_daily_kwh = max_power_w * elapsed_h / 1000.0 * 1.25
         correction = ""
-        if electric_kwh > max_daily_kwh and measured_electric > 0.0:
-            electric_kwh = measured_electric
-            cost_eur = _integrate_cost(store, power_points, start, now)
-            correction = "Warmtepomp-dagcijfers gecorrigeerd uit de vermogensreeks."
+        counter_delta = _daily_counter_delta(counter_points, start)
+        if electric_kwh > max_daily_kwh:
+            if counter_delta is not None and 0.0 < counter_delta <= max_daily_kwh:
+                electric_kwh = counter_delta
+                energy_cost = _integrate_cost(store, power_points, start, now)
+                if measured_electric > 0.0:
+                    energy_cost *= counter_delta / measured_electric
+                cost_eur = round(energy_cost, 3)
+                correction = "Warmtepomp-dagcijfers uit de cumulatieve meterstand."
+            elif measured_electric > 0.0:
+                electric_kwh = measured_electric
+                cost_eur = _integrate_cost(store, power_points, start, now)
+                correction = "Warmtepomp-dagcijfers gecorrigeerd uit de vermogensreeks."
         elif cost_eur > max(5.0, electric_kwh * 2.0) and power_points:
             cost_eur = _integrate_cost(store, power_points, start, now)
             correction = "Warmtepomp-kosten gecontroleerd tegen de kwartierprijzen."
