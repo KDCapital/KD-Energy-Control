@@ -52,6 +52,7 @@ from ..core.domain import (
 from ..core.ere import JouloClient, JouloError, fetch_ere_price
 from ..core.ledger import LedgerStore, declaration_to_csv, declaration_to_pdf, period_bounds
 from ..core.ledger.compensation import average_rate
+from ..core.ledger.ev_merge import merge_fragmented_sessions
 from ..core.pricing.catalog import VERIFIED_ON, provider_payload
 from ..core.timeutil import DEFAULT_TZ, UTC, local_day_bounds, parse_datetime
 from ..plugins.contract import DeviceCategory, DiscoveredDevice
@@ -109,6 +110,10 @@ class EvModeRequest(BaseModel):
 
 class VehicleSelectionRequest(BaseModel):
     vehicle_id: str
+
+
+class MergeSessionsRequest(BaseModel):
+    max_gap_minutes: float = Field(default=10.0, ge=1.0, le=60.0)
 
 
 class VehicleProfilesRequest(BaseModel):
@@ -978,6 +983,16 @@ def create_app(
     async def ev_sessions(limit: int = Query(50, ge=1, le=200)) -> dict[str, Any]:
         sessions = store.recent_ev_sessions(limit)
         return {"sessions": [_model(session) for session in sessions]}
+
+    @app.post("/api/ev/sessions/merge")
+    async def merge_sessions(body: MergeSessionsRequest) -> dict[str, Any]:
+        result = merge_fragmented_sessions(
+            store,
+            runtime.config,
+            max_gap_minutes=body.max_gap_minutes,
+        )
+        store.audit("ui", "ev_sessions_merged", result)
+        return {"ok": True, **result}
 
     @app.get("/api/ev/sessions/{session_id}")
     async def ev_session(session_id: str) -> dict[str, Any]:
