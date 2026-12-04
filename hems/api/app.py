@@ -293,6 +293,27 @@ def _integrate_kwh(points: list[tuple[datetime, float]]) -> float:
     return round(total, 3)
 
 
+def _integrate_cost(
+    store: Any,
+    points: list[tuple[datetime, float]],
+    start: datetime,
+    end: datetime,
+) -> float:
+    """Integreer vermogen naar kosten met de prijs per kwartier."""
+    total = 0.0
+    ordered = sorted(points, key=lambda item: item[0])
+    for (t0, v0), (t1, v1) in itertools.pairwise(ordered):
+        left = max(t0, start)
+        right = min(t1, end)
+        if right <= left:
+            continue
+        energy = (v0 + v1) / 2.0 * (right - left).total_seconds() / 3600.0 / 1000.0
+        price = store.price_at(left + (right - left) / 2)
+        if price is not None:
+            total += energy * float(price.import_eur_kwh)
+    return round(total, 3)
+
+
 def _standing_charges(runtime: HemsRuntime, start: datetime, end: datetime) -> float:
     days = max(0.0, (end - start).total_seconds() / 86400.0)
     yearly = runtime.price_service.engine.standing_charges_year()
@@ -771,6 +792,7 @@ def create_app(
 
         rows = store.asset_samples_between(now - timedelta(hours=24), now)
         heat_points: list[tuple[datetime, float]] = []
+        power_points: list[tuple[datetime, float]] = []
         series: list[tuple[str, float, float | None]] = []
         for row in rows:
             if str(row["asset_id"]) != asset.id:
@@ -780,10 +802,16 @@ def create_app(
             except (TypeError, ValueError):
                 continue
             power = float(row["power_w"] or 0.0)
+            if start <= ts <= now:
+                power_points.append((ts, power))
             payload: dict[str, Any] = {}
             with contextlib.suppress(ValueError, TypeError):
                 payload = json.loads(row["extra_json"] or "{}")
-            if isinstance(payload, dict) and payload.get("power_out_w") is not None:
+            if (
+                isinstance(payload, dict)
+                and payload.get("power_out_w") is not None
+                and start <= ts <= now
+            ):
                 heat_points.append((ts, float(payload["power_out_w"])))
             cop_raw = payload.get("cop") if isinstance(payload, dict) else None
             cop_value = round(float(cop_raw), 2) if isinstance(cop_raw, (int, float)) else None
@@ -793,6 +821,24 @@ def create_app(
         series = series[::step]
         heat_today = _integrate_kwh(heat_points)
         extra = dict(state.extra) if state is not None else {}
+        # Een dagverbruik boven het fysieke maximum kan alleen door een
+        # cumulatieve teller of een datumfout ontstaan. Reken dan terug uit de
+        # gemeten vermogensreeks, zodat kWh, kosten en COP dezelfde basis hebben.
+        elapsed_h = max(0.1, (now - start).total_seconds() / 3600.0)
+        max_power_w = max(
+            float(getattr(asset.limits, "max_power_w", 0.0) or 0.0),
+            float(runtime.config.heat_pump.max_power_w),
+        )
+        measured_electric = _integrate_kwh(power_points)
+        max_daily_kwh = max_power_w * elapsed_h / 1000.0 * 1.25
+        correction = ""
+        if electric_kwh > max_daily_kwh and measured_electric > 0.0:
+            electric_kwh = measured_electric
+            cost_eur = _integrate_cost(store, power_points, start, now)
+            correction = "Warmtepomp-dagcijfers gecorrigeerd uit de vermogensreeks."
+        elif cost_eur > max(5.0, electric_kwh * 2.0) and power_points:
+            cost_eur = _integrate_cost(store, power_points, start, now)
+            correction = "Warmtepomp-kosten gecontroleerd tegen de kwartierprijzen."
         adapter = runtime.adapters.adapters.get(asset.adapter)
         write_caps = {
             Capability.SET_POWER,
@@ -826,7 +872,11 @@ def create_app(
                 "power_w": [item[1] for item in series],
                 "cop": [item[2] for item in series],
             },
-            "warnings": list(adapter.warnings[-5:]) if adapter is not None else [],
+            "warnings": (
+                [*list(adapter.warnings[-5:]), *([correction] if correction else [])]
+                if adapter is not None
+                else ([correction] if correction else [])
+            ),
         }
 
     @app.post("/api/devices/{asset_id}/command")

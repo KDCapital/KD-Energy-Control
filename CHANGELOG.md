@@ -10,6 +10,16 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.57.0] — 2026-12-04
+
+### Opgelost
+
+- **Warmtepomp-dagkosten en -kWh konden onmogelijk hoog uitvallen** (bijv.
+  honderden euro's en 1300 kWh op één dag). De API controleert nu of het
+  dagverbruik boven het fysieke maximum van de pomp ligt; zo ja, dan worden
+  kWh en kosten opnieuw berekend uit de gemeten vermogensreeks en de
+  kwartierprijzen. Ook de dag-COP gebruikt nu alleen de metingen van vandaag.
+
 ## [1.56.0] — 2026-12-04
 
 ### Opgelost
