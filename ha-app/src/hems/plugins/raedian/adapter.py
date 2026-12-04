@@ -192,7 +192,10 @@ class RaedianAdapter(Adapter):
         zou het grootboek nooit een actieve sessie zien, ook al laadt de auto.
         """
         asset_id = self._ev_asset.id if self._ev_asset else self.adapter_id
-        connected = status_code in (0x01, 0x02, 0x03, 0x04)
+        # Alleen 0x00 betekent idle/losgekoppeld. Overige statuscodes
+        # (bijvoorbeeld pauze, afgerond of een onbekende code) betekenen nog
+        # steeds dat de stekker in de auto zit; de sessie mag dan niet splitsen.
+        connected = status_code != 0x00
         energy = float(self._values.get("energy_kwh", 0.0) or 0.0)
         now = datetime.now(UTC)
         if connected and self._session_id is None:
@@ -255,7 +258,7 @@ class RaedianAdapter(Adapter):
         status_code = int(self._values.get("status_code", 0))
         power = float(self._values.get("power_w", 0.0)) if online else 0.0
         currents = self._values.get("currents", [0.0, 0.0, 0.0]) if online else [0.0, 0.0, 0.0]
-        connected = status_code in (0x01, 0x02, 0x03, 0x04)
+        connected = status_code != 0x00
         charging = status_code == 0x04 or (status_code == 0x03 and power > 50)
         state = AssetState(
             asset_id=self._ev_asset.id if self._ev_asset else self.adapter_id,

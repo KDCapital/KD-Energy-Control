@@ -551,6 +551,13 @@ def test_raedian_emits_ev_session_events_without_ocpp() -> None:
     assert [event.kind for event in meter] == ["ev_meter"]
     assert meter[0].data["energy_kwh"] == 3.0
 
+    adapter._values["energy_kwh"] = 103.1
+    adapter._session_last_emit = 0.0
+    adapter._update_session(5, 0.0, [0.0, 0.0, 0.0])
+    paused = adapter.drain_events()
+    assert [event.kind for event in paused] == ["ev_meter"]
+    assert not any(event.kind == "ev_session_stopped" for event in paused)
+
     adapter._values["energy_kwh"] = 103.5
     adapter._update_session(0, 0.0, [0.0, 0.0, 0.0])
     stopped = adapter.drain_events()

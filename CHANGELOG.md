@@ -10,6 +10,15 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.59.0] — 2026-12-04
+
+### Opgelost
+
+- **RAEDIAN-laadsessies splitsten bij elke afwijkende statuscode.** Alleen
+  status `0x00` (idle/losgekoppeld) beëindigt nu de sessie; pauze-, afgerond- en
+  onbekende statussen houden dezelfde sessie open. Een sessie wordt dus pas
+  afgerond wanneer de lader echt losgekoppeld is.
+
 ## [1.58.0] — 2026-12-04
 
 ### Gewijzigd
