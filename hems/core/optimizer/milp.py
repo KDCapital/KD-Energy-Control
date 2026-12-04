@@ -348,14 +348,21 @@ def solve_milp(data: OptimizationInput, strategy: Strategy) -> DispatchResult:
         if not grid_charge_allowed:
             # Geen netladen: laden mag alleen uit PV-overschot komen.
             constraints.append(battery_charge <= pv_w)
-        elif float(params.battery_max_charge_price_eur_kwh) > 0.0:
-            # Netladen alleen onder de ingestelde maximumprijs; PV laden mag
-            # altijd. Zo kan een dynamisch doel niet tegen elke prijs worden
-            # gehaald.
-            allowed = (
-                import_price <= float(params.battery_max_charge_price_eur_kwh) + 1e-9
-            ).astype(float)
-            constraints.append(battery_charge <= pv_w + max_charge * allowed)
+        else:
+            # Netladen alleen onder de ingestelde maximumprijs en/of de
+            # prijsgrens van het dynamische doel; PV laden mag altijd. Zo kan
+            # een doel niet tegen elke prijs worden gehaald.
+            caps = [
+                float(value)
+                for value in (
+                    params.battery_max_charge_price_eur_kwh,
+                    params.battery_target_max_price_eur_kwh,
+                )
+                if float(value) > 0.0
+            ]
+            if caps:
+                allowed = (import_price <= min(caps) + 1e-9).astype(float)
+                constraints.append(battery_charge <= pv_w + max_charge * allowed)
     else:
         constraints.extend([battery_charge == 0, battery_discharge == 0])
 

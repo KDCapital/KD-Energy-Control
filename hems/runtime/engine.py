@@ -498,6 +498,30 @@ class HemsRuntime:
             return
         data.params.battery_target_kwh = round(target_kwh, 4)
         data.params.battery_target_index = start
+        # Begrens het laden tot de goedkoopste kwartieren die nodig zijn om het
+        # doel te halen. Zo kan een hoog target niet tegen 90-100 ct worden
+        # gevuld terwijl er goedkopere uren beschikbaar zijn.
+        stored_kwh = max(0.0, float(data.battery.soc_pct) / 100.0 * capacity)
+        needed_kwh = max(0.0, target_kwh - stored_kwh)
+        candidates = sorted(
+            (
+                (float(price.import_eur_kwh), slot)
+                for price, slot in zip(data.prices[:start], data.slots[:start], strict=False)
+            ),
+            key=lambda item: item[0],
+        )
+        max_charge_w = max(0.0, float(data.battery.max_charge_w))
+        remaining = needed_kwh
+        target_max_price = 0.0
+        for price, slot in candidates:
+            energy = max_charge_w * float(slot.duration_h) / 1000.0
+            if energy <= 0.0:
+                continue
+            target_max_price = price
+            remaining -= energy
+            if remaining <= 0.0:
+                break
+        data.params.battery_target_max_price_eur_kwh = max(0.0, target_max_price)
         local_start = window_slots[0].start.astimezone(self.tz)
         local_end = window_slots[-1].end.astimezone(self.tz)
         self._battery_target_info = {

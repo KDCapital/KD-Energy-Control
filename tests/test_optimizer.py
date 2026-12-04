@@ -287,6 +287,21 @@ def test_dynamic_target_is_reached_and_respects_max_charge_price() -> None:
     assert plan_limited.slots[67].soc_pct < 79.0
 
 
+def test_target_price_cap_blocks_expensive_grid_charge() -> None:
+    data = _build_case(battery=True, pv_scale=0.0, export_price=0.06)
+    data.params.battery_allow_grid_charge = True
+    data.params.battery_grid_charge_tax_ack = True
+    data.params.battery_target_kwh = 8.0
+    data.params.battery_target_index = 68
+    data.params.battery_target_penalty_eur_kwh = 0.5
+    data.params.battery_target_max_price_eur_kwh = 0.12
+    plan = optimize(data)
+    _assert_valid_plan(plan, data)
+    for slot, price in zip(plan.slots, data.prices, strict=True):
+        if price.import_eur_kwh > 0.12 + 1e-9:
+            assert slot.battery_charge_w == 0.0
+
+
 def test_max_self_consumption_never_exports_battery() -> None:
     data = _build_case(battery=True, pv_scale=0.0, export_price=0.50, strategy=StrategyName.MAX_SELF_CONSUMPTION)
     plan = optimize(data)

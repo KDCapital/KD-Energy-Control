@@ -10,6 +10,19 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.56.0] — 2026-12-04
+
+### Opgelost
+
+- **Dynamisch laaddoel laadde tegen vrijwel elke prijs.** De target-penalty was
+  0,50 €/kWh en domineerde daarmee de echte energieprijs en het
+  rendementsverlies; daardoor kon de accu vlak vóór een duur kwartier nog tegen
+  90-100 ct worden volgeladen. De penalty is nu een zachte 0,02 €/kWh.
+- **Targetladen is begrensd tot de goedkoopste kwartieren** die nodig zijn om
+  het doel te halen, rekening houdend met laadvermogen en kwartierduur. Zijn er
+  onvoldoende goedkope kwartieren, dan blijft het doel onvervuld en wordt het
+  verbruik in de dure periode geaccepteerd in plaats van duur ingekocht.
+
 ## [1.55.0] — 2026-12-04
 
 ### Gewijzigd

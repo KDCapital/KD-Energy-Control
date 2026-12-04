@@ -565,7 +565,8 @@ class OptimizationParams(DomainModel):
     battery_max_charge_price_eur_kwh: float = 0.0
     battery_target_kwh: float = 0.0
     battery_target_index: int | None = None
-    battery_target_penalty_eur_kwh: float = 0.5
+    battery_target_max_price_eur_kwh: float = 0.0
+    battery_target_penalty_eur_kwh: float = 0.02
     ev_enabled: bool = True
     ev_min_current_a: float = 6.0
     ev_max_current_a: float = 16.0
