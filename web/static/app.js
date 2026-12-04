@@ -1493,17 +1493,6 @@ function renderEreSummary(data) {
 
 function initEv() {
   $("#evRefreshBtn").addEventListener("click", () => loadSessions());
-  $("#mergeSessionsBtn")?.addEventListener("click", async () => {
-    if (!confirm("Gefragmenteerde laadsessies van dezelfde lader samenvoegen? Dit kan niet ongedaan worden gemaakt.")) return;
-    try {
-      const result = await api("ev/sessions/merge", {
-        method: "POST",
-        body: { max_gap_minutes: 10 },
-      });
-      toast(`${result.merged} sessie(s) samengevoegd.`, "ok", 5000);
-      await loadSessions();
-    } catch (error) { toast(error.message, "err"); }
-  });
   $("#ereSummaryRefresh")?.addEventListener("click", async () => { await loadEreSummary(true); renderSessions(); });
 }
 

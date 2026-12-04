@@ -10,6 +10,13 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.61.0] — 2026-12-04
+
+### Verwijderd
+
+- De tijdelijke **Sessies samenvoegen**-knop, het bijbehorende API-endpoint,
+  de merge-module en de test zijn na de eenmalige opschoning weer verwijderd.
+
 ## [1.60.0] — 2026-12-04
 
 ### Tijdelijk toegevoegd
