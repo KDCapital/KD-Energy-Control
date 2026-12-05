@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.75.0] — 2026-12-05
+
+### Toegevoegd
+
+- **Verwachte PV-opbrengst** als aparte lijn in het kleine en volledige
+  vermogensplan, met eigen legenda-item en kleur. De waarde komt uit
+  `pv_w` van het plan; bij geen PV-configuratie is de lijn vlak op 0.
+- De **zon**-legenda is ook in de volledige grafiek zichtbaar.
+
 ## [1.74.1] — 2026-12-05
 
 ### Opgelost
@@ -11,13 +20,6 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
   hybride omvormers** (Deye). De pagina filtert nu op zowel `battery` als
   `hybrid_inverter`, zodat ook thuisbatterijen zoals Marstek in de wizard
   verschijnen.
-
-## [1.74.1] — 2026-12-05
-
-### Opgelost
-
-- De **zon**-legenda ontbrak nog in de volledige vermogensgrafiek; de lijn was
-  wel getekend. Bij geen PV-forecast staat hij vlak op 0.
 
 ## [1.74.0] — 2026-12-05
 
@@ -30,14 +32,6 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - Het faseplafond in de setpointverdeler gebruikt nu dezelfde
   veiligheidsmarge als de DLB (`fuse_a − safety.fuse_margin_a`), zodat planner
   en veiligheidslaag niet met verschillende zekeringwaarden rekenen.
-
-## [1.74.0] — 2026-12-05
-
-### Toegevoegd
-
-- **Verwachte PV-opbrengst** als aparte lijn in het kleine en volledige
-  vermogensplan, met eigen legenda-item en kleur. De waarde komt uit
-  `pv_w` van het plan; bij geen PV-configuratie is de lijn vlak op 0.
 
 ## [1.73.0] — 2026-12-05
 
