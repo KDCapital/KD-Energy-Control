@@ -10,6 +10,16 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.63.0] — 2026-12-05
+
+### Gewijzigd
+
+- De Home Assistant App is nu **alleen zichtbaar voor HA-beheerders**
+  (`panel_admin: true`). Gewone HA-gebruikers kunnen de app niet openen en dus
+  geen instellingen wijzigen.
+- De losse toegangscode blijft alleen bestaan voor standalone/Docker. Voor de
+  HA-App is geen apart account nodig; Home Assistant regelt de toegang.
+
 ## [1.62.0] — 2026-12-04
 
 ### Opnieuw gebouwd
