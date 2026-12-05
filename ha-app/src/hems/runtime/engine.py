@@ -466,7 +466,7 @@ class HemsRuntime:
         # accu nog volgeladen worden. Kies alleen vensters waarvoor voldoende
         # laadtijd vóór de start beschikbaar is.
         lead_slots = (
-            int((max(0.0, max_kwh - stored_kwh) / max(0.1, max_charge_w * 0.9) * 4.0) + 0.999)
+            max(4, int((max(0.0, max_kwh - stored_kwh) / max(0.1, max_charge_w * 0.9) * 4.0) + 0.999))
             if max_charge_w > 0
             else count
         )

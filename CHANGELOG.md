@@ -10,6 +10,17 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.68.0] — 2026-12-05
+
+### Gewijzigd
+
+- Het dynamische laaddoel krijgt nu een minimale **laadtijd van één uur**
+  vóór de start van het dure venster. Een venster dat over één of twee
+  kwartieren begint wordt niet meer als doel gekozen.
+- De waarde van het laaddoel is verhoogd van 0,02 naar 0,10 €/kWh, zodat de
+  accu binnen de goedkope kwartieren daadwerkelijk wordt gevuld in plaats van
+  op een lage SOC te blijven. De prijsgrens tegen duur laden blijft actief.
+
 ## [1.67.0] — 2026-12-05
 
 ### Opgelost
