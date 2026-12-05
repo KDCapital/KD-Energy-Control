@@ -370,7 +370,20 @@ class HemsRuntime:
 
     def _horizon_slots(self, now: datetime) -> list[TimeSlot]:
         start = floor_to(now, 15)
-        count = max(4, int(self.config.optimizer.horizon_h * 4))
+        configured = max(4, int(self.config.optimizer.horizon_h * 4))
+        configured_end = start + timedelta(minutes=15 * configured)
+        known_end: datetime | None = None
+        for slot in self.prices.slots:
+            if slot.end <= start:
+                continue
+            source = getattr(slot.source, "value", slot.source)
+            if source != "fallback":
+                known_end = slot.end if known_end is None else max(known_end, slot.end)
+        # Plan niet verder dan de laatst gepubliceerde marktprijs. Zonder
+        # bekende prijzen (bijv. bij de allereerste start) blijft de ingestelde
+        # horizon als veilige bovengrens gelden.
+        end = configured_end if known_end is None else min(configured_end, known_end)
+        count = max(4, int((end - start).total_seconds() / 900.0))
         return [
             TimeSlot(start=start + timedelta(minutes=15 * index), end=start + timedelta(minutes=15 * (index + 1)))
             for index in range(count)

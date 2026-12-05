@@ -357,3 +357,28 @@ def test_safe_mode_blocks_all_adapter_writes() -> None:
     )
     assert result.ok is False
     assert "Veilige modus" in result.message
+
+
+def test_horizon_stops_at_last_known_price(tmp_path) -> None:
+    from hems.core.domain import PriceSeries, PriceSource
+
+    settings = Settings(data_dir=tmp_path, database_url=f"sqlite:///{tmp_path / 'horizon.db'}")
+    store = LedgerStore(Database(settings.resolved_database_url))
+    runtime = HemsRuntime(settings, DEFAULT_CONFIG.model_copy(deep=True), store)
+    start = floor_to(datetime.now(UTC), 15)
+    slots = []
+    for index in range(96):
+        slot_start = start + timedelta(minutes=15 * index)
+        slots.append(
+            PriceSlot(
+                start=slot_start,
+                end=slot_start + timedelta(minutes=15),
+                import_eur_kwh=0.20,
+                export_eur_kwh=0.05,
+                source=PriceSource.EPEXPRIJZEN if index < 8 else PriceSource.FALLBACK,
+            )
+        )
+    runtime.prices = PriceSeries(slots=slots)
+    horizon = runtime._horizon_slots(start)
+    assert len(horizon) == 8
+    assert horizon[-1].end == slots[7].end

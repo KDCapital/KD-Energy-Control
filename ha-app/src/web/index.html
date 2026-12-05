@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.69.0">
-  <script src="static/app.js?v=1.69.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.70.0">
+  <script src="static/app.js?v=1.70.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -753,6 +753,7 @@
                 <label><span>MIP-gap</span><input type="number" step="0.001" data-config="optimizer.mip_gap"></label>
                 <label class="check-line"><input type="checkbox" data-config="optimizer.use_milp"><span>MILP gebruiken (anders heuristiek)</span></label>
               </div>
+              <p class="form-note">De horizon is een maximum. De planner stopt bij de laatst bekende marktprijs; onbekende uren worden niet met terugvalprijzen volgepland.</p>
             </div>
 
             <div class="settings-group">
