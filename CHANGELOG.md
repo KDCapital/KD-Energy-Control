@@ -10,6 +10,15 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.66.0] — 2026-12-05
+
+### Gewijzigd
+
+- De Systeemstatus toont nu de **planner-modi** in plaats van de losse
+  batterijregel en het batterijplan: **Planner batterij**, **Planner EV** en
+  **Planner warmtepomp**, met het geplande vermogen en de planreden. De
+  batterijregeling blijft zichtbaar voor de controllerstatus.
+
 ## [1.65.0] — 2026-12-05
 
 ### Opgelost
