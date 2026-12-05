@@ -155,6 +155,7 @@ function applyRole() {
     if (button) { button.disabled = !admin; button.title = admin ? "" : "Alleen beheerders kunnen dit uitvoeren"; }
   });
   $$("#evModeButtons button").forEach((button) => { button.disabled = !admin; });
+  $$("#batteryManualModes button").forEach((button) => { button.disabled = !admin; });
   const vehicleSelect = $("#evVehicleSelect");
   if (vehicleSelect) vehicleSelect.disabled = !admin;
   $$("#diagDeyeActions button").forEach((button) => { button.disabled = !admin; });
@@ -494,6 +495,7 @@ function renderStatus(status) {
   $("#ledgerState").textContent = state.health?.database ? "database actief" : "databasefout";
   $("#ledgerState").className = state.health?.database ? "pos" : "neg";
   renderPlannerStatus(status);
+  renderBatteryManual();
   $("#overallStatus").textContent = status.warnings?.length ? "Aandacht" : "Gezond";
   $("#overallStatus").className = `status-pill ${status.warnings?.length ? "warn" : "ok"}`;
   $("#footerDb").textContent = `${adapters.length} adapter(s) · ${state.health?.mode || ""}`;
@@ -1298,6 +1300,19 @@ function acknowledgePlanWarnings() {
   renderPlanWarnings();
 }
 
+function renderBatteryManual() {
+  const mode = state.status?.battery_manual || "auto";
+  $$("#batteryManualModes [data-battery-manual]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.batteryManual === mode);
+  });
+  const label = { auto: "planner leidend", charge: "laden op max. vermogen", discharge: "ontladen op max. vermogen" }[mode] || mode;
+  const status = $("#batteryManualStatus");
+  if (status) {
+    status.textContent = mode === "auto" ? label : `${label} · actief`;
+    status.className = mode === "auto" ? "muted" : "warn";
+  }
+}
+
 function renderPlanSummary() {
   const plan = state.plan;
   const optimizer = state.optimizer;
@@ -1306,6 +1321,7 @@ function renderPlanSummary() {
   $("#planSolveTime").textContent = plan ? `${num(plan.solve_ms, 0)} ms` : "—";
   $("#planNext").textContent = optimizer?.next_run ? timeLabel(optimizer.next_run) : "—";
   renderPlanWarnings();
+  renderBatteryManual();
   const target = state.status?.battery_target;
   $("#planTarget").textContent = target
     ? `${num(target.target_soc_pct, 0)}% (${num(target.target_kwh, 1)} kWh) om ${target.start_label}`
@@ -1388,6 +1404,18 @@ function initPlanning() {
   };
   $("#runPlanBtn").addEventListener("click", run);
   $("#runPlanBtn2").addEventListener("click", run);
+  $$("#batteryManualModes [data-battery-manual]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const mode = button.dataset.batteryManual;
+      if (mode !== "auto" && !confirm(mode === "charge" ? "Accu geforceerd laden op maximaal vermogen? De planner wordt tijdelijk genegeerd." : "Accu geforceerd ontladen op maximaal vermogen? De planner wordt tijdelijk genegeerd.")) return;
+      try {
+        await api("battery/manual", { method: "POST", body: { mode } });
+        toast(mode === "auto" ? "Handmatige batterijmodus uit." : `Handmatige modus: ${mode === "charge" ? "laden" : "ontladen"}.`, "ok");
+        await loadStatus();
+        await loadPlan();
+      } catch (error) { toast(error.message, "err"); }
+    });
+  });
 }
 
 /* ------------------------------------------------------------------ */

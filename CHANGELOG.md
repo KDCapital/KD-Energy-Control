@@ -10,6 +10,16 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.69.0] — 2026-12-05
+
+### Toegevoegd
+
+- **Handmatige batterijmodi** op de planningspagina: **Auto**, **Laden (max.)**
+  en **Ontladen (max.)**. Ze overrulen tijdelijk de planner, gebruiken het
+  maximale laad-/ontlaadvermogen en stoppen automatisch op max.-SOC of
+  reserve-SOC. Alleen beheerders kunnen ze inschakelen; de veiligheidslaag
+  blijft actief. Na een herstart staat de modus weer op Auto.
+
 ## [1.68.0] — 2026-12-05
 
 ### Gewijzigd

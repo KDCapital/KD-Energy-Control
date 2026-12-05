@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.68.0">
-  <script src="static/app.js?v=1.68.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.69.0">
+  <script src="static/app.js?v=1.69.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -251,6 +251,15 @@
         <button class="strategy-card" data-strategy="max_self_consumption"><strong>Maximale zelfconsumptie</strong><span>Houdt eigen zon achter de meter; verlaagt teruglevering.</span></button>
         <button class="strategy-card" data-strategy="peak_guard"><strong>Piekbewaking</strong><span>Spreidt lasten en blijft onder de hoofdzekering.</span></button>
         <button class="strategy-card" data-strategy="comfort"><strong>Comfort</strong><span>Harde vertrektijd en temperatuurband; economie is ondergeschikt.</span></button>
+      </div>
+      <div class="battery-manual">
+        <div><p class="eyebrow">Handmatige batterijmodus</p><p class="form-note">Tijdelijk de planner overrulen. Stopt automatisch op de SOC-grenzen.</p></div>
+        <div class="segmented" id="batteryManualModes">
+          <button type="button" data-battery-manual="auto" class="active">Auto</button>
+          <button type="button" data-battery-manual="charge">Laden (max.)</button>
+          <button type="button" data-battery-manual="discharge">Ontladen (max.)</button>
+        </div>
+        <span class="muted" id="batteryManualStatus">—</span>
       </div>
       <div class="metric-row five">
         <div class="metric"><span>Verwachte kosten</span><strong id="planCost">—</strong></div>

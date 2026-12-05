@@ -793,3 +793,19 @@ canvas { width: 100%; display: block; }
 .role-chip.admin { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); background: var(--accent-soft); }
 .role-chip.viewer { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 35%, transparent); background: var(--amber-soft); }
 .secondary-btn.compact { padding: 5px 9px; font-size: 10.5px; }
+
+.battery-manual {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 14px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+.battery-manual > div:first-child { flex: 1 1 260px; }
+.battery-manual p { margin: 0; }
+.battery-manual .eyebrow { margin-bottom: 3px; font-size: 9px; }
+.battery-manual .form-note { font-size: 10.5px; }

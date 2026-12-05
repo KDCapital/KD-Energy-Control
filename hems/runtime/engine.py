@@ -117,6 +117,8 @@ class HemsRuntime:
         self._ev_phase_switch_at = 0.0
         self.battery_zero_export = BatteryZeroExportPolicy()
         self._zero_export_last = 0.0
+        self.manual_battery_mode = "auto"
+        self._manual_battery_task: asyncio.Task[Any] | None = None
         self._zero_export_task: asyncio.Task[Any] | None = None
         self._last_active_session_refresh = 0.0
         self.vehicle_soc = VehicleSocService()
@@ -167,6 +169,12 @@ class HemsRuntime:
         if self._tasks:
             await asyncio.gather(*self._tasks, return_exceptions=True)
         self._tasks.clear()
+        manual_task = self._manual_battery_task
+        self._manual_battery_task = None
+        if manual_task is not None:
+            manual_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await asyncio.gather(manual_task, return_exceptions=True)
         zero_task = self._zero_export_task
         self._zero_export_task = None
         if zero_task is not None:
@@ -999,6 +1007,86 @@ class HemsRuntime:
             )
             self._zero_export_task.add_done_callback(self._task_done)
 
+    async def set_battery_manual(self, mode: str) -> str:
+        if mode not in {"auto", "charge", "discharge"}:
+            raise ValueError("Onbekende handmatige batterijmodus")
+        self.manual_battery_mode = mode
+        task = self._manual_battery_task
+        self._manual_battery_task = None
+        if task is not None and not task.done() and task is not asyncio.current_task():
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await asyncio.gather(task, return_exceptions=True)
+        if mode == "auto":
+            # Laat de volgende planstap/het volgende kwartier weer leidend zijn.
+            asset = self.config.battery.asset_id
+            if Capability.SET_POWER in self._asset_capabilities(asset):
+                with contextlib.suppress(Exception):
+                    await self.adapters.apply(
+                        ControlCommand(
+                            asset_id=asset,
+                            action=CommandAction.SET_POWER,
+                            value=0.0,
+                            source=ControlSource.USER,
+                            reason="Handmatige batterijmodus uit",
+                        )
+                    )
+            return mode
+        if not self.config.battery.enabled:
+            raise ValueError("Batterij is niet ingeschakeld")
+        if Capability.SET_POWER not in self._asset_capabilities(self.config.battery.asset_id):
+            raise ValueError("Batterijbesturing is niet beschikbaar")
+        self._manual_battery_task = asyncio.create_task(
+            self._manual_battery_loop(), name="hems-manual-battery"
+        )
+        self._manual_battery_task.add_done_callback(self._task_done)
+        return mode
+
+    async def _manual_battery_loop(self) -> None:
+        while not self._stop.is_set() and self.manual_battery_mode != "auto":
+            try:
+                await self._manual_battery_step()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Handmatige batterijmodus fout")
+                self.warnings.append("Handmatige batterijmodus fout; zie logboek.")
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._stop.wait(), timeout=5.0)
+
+    async def _manual_battery_step(self) -> None:
+        mode = self.manual_battery_mode
+        if mode == "auto" or self.settings.safe_mode or self.config.optimizer.dry_run:
+            return
+        battery = self.house.battery
+        if battery is None or not battery.online:
+            return
+        if self.safety_status.dlb_active:
+            return
+        cfg = self.config.battery
+        soc = float(battery.soc_pct)
+        if mode == "charge" and soc >= float(cfg.max_soc_pct) - 0.5:
+            await self.set_battery_manual("auto")
+            self.warnings.append("Handmatig laden gestopt: max. SOC bereikt.")
+            return
+        if mode == "discharge" and soc <= max(float(cfg.reserve_soc_pct), float(cfg.min_soc_pct)) + 0.5:
+            await self.set_battery_manual("auto")
+            self.warnings.append("Handmatig ontladen gestopt: reserve-SOC bereikt.")
+            return
+        target = float(cfg.max_charge_w) if mode == "charge" else -float(cfg.max_discharge_w)
+        now = datetime.now(UTC)
+        command = ControlCommand(
+            asset_id=cfg.asset_id,
+            action=CommandAction.SET_POWER,
+            value=round(target, 1),
+            source=ControlSource.USER,
+            reason="Handmatig laden" if mode == "charge" else "Handmatig ontladen",
+            payload={"allow_grid_charge": mode == "charge"},
+            created_at=now,
+            valid_until=now + timedelta(seconds=15),
+        )
+        await self.adapters.apply(command)
+
     async def _zero_export_loop(self) -> None:
         while not self._stop.is_set():
             if not self._zero_export_applicable():
@@ -1018,6 +1106,8 @@ class HemsRuntime:
     async def _zero_export_step(self) -> None:
         cfg = self.config.battery
         if not cfg.zero_export_enabled or self.config.optimizer.dry_run:
+            return
+        if self.manual_battery_mode != "auto":
             return
         if not cfg.enabled or Capability.SET_POWER not in self._asset_capabilities(cfg.asset_id):
             return
@@ -1389,6 +1479,7 @@ class HemsRuntime:
             mode=self.mode,
             demo=self.demo,
             safe_mode=self.settings.safe_mode,
+            battery_manual=self.manual_battery_mode,
             strategy=self.config.optimizer.strategy,
             house=self.house,
             optimizer=self.optimizer_status,

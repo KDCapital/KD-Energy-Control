@@ -873,6 +873,7 @@ class RuntimeStatus(DomainModel):
     mode: Literal["live", "dry_run", "simulation"] = "dry_run"
     demo: bool = False
     safe_mode: bool = False
+    battery_manual: str = "auto"
     strategy: StrategyName = StrategyName.COST_MINIMIZATION
     house: HouseState = Field(default_factory=HouseState)
     optimizer: OptimizerStatus = Field(default_factory=OptimizerStatus)

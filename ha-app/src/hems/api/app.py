@@ -108,6 +108,10 @@ class EvModeRequest(BaseModel):
     mode: Literal["off", "pv", "min_pv", "fast", "smart"]
 
 
+class BatteryManualRequest(BaseModel):
+    mode: Literal["auto", "charge", "discharge"]
+
+
 class VehicleSelectionRequest(BaseModel):
     vehicle_id: str
 
@@ -718,6 +722,15 @@ def create_app(
         await runtime.apply_config(config)
         store.audit("ui", "vehicles_updated", {"count": len(body.vehicles)})
         return {"ok": True, "vehicles": [_model(vehicle) for vehicle in config.ev.vehicles], "active_vehicle": config.ev.active_vehicle}
+
+    @app.post("/api/battery/manual")
+    async def battery_manual(body: BatteryManualRequest) -> dict[str, Any]:
+        try:
+            mode = await runtime.set_battery_manual(body.mode)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        store.audit("ui", "battery_manual_mode", {"mode": mode})
+        return {"ok": True, "mode": mode}
 
     @app.put("/api/ev/mode")
     async def set_ev_mode(body: EvModeRequest) -> dict[str, Any]:
