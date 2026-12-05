@@ -3,6 +3,32 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.73.0] — 2026-12-05
+
+### Toegevoegd
+
+- **Marstek Venus-plugin** voor de lokale Open API (UDP) en Modbus TCP/RTU.
+  Leest SOC, vermogen, capaciteit, temperatuur en energietellers en kan de accu
+  via Passive/forced mode aansturen. De Venus E 3.0 is het referentiemodel; de
+  plugin heeft defaults voor de hele Venus-familie.
+- **Meerdere batterijen** als één batterijgroep: `battery.asset_ids`,
+  geaggregeerde `BatteryState`, setpointverdeling over de units en een
+  dead-man die alle units release't.
+- **Fase per batterij** (`AssetConfig.phase`): de veiligheidslus en de
+  zero-export grijpen per fase in; een enkelfase-unit op L1 wordt niet langer
+  als drie fasen behandeld.
+- **Netregelingkeuze** `battery.grid_control`: `hems` (standaard),
+  `marstek_ct` of `hybrid`, met `on_control_loss` voor de veilige terugval.
+- Marstek-velden in de setupwizard: fase, batterijspecificaties, besturing en
+  netregeling.
+
+### Gewijzigd
+
+- De veiligheidslus rekent batterijcorrecties per unit en per fase in plaats
+  van met één batterij en `phases × 230 V`.
+- De zero-exportregelaar kan bij meerdere units per fase bijsturen.
+- De dead-man stuurt alle batterij-assets in de groep naar 0 W.
+
 ## [1.54.2] — 2026-12-03
 
 ### Gewijzigd

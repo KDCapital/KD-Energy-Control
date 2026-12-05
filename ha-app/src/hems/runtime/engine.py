@@ -28,6 +28,7 @@ from ..core.domain import (
     BatteryState,
     Capability,
     CommandAction,
+    CommandResult,
     ControlCommand,
     ControlSource,
     EvState,
@@ -51,6 +52,7 @@ from ..core.pricing.engine import PriceService, TariffEngine
 from ..core.pricing.providers import MarketPrice
 from ..core.timeutil import DEFAULT_TZ, UTC, ensure_utc, floor_to, slot_grid
 from ..plugins.discovery import DiscoveryManager
+from .battery_group import BatteryGroupController, aggregate_battery_state, split_power
 from .battery_zero_export import BatteryZeroExportPolicy
 from .deadman import DeadmanSwitch
 from .ev_control import EvDecision, EvLoadpointPolicy, desired_phases
@@ -71,6 +73,7 @@ class HemsRuntime:
         self.tz = ZoneInfo(config.site.timezone or DEFAULT_TZ.key)
         self.adapters = AdapterManager(config)
         self.adapters.set_safe_mode(settings.safe_mode)
+        self.battery_group = BatteryGroupController(config, self.adapters)
         self.discovery = DiscoveryManager()
         self.discovered_at: datetime | None = None
         self.price_service = PriceService(config, self.tz)
@@ -119,6 +122,7 @@ class HemsRuntime:
         self._ev_phase_switch_at = 0.0
         self.battery_zero_export = BatteryZeroExportPolicy()
         self._zero_export_last = 0.0
+        self._zero_export_phase_last: dict[int, float] = {}
         self.manual_battery_mode = "auto"
         self._manual_battery_task: asyncio.Task[Any] | None = None
         self._zero_export_task: asyncio.Task[Any] | None = None
@@ -259,26 +263,7 @@ class HemsRuntime:
         )
 
     def _battery_state(self, states: list[AssetState]) -> BatteryState | None:
-        if not self.config.battery.enabled:
-            return None
-        state = next((item for item in states if item.asset_id == self.config.battery.asset_id), None)
-        if state is None:
-            state = next((item for item in states if item.kind is AssetKind.BATTERY), None)
-        if state is None:
-            return None
-        return BatteryState(
-            asset_id=state.asset_id,
-            soc_pct=state.soc_pct if state.soc_pct is not None else 50.0,
-            capacity_kwh=self.config.battery.capacity_kwh,
-            power_w=state.power_w,
-            temperature_c=state.temperature_c,
-            online=state.online,
-            reserve_soc_pct=self.config.battery.reserve_soc_pct,
-            max_charge_w=self.config.battery.max_charge_w,
-            max_discharge_w=self.config.battery.max_discharge_w,
-            efficiency=self.config.battery.efficiency,
-            cycles_total=float(state.extra.get("cycles_total", 0.0)),
-        )
+        return aggregate_battery_state(self.config, states)
 
     def _ev_state(self, states: list[AssetState], now: datetime) -> EvState | None:
         if not self.config.ev.enabled:
@@ -962,13 +947,68 @@ class HemsRuntime:
                 force=force,
             ):
                 continue
-            result = await self.adapters.apply(command)
+            result = await self._apply_control(command)
             try:
                 self.store.log_command(command, result)
             except Exception:
                 logger.debug("Commando loggen mislukt", exc_info=True)
             if not result.ok:
                 self.warnings.append(f"Commando {command.action.value} op {command.asset_id}: {result.message}")
+
+    def _is_battery_group_command(self, command: ControlCommand) -> bool:
+        """Alleen planner-/gebruikerscommando's voor de groep, niet de DLB."""
+        if command.action is not CommandAction.SET_POWER:
+            return False
+        if command.source is ControlSource.SAFETY:
+            return False
+        if command.asset_id != self.config.battery.asset_id:
+            return False
+        asset = self.config.asset(command.asset_id)
+        return (
+            asset is not None
+            and asset.kind is AssetKind.BATTERY
+            and len(self.battery_group.asset_ids) > 1
+        )
+
+    async def _apply_control(self, command: ControlCommand) -> CommandResult:
+        """Pas een commando toe; batterijgroepen worden eerst verdeeld."""
+        if not self._is_battery_group_command(command):
+            return await self.adapters.apply(command)
+        value = float(command.value or 0.0)
+        if command.mode == "self_consumption" or abs(value) < 0.1:
+            results = await self.battery_group.release(
+                source=command.source,
+                reason=command.reason or "batterijgroep 0 W",
+                mode=command.mode,
+            )
+        else:
+            results = await self.battery_group.apply_power(
+                value,
+                states=self.house.assets,
+                valid_until=command.valid_until,
+                source=command.source,
+                reason=command.reason,
+                mode=command.mode,
+                payload=command.payload,
+            )
+        if not results:
+            return CommandResult(
+                asset_id=command.asset_id,
+                command_id=command.command_id or "battery-group",
+                ok=False,
+                message="Geen online batterij met SET_POWER in de groep",
+            )
+        failed = [result.message for result in results if not result.ok]
+        return CommandResult(
+            asset_id=command.asset_id,
+            command_id=command.command_id or "battery-group",
+            ok=any(result.ok for result in results),
+            applied=any(result.applied for result in results),
+            message=(
+                f"Groep: {sum(1 for result in results if result.ok)}/{len(results)} units ok"
+                + (f"; {failed[0]}" if failed else "")
+            ),
+        )
 
     # -- lussen ---------------------------------------------------------------
 
@@ -990,6 +1030,8 @@ class HemsRuntime:
     def _zero_export_applicable(self) -> bool:
         cfg = self.config.battery
         if not cfg.zero_export_enabled or not cfg.enabled:
+            return False
+        if cfg.grid_control != "hems":
             return False
         asset = self.config.asset(cfg.asset_id)
         adapter = (
@@ -1037,7 +1079,7 @@ class HemsRuntime:
             asset = self.config.battery.asset_id
             if Capability.SET_POWER in self._asset_capabilities(asset):
                 with contextlib.suppress(Exception):
-                    await self.adapters.apply(
+                    await self._apply_control(
                         ControlCommand(
                             asset_id=asset,
                             action=CommandAction.SET_POWER,
@@ -1100,7 +1142,7 @@ class HemsRuntime:
             created_at=now,
             valid_until=now + timedelta(seconds=15),
         )
-        await self.adapters.apply(command)
+        await self._apply_control(command)
 
     async def _zero_export_loop(self) -> None:
         while not self._stop.is_set():
@@ -1117,6 +1159,86 @@ class HemsRuntime:
             elapsed = time.monotonic() - started
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._stop.wait(), timeout=max(0.5, interval - elapsed))
+
+    @staticmethod
+    def _meter_phase_power(meter: Any) -> dict[int, float]:
+        """Fasevermogen uit de P1-meting; fallback via stroom maal spanning."""
+        extra = getattr(meter, "extra", None) or {}
+        values: dict[int, float] = {}
+        for phase in (1, 2, 3):
+            raw = extra.get(f"power_l{phase}_w")
+            if raw is not None:
+                with contextlib.suppress(TypeError, ValueError):
+                    values[phase] = float(raw)
+        if values:
+            return values
+        total = float(getattr(meter, "net_power_w", 0.0) or 0.0)
+        sign = 1.0 if total >= 0 else -1.0
+        currents = meter.per_phase_current() if hasattr(meter, "per_phase_current") else []
+        for index, current in enumerate(currents, start=1):
+            voltage = float(getattr(meter, f"voltage_l{index}_v", 230.0) or 230.0)
+            values[index] = sign * abs(float(current)) * voltage
+        return values
+
+    async def _zero_export_phase_step(
+        self,
+        cfg: Any,
+        slot: Any,
+        plan_power_w: float,
+    ) -> bool:
+        """Per-fase zero-export voor meerdere units op verschillende fasen."""
+        units = self.battery_group.units(self.house.assets)
+        phased = [unit for unit in units if unit.phase in (1, 2, 3)]
+        if not phased:
+            return False
+        phase_power = self._meter_phase_power(self.house.meter)
+        if not phase_power:
+            return False
+        total_weight = sum(
+            max(unit.max_charge_w, unit.max_discharge_w) for unit in phased
+        ) or 1.0
+        targets: dict[str, float] = {}
+        for phase in (1, 2, 3):
+            phase_units = [unit for unit in phased if unit.phase == phase]
+            if not phase_units:
+                continue
+            weight = (
+                sum(max(unit.max_charge_w, unit.max_discharge_w) for unit in phase_units)
+                / total_weight
+            )
+            plan_phase = float(plan_power_w) * weight
+            net = float(phase_power.get(phase, 0.0))
+            target = plan_phase - net * float(cfg.zero_export_gain)
+            max_charge = sum(unit.max_charge_w for unit in phase_units if unit.online)
+            max_discharge = sum(unit.max_discharge_w for unit in phase_units if unit.online)
+            target = max(-max_discharge, min(max_charge, target))
+            soc_weight = sum(unit.capacity_kwh for unit in phase_units) or 1.0
+            soc = sum(unit.soc_pct * unit.capacity_kwh for unit in phase_units) / soc_weight
+            if target > 0 and soc >= float(cfg.max_soc_pct) - 0.5:
+                target = 0.0
+            if target < 0 and soc <= max(float(cfg.min_soc_pct), float(cfg.reserve_soc_pct)) + 0.5:
+                target = 0.0
+            if abs(target) < float(cfg.zero_export_deadband_w):
+                target = 0.0
+            if abs(target - self._zero_export_phase_last.get(phase, 0.0)) < 25.0:
+                continue
+            split = split_power(self.config, phase_units, target)
+            if split:
+                targets.update(split)
+                self._zero_export_phase_last[phase] = target
+        if not targets:
+            return True
+        now = datetime.now(UTC)
+        results = await self.battery_group.apply_targets(
+            targets,
+            valid_until=now + timedelta(seconds=max(10.0, 3.0 * float(cfg.zero_export_interval_s))),
+            source=ControlSource.OPTIMIZER,
+            reason="Zero-export per fase",
+        )
+        if any(result.ok for result in results):
+            return True
+        self.warnings.append("Zero-export per fase mislukt")
+        return True
 
     async def _zero_export_step(self) -> None:
         cfg = self.config.battery
@@ -1138,6 +1260,17 @@ class HemsRuntime:
         slot = self._slot_at(self.plan, datetime.now(UTC)) if self.plan is not None else None
         if slot is None:
             return
+        plan_power = float(slot.battery_charge_w) - float(slot.battery_discharge_w)
+        if (
+            len(self.battery_group.asset_ids) > 1
+            and self.house.meter is not None
+            and int(self.house.meter.phases) > 1
+            and float(slot.grid_export_w) <= 50.0
+            and float(slot.battery_charge_w) <= 50.0
+        ):
+            handled = await self._zero_export_phase_step(cfg, slot, plan_power)
+            if handled:
+                return
         decision = self.battery_zero_export.decide(
             enabled=True,
             net_power_w=float(self.house.meter.net_power_w),
@@ -1167,7 +1300,7 @@ class HemsRuntime:
             created_at=now,
             valid_until=now + timedelta(seconds=max(10.0, 3.0 * cfg.zero_export_interval_s)),
         )
-        result = await self.adapters.apply(command)
+        result = await self._apply_control(command)
         with contextlib.suppress(Exception):
             self.store.log_command(command, result)
         if result.ok:
@@ -1528,6 +1661,7 @@ class HemsRuntime:
         new_assets = [(asset.id, asset.adapter, asset.kind) for asset in config.assets]
         restart = old_adapters != new_adapters or old_assets != new_assets
         self.config = config
+        self.battery_group.config = config
         self.tz = ZoneInfo(config.site.timezone or DEFAULT_TZ.key)
         self.price_service = PriceService(config, self.tz)
         self.forecast_service = ForecastService(config, self.store)

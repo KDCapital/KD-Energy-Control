@@ -2646,7 +2646,7 @@ function renderDeviceWizard() {
   const model = $("#deviceModel");
   if (model) {
     const models = setup.plugin?.models || [];
-    model.innerHTML = models.map((item) => `<option value="${esc(item.id)}" ${item.id === setup.model ? "selected" : ""}>${esc(item.name || item.model || item.id)}${item.verified === false ? " (experimenteel)" : ""}</option>`).join("");
+    model.innerHTML = models.map((item) => `<option value="${esc(item.id)}" ${item.id === setup.model ? "selected" : ""}>${esc(item.name || item.label || item.model || item.id)}${item.verified === false ? " (experimenteel)" : ""}</option>`).join("");
     if (!setup.model && models.length) setup.model = models[0].id;
   }
   const modelNote = $("#deviceModelNote");
@@ -2674,8 +2674,10 @@ function renderDeviceConnection() {
   const isRaedian = plugin.id === "raedian";
   const isAlfen = plugin.id === "alfen";
   const isDeye = plugin.id === "deye";
+  const isMarstek = plugin.id === "marstek";
+  const isMarstekRtu = isMarstek && setup.transport === "modbus_rtu";
   const isSolarman = isDeye && setup.transport === "solarman_v5";
-  const isSerial = isRaedian && setup.transport === "rs485";
+  const isSerial = (isRaedian && setup.transport === "rs485") || isMarstekRtu;
   const transportOptions = transports.map((item) => `<option value="${esc(item.id)}" ${item.id === setup.transport ? "selected" : ""}>${esc(item.label || item.id)}</option>`).join("");
   const port = setup.values.port || (transports.find((item) => item.id === setup.transport)?.default_port ?? 502);
   container.innerHTML = `
@@ -2683,23 +2685,45 @@ function renderDeviceConnection() {
     ${transports.length ? `<label><span>Verbinding</span><select id="deviceTransport">${transportOptions}</select></label>` : ""}
     ${!isSerial ? `<label><span>Poort</span><input type="number" id="devicePort" value="${esc(port)}"></label>` : ""}
     ${isSerial ? `<label><span>Seriële poort</span><input type="text" id="deviceSerialPort" value="${esc(setup.values.device || "/dev/ttyUSB0")}" placeholder="/dev/ttyUSB0"></label><label><span>Baudrate</span><input type="number" id="deviceBaudrate" value="${esc(setup.values.baudrate || 9600)}"></label>` : ""}
-    ${(isRaedian || isAlfen || isDeye) ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>` : ""}
+    ${(isRaedian || isAlfen || isDeye || isMarstek) ? `<label><span>Unit ID</span><input type="number" id="deviceUnit" value="${esc(setup.values.unit_id || 1)}"></label>` : ""}
     ${isRaedian ? `<label class="check-line"><input type="checkbox" id="deviceRaedianMid" ${setup.values.mid_meter !== false ? "checked" : ""}><span>MID-gecertificeerde meter (0x801E)</span></label>` : ""}
     ${isHomeWizard ? `<label><span>API-versie</span><select id="deviceApiVersion"><option value="1" ${setup.values.api_version === "1" ? "selected" : ""}>v1 · lokaal, geen token</option><option value="2" ${setup.values.api_version !== "1" ? "selected" : ""}>v2 · HTTPS + token</option></select></label>
     <label><span>API-token (v2)</span><input type="password" id="deviceToken" value="${esc(setup.values.token || "")}"></label>` : ""}
-    ${isDeye ? `
+    ${(isDeye || isMarstek) ? `
       ${isSolarman ? `<label><span>Solarman loggerserie</span><input type="number" id="deviceLoggerSerial" value="${esc(setup.values.logger_serial || 0)}" placeholder="Staat op de dongle"></label>` : ""}
       <div class="device-deye-specs">
-        <label><span>Batterijcapaciteit (kWh)</span><input type="number" step="0.1" id="deviceBatteryKwh" value="${esc(setup.values.battery_capacity_kwh ?? "")}" placeholder="Bijv. 10"></label>
-        <label><span>Max. laadvermogen (W)</span><input type="number" step="100" id="deviceBatteryChargeW" value="${esc(setup.values.battery_max_charge_w ?? "")}" placeholder="Bijv. 5000"></label>
-        <label><span>Max. ontlaadvermogen (W)</span><input type="number" step="100" id="deviceBatteryDischargeW" value="${esc(setup.values.battery_max_discharge_w ?? "")}" placeholder="Bijv. 5000"></label>
+        <label><span>Batterijcapaciteit (kWh)</span><input type="number" step="0.1" id="deviceBatteryKwh" value="${esc(setup.values.battery_capacity_kwh ?? "")}" placeholder="Bijv. 5.12"></label>
+        <label><span>Max. laadvermogen (W)</span><input type="number" step="100" id="deviceBatteryChargeW" value="${esc(setup.values.battery_max_charge_w ?? "")}" placeholder="Bijv. 2500"></label>
+        <label><span>Max. ontlaadvermogen (W)</span><input type="number" step="100" id="deviceBatteryDischargeW" value="${esc(setup.values.battery_max_discharge_w ?? "")}" placeholder="Bijv. 2500"></label>
         <label><span>Min. SOC (%)</span><input type="number" step="1" id="deviceBatteryMinSoc" value="${esc(setup.values.battery_min_soc_pct ?? "")}" placeholder="Bijv. 10"></label>
         <label><span>Max. SOC (%)</span><input type="number" step="1" id="deviceBatteryMaxSoc" value="${esc(setup.values.battery_max_soc_pct ?? "")}" placeholder="Bijv. 100"></label>
         <label><span>Reserve-SOC (%)</span><input type="number" step="1" id="deviceBatteryReserveSoc" value="${esc(setup.values.battery_reserve_soc_pct ?? "")}" placeholder="Bijv. 10"></label>
+        <label><span>Fase (1/2/3)</span><select id="devicePhase">
+          <option value="0" ${!setup.values.phase ? "selected" : ""}>Onbekend / symmetrisch</option>
+          <option value="1" ${Number(setup.values.phase) === 1 ? "selected" : ""}>L1</option>
+          <option value="2" ${Number(setup.values.phase) === 2 ? "selected" : ""}>L2</option>
+          <option value="3" ${Number(setup.values.phase) === 3 ? "selected" : ""}>L3</option>
+        </select></label>
       </div>
+      ${isDeye ? `
       <label class="check-line"><input type="checkbox" id="deviceDeyeCt" ${setup.values.ct_as_grid_meter ? "checked" : ""}><span>Deye-CT als netmeter (alleen als de CT op de hoofdvoeding zit)</span></label>
       <label class="check-line"><input type="checkbox" id="deviceDeyeControl" ${setup.values.control_enabled ? "checked" : ""}><span>Batterijbesturing via Remote Mode (standaard uit)</span></label>
       <p class="muted small">Verwijder de WiFi-dongle wanneer je de bekabelde Modbus TCP-route gebruikt. Bij Solarman V5 is de dongle de transportlaag; zet dan de cloud uit.</p>
+      ` : ""}
+      ${isMarstek ? `
+      <label><span>Netaansluiting regelen</span><select id="deviceGridControl">
+        <option value="hems" ${setup.values.grid_control !== "marstek_ct" && setup.values.grid_control !== "hybrid" ? "selected" : ""}>HEMS-P1 (aanbevolen)</option>
+        <option value="marstek_ct" ${setup.values.grid_control === "marstek_ct" ? "selected" : ""}>Marstek-CT (alleen lezen/terugval)</option>
+        <option value="hybrid" ${setup.values.grid_control === "hybrid" ? "selected" : ""}>Hybride (experimenteel)</option>
+      </select></label>
+      <label><span>Terugval bij wegvallen HEMS</span><select id="deviceOnControlLoss">
+        <option value="idle" ${setup.values.on_control_loss !== "auto_ct" && setup.values.on_control_loss !== "last_setpoint" ? "selected" : ""}>0 W / passief (veilig)</option>
+        <option value="auto_ct" ${setup.values.on_control_loss === "auto_ct" ? "selected" : ""}>Auto / Marstek-CT</option>
+        <option value="last_setpoint" ${setup.values.on_control_loss === "last_setpoint" ? "selected" : ""}>Laatste setpoint (Modbus)</option>
+      </select></label>
+      <label class="check-line"><input type="checkbox" id="deviceMarstekControl" ${setup.values.control_enabled ? "checked" : ""}><span>Batterijbesturing via HEMS (aanbevolen)</span></label>
+      <p class="muted small">De HEMS-P1-lus is leidend; de interne Marstek-CT is optioneel. Eén adapter per fysieke unit; voeg elke unit apart toe.</p>
+      ` : ""}
     ` : ""}
   `;
   $("#deviceTransport")?.addEventListener("change", () => {
@@ -2729,7 +2753,7 @@ function pluginSetupOptions(setup, values, includeSecrets = false) {
   }
   if (values.device_id) options.device_id = values.device_id;
   if (values.discovered) Object.assign(options, values.discovered);
-  return { ...options, ...deyeSetupOptions(setup, values) };
+  return { ...options, ...deyeSetupOptions(setup, values), ...marstekSetupOptions(setup, values) };
 }
 
 function renderPreviewResult(result) {
@@ -2875,6 +2899,19 @@ function collectDeviceConnection() {
     setup.values.battery_min_soc_pct = optionalDeviceNumber("#deviceBatteryMinSoc");
     setup.values.battery_max_soc_pct = optionalDeviceNumber("#deviceBatteryMaxSoc");
     setup.values.battery_reserve_soc_pct = optionalDeviceNumber("#deviceBatteryReserveSoc");
+    setup.values.phase = Number($("#devicePhase")?.value || 0);
+  }
+  if (setup.plugin?.id === "marstek") {
+    setup.values.phase = Number($("#devicePhase")?.value || 0);
+    setup.values.control_enabled = Boolean($("#deviceMarstekControl")?.checked);
+    setup.values.grid_control = $("#deviceGridControl")?.value || "hems";
+    setup.values.on_control_loss = $("#deviceOnControlLoss")?.value || "idle";
+    setup.values.battery_capacity_kwh = optionalDeviceNumber("#deviceBatteryKwh");
+    setup.values.battery_max_charge_w = optionalDeviceNumber("#deviceBatteryChargeW");
+    setup.values.battery_max_discharge_w = optionalDeviceNumber("#deviceBatteryDischargeW");
+    setup.values.battery_min_soc_pct = optionalDeviceNumber("#deviceBatteryMinSoc");
+    setup.values.battery_max_soc_pct = optionalDeviceNumber("#deviceBatteryMaxSoc");
+    setup.values.battery_reserve_soc_pct = optionalDeviceNumber("#deviceBatteryReserveSoc");
   }
   (setup.plugin?.setup?.fields || []).forEach((field) => {
     const input = $(`#deviceField-${field.key}`);
@@ -2904,6 +2941,26 @@ function deyeSetupOptions(setup, values) {
     control_enabled: Boolean(values.control_enabled),
     watchdog_s: 120,
     interval_s: 5,
+  };
+}
+
+function marstekSetupOptions(setup, values) {
+  if (setup.plugin?.id !== "marstek") return {};
+  return {
+    model: setup.model || "auto",
+    phase: Number(values.phase || 0),
+    control_enabled: values.control_enabled !== false,
+    grid_control: values.grid_control || "hems",
+    on_control_loss: values.on_control_loss || "idle",
+    battery_capacity_kwh: values.battery_capacity_kwh,
+    battery_max_charge_w: values.battery_max_charge_w,
+    battery_max_discharge_w: values.battery_max_discharge_w,
+    battery_min_soc_pct: values.battery_min_soc_pct,
+    battery_max_soc_pct: values.battery_max_soc_pct,
+    battery_reserve_soc_pct: values.battery_reserve_soc_pct,
+    generation: "auto",
+    poll_interval_s: 15,
+    request_gap_s: 2.5,
   };
 }
 
@@ -2944,7 +3001,7 @@ function renderDeviceReview() {
   container.innerHTML = `
     <div><span>Type</span><strong>${esc(category?.label || "—")}</strong></div>
     <div><span>Merk</span><strong>${esc(plugin?.name || "—")}</strong></div>
-    <div><span>Model</span><strong>${esc(plugin?.setup?.skip_model ? "automatisch (via HA)" : (model?.name || model?.model || "—"))}</strong></div>
+    <div><span>Model</span><strong>${esc(plugin?.setup?.skip_model ? "automatisch (via HA)" : (model?.name || model?.label || model?.model || "—"))}</strong></div>
     <div><span>Verbinding</span><strong>${esc(discover ? "Home Assistant" : (setup.transport || "—"))}</strong></div>
     ${discover
       ? `<div><span>HA-URL</span><strong>${esc(setup.values.url || "—")}</strong></div>
@@ -2956,6 +3013,12 @@ function renderDeviceReview() {
       <div><span>Batterij</span><strong>${setup.values.battery_capacity_kwh ? `${esc(setup.values.battery_capacity_kwh)} kWh` : "—"}</strong></div>
       <div><span>Netmeter</span><strong>${setup.values.ct_as_grid_meter ? "Deye CT" : "P1"}</strong></div>
       <div><span>Besturing</span><strong>${setup.values.control_enabled ? "Remote Mode (beperkt)" : "Alleen lezen"}</strong></div>
+    ` : ""}
+    ${plugin?.id === "marstek" ? `
+      <div><span>Batterij</span><strong>${setup.values.battery_capacity_kwh ? `${esc(setup.values.battery_capacity_kwh)} kWh` : "automatisch"}</strong></div>
+      <div><span>Fase</span><strong>${setup.values.phase ? `L${esc(setup.values.phase)}` : "onbekend"}</strong></div>
+      <div><span>Netregeling</span><strong>${setup.values.grid_control === "marstek_ct" ? "Marstek-CT" : setup.values.grid_control === "hybrid" ? "Hybride" : "HEMS-P1"}</strong></div>
+      <div><span>Besturing</span><strong>${setup.values.control_enabled !== false ? "HEMS setpoints" : "Alleen lezen"}</strong></div>
     ` : ""}
     ${nameBlock}
   `;
@@ -3048,6 +3111,21 @@ async function selectDevicePlugin(plugin) {
       battery_min_soc_pct: "",
       battery_max_soc_pct: "",
       battery_reserve_soc_pct: "",
+      phase: 0,
+    } : {}),
+    ...(plugin.id === "marstek" ? {
+      unit_id: 1,
+      baudrate: 115200,
+      phase: 0,
+      control_enabled: true,
+      grid_control: "hems",
+      on_control_loss: "idle",
+      battery_capacity_kwh: "",
+      battery_max_charge_w: "",
+      battery_max_discharge_w: "",
+      battery_min_soc_pct: "",
+      battery_max_soc_pct: "",
+      battery_reserve_soc_pct: "",
     } : {}),
   };
   state.setup.step = state.setup.skipModel ? "connection" : "model";
@@ -3065,7 +3143,9 @@ async function openDeviceEdit(adapterId) {
     const models = plugin.models || [];
     const model = adapter.type === "deye"
       ? (options.profile || "auto")
-      : (models[0]?.id || "");
+      : adapter.type === "marstek"
+        ? (options.model || "auto")
+        : (models[0]?.id || "");
     const transports = plugin.transports || [];
     const transport = adapter.type === "homewizard_p1"
       ? (options.api_version === "1" ? "v1" : "v2")
@@ -3119,6 +3199,20 @@ async function openDeviceEdit(adapterId) {
         logger_serial: options.logger_serial || 0,
         ct_as_grid_meter: Boolean(options.ct_as_grid_meter),
         control_enabled: Boolean(options.control_enabled),
+        battery_capacity_kwh: options.battery_capacity_kwh ?? "",
+        battery_max_charge_w: options.battery_max_charge_w ?? "",
+        battery_max_discharge_w: options.battery_max_discharge_w ?? "",
+        battery_min_soc_pct: options.battery_min_soc_pct ?? "",
+        battery_max_soc_pct: options.battery_max_soc_pct ?? "",
+        battery_reserve_soc_pct: options.battery_reserve_soc_pct ?? "",
+        phase: options.phase ?? 0,
+      } : {}),
+      ...(adapter.type === "marstek" ? {
+        baudrate: options.baudrate || 115200,
+        phase: options.phase ?? 0,
+        control_enabled: options.control_enabled !== false,
+        grid_control: options.grid_control || "hems",
+        on_control_loss: options.on_control_loss || "idle",
         battery_capacity_kwh: options.battery_capacity_kwh ?? "",
         battery_max_charge_w: options.battery_max_charge_w ?? "",
         battery_max_discharge_w: options.battery_max_discharge_w ?? "",

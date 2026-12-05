@@ -136,6 +136,47 @@ De plugin schrijft geen TOU- of configuratieregisters. Netladen is opt-in via
 zelf netladen toestaan (register 130) en voldoende netlaadstroom (128) hebben.
 Zie [`PLUGINS.md`](PLUGINS.md) voor de transport- en WiFi-loggerkeuze.
 
+### Marstek-adapter
+
+```json
+{
+  "id": "marstek_192_168_1_60",
+  "type": "marstek",
+  "enabled": true,
+  "options": {
+    "transport": "openapi",
+    "host": "192.168.1.60",
+    "port": 30000,
+    "phase": 1,
+    "control_enabled": true,
+    "grid_control": "hems",
+    "on_control_loss": "idle",
+    "battery_capacity_kwh": 5.12,
+    "battery_max_charge_w": 2500,
+    "battery_max_discharge_w": 2500,
+    "battery_min_soc_pct": 10,
+    "battery_max_soc_pct": 100,
+    "battery_reserve_soc_pct": 10,
+    "poll_interval_s": 15,
+    "request_gap_s": 2.5
+  }
+}
+```
+
+| Optie | Betekenis |
+|---|---|
+| `transport` | `openapi` (UDP 30000, aanbevolen), `modbus_tcp` (502) of `modbus_rtu` (RS-485). |
+| `phase` | Fase waarop deze enkelfase-unit is aangesloten: 1, 2 of 3. |
+| `control_enabled` | Schakelt `SET_POWER` in; standaard aan. |
+| `grid_control` | `hems`, `marstek_ct` of `hybrid`. |
+| `on_control_loss` | `idle`, `auto_ct` of `last_setpoint`. |
+| `battery_*` | Specificaties; leeg laten betekent: modeldefault en gemeten grens. |
+| `poll_interval_s` | Pollinterval; standaard 15 s (Open API) of 5 s (Modbus). |
+| `request_gap_s` | Stilte tussen Open API-requests; standaard 2,5 s. |
+
+Eén adapter beheert één unit. Voeg elke unit apart toe en geef de juiste fase op.
+Zie [`hems/plugins/marstek/README.md`](../hems/plugins/marstek/README.md).
+
 ### Apparaatplugins
 
 Adaptertypen worden niet meer centraal in de configuratie geregistreerd. Zie
@@ -176,7 +217,8 @@ energiebelasting, btw, terugleververgoeding, terugleverkosten, saldering).
   "battery": {
     "enabled": true,
     "asset_id": "battery",
-    "capacity_kwh": 10.0,
+    "asset_ids": ["battery", "battery_2"],
+    "capacity_kwh": 10.24,
     "max_charge_w": 5000,
     "max_discharge_w": 5000,
     "efficiency": 0.95,
@@ -186,6 +228,8 @@ energiebelasting, btw, terugleververgoeding, terugleverkosten, saldering).
     "degradation_cost_eur_kwh": 0.02,
     "allow_export": true,
     "local_self_consumption": false,
+    "grid_control": "hems",
+    "on_control_loss": "idle",
     "allow_grid_charge": false,
     "grid_charge_tax_ack": false,
     "dynamic_target": false,
@@ -205,6 +249,17 @@ die kosten dus gewoon mee.
 accu alleen eigen verbruik en mag uitsluitend PV-overschot naar het net. De optimizer
 kiest nog steeds het gunstigste kwartier om te ontladen, maar kan geen energie uit de
 accu verkopen.
+
+`asset_ids` bepaalt welke batterij-assets samen één logische batterij vormen.
+Leeg betekent: alle batterij-assets. Bij meerdere units worden capaciteit en
+vermogen gesommeerd en wordt de SOC met capaciteit gewogen. De setpointverdeler
+respecteert per unit de SOC-ruimte, het maximale vermogen en het faseplafond.
+
+`grid_control` bepaalt wie de netaansluiting regelt: `hems` (de P1-lus,
+aanbevolen), `marstek_ct` (de CT van de accu; HEMS stuurt geen setpoints) of
+`hybrid` (HEMS voor arbitrage, Auto/CT voor zelfconsumptie). `on_control_loss`
+bepaalt de veilige stand als de HEMS wegvalt: `idle`, `auto_ct` of
+`last_setpoint` (alleen Modbus).
 
 `local_self_consumption` laat de omvormer het restvermogen regelen in kwartieren
 waarin de planner niet laadt, exporteert of curt. De Deye-adapter laat dan Remote

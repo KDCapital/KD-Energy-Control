@@ -1,0 +1,1 @@
+"""Marstek-plugin."""

@@ -19,7 +19,7 @@ veiligheidslus van 1 seconde bewaakt de hoofdzekering, onafhankelijk van de solv
 | **Veiligheid** | 1s Dynamic Load Balancing op P1-fasestromen, write-throttling tegen EEPROM-slijtage, dead-man's switch en veilige OCPP/SG-Ready-terugval. |
 | **Grootboek** | SQLite (optioneel PostgreSQL), kwartierallocatie naar net/zon/batterij, kosten per apparaat, dag- en maandrapportages. |
 | **EV, laadvergoeding & ERE** | OCPP 1.6J-sessies met MID-meterstanden, integrale kostprijs, E-Flux-laadvergoeding en een Joulo-ERE-jaaroverzicht. |
-| **Hardware** | HomeWizard P1 (lokale API v1 of v2), RAEDIAN NEO/NEX en Alfen Eve via Modbus, Deye 3-fase LV/HV hybrides via Solarman V5 of Modbus TCP, DSMR 5.0 P1 (serieel of TCP), OCPP 1.6J Central System, Modbus TCP, Home Assistant REST-bridge en SG-Ready. De simulator is alleen voor tests. |
+| **Hardware** | HomeWizard P1 (lokale API v1 of v2), RAEDIAN NEO/NEX en Alfen Eve via Modbus, Deye 3-fase LV/HV hybrides via Solarman V5 of Modbus TCP, Marstek Venus-accu's via Open API (UDP) of Modbus TCP/RTU, DSMR 5.0 P1 (serieel of TCP), OCPP 1.6J Central System, Modbus TCP, Home Assistant REST-bridge en SG-Ready. De simulator is alleen voor tests. |
 | **Plugins** | Alle apparaatkoppelingen zijn pluginmodules met manifest, discovery en eigen map; toevoegen/verwijderen is een map toevoegen/verwijderen. |
 | **Inbedding** | Eén container met webinterface, `docker compose`, en dezelfde image als Home Assistant App met Ingress. |
 

@@ -172,16 +172,30 @@ class AdapterManager:
                 )
             )
         if self.config.battery.enabled:
-            commands.append(
-                ControlCommand(
-                    asset_id=self.config.battery.asset_id,
-                    action=CommandAction.SET_POWER,
-                    value=0.0,
-                    source=ControlSource.DEADMAN,
-                    reason="Dead-man: batterij passief",
-                    created_at=now,
+            battery_ids = [
+                asset.id
+                for asset in self.config.assets
+                if asset.kind is AssetKind.BATTERY and asset.enabled
+            ]
+            if self.config.battery.asset_ids:
+                battery_ids = [
+                    asset_id
+                    for asset_id in self.config.battery.asset_ids
+                    if asset_id in set(battery_ids)
+                ] or battery_ids
+            if not battery_ids:
+                battery_ids = [self.config.battery.asset_id]
+            for asset_id in battery_ids:
+                commands.append(
+                    ControlCommand(
+                        asset_id=asset_id,
+                        action=CommandAction.SET_POWER,
+                        value=0.0,
+                        source=ControlSource.DEADMAN,
+                        reason="Dead-man: batterij passief",
+                        created_at=now,
+                    )
                 )
-            )
         hp_asset = next(
             (asset for asset in self.config.assets if asset.id == self.config.heat_pump.asset_id),
             None,

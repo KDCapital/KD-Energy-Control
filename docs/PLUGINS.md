@@ -42,6 +42,15 @@ hems/plugins/
 ├── ocpp/plugin.py
 ├── modbus/plugin.py
 ├── ha_bridge/plugin.py
+├── marstek/           Marstek Venus via Open API en Modbus
+│   ├── plugin.py
+│   ├── adapter.py
+│   ├── openapi.py
+│   ├── modbus.py
+│   ├── control.py
+│   ├── models.py
+│   ├── profiles.py
+│   └── README.md
 └── sg_ready/plugin.py
 ```
 
@@ -221,6 +230,47 @@ In **Ruwe data** staan voor Deye drie testknoppen:
 data. Er is geen harde blokkade en geen knop meer voor; de plugin probeert
 1100 altijd. Voor andere firmware kan 228 via de probe
 (`--set-allow-remote`) of de API nog steeds gezet worden.
+
+## Marstek Venus-accu's
+
+De Marstek-plugin ondersteunt de Venus-familie via twee lokale routes:
+
+| Route | Transport | Gebruik |
+|---|---|---|
+| Open API | JSON over UDP, poort 30000 | Aanbevolen; werkt op WiFi en LAN, apparaatzijdige lease |
+| Modbus TCP | Poort 502 op de RJ45-poort | Bekabeld; één verbinding, circa 150 ms tussen requests |
+| Modbus RTU | RS-485, 115200 8N1 | Gen2-units zonder RJ45 of een bekabelde bus |
+
+De plugin leest SOC, vermogen, capaciteit, temperatuur en energietellers en kan
+de accu via `Passive`/forced mode aansturen. De standaardregeling is de HEMS-P1:
+de interne Marstek-CT is optioneel en alleen bedoeld als terugval, omdat de
+CT-loop in de praktijk niet altijd betrouwbaar is.
+
+### Meerdere units en fasen
+
+Eén adapter beheert één fysieke unit. Voeg elke unit apart toe en geef per unit
+de fase op (L1/L2/L3). De kern bundelt alle batterij-assets tot één
+batterijgroep: capaciteit en vermogen worden gesommeerd, de SOC wordt gewogen.
+De setpointverdeler respecteert SOC-ruimte, vermogensgrenzen en het faseplafond.
+De veiligheidslus grijpt per unit en per fase in.
+
+### Besturing
+
+- `SET_POWER` > 0 = laden, < 0 = ontladen, 0 = release.
+- Open API: `ES.SetMode` → `Passive` met `passive_cfg.power` en `cd_time`.
+- Modbus: 42000 = `0x55AA`, 42010 = 1/2/0, 42020/42021 = vermogen.
+- De plugin schrijft geen persistente instellingen (WiFi, DOD, LED,
+  vermogensversie).
+- Bij wegvallen van de HEMS: `idle` (0 W), `auto_ct` (Auto/CT) of
+  `last_setpoint` (alleen Modbus).
+
+### Configuratie
+
+De wizard vraagt om host/poort of seriële poort, fase, batterijspecificaties
+en de netregeling (`hems`, `marstek_ct` of `hybrid`). Zie
+[`hems/plugins/marstek/README.md`](../hems/plugins/marstek/README.md) en
+[`docs/PLAN-MARSTEK.md`](PLAN-MARSTEK.md) voor de hardwarevalidatie en de
+resterende modelbreedte.
 
 ## HomeWizard P1-plugin
 

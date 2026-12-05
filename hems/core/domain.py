@@ -365,6 +365,9 @@ class AssetConfig(DomainModel):
     options: dict[str, Any] = Field(default_factory=dict)
     brand: str = ""
     model: str = ""
+    #: Fase waarop dit enkelfase-apparaat is aangesloten (1, 2 of 3).
+    #: ``None`` betekent: onbekend of symmetrisch over alle fasen.
+    phase: int | None = None
 
     @field_validator("id")
     @classmethod
@@ -373,6 +376,15 @@ class AssetConfig(DomainModel):
         if not cleaned or not all(character.isalnum() or character in "_-." for character in cleaned):
             raise ValueError("ongeldige asset-id")
         return cleaned
+
+    @field_validator("phase")
+    @classmethod
+    def _phase(cls, value: int | None) -> int | None:
+        if value is None:
+            return None
+        if not 1 <= int(value) <= 3:
+            raise ValueError("fase moet 1, 2 of 3 zijn")
+        return int(value)
 
 
 class AssetState(DomainModel):
@@ -386,6 +398,8 @@ class AssetState(DomainModel):
     temperature_c: float | None = None
     current_a: float | None = None
     phases: int | None = None
+    #: Fase voor enkelfase-apparaten; ``None`` bij symmetrisch/onbekend.
+    phase: int | None = None
     health: DeviceHealth = DeviceHealth.UNKNOWN
     detail: str = ""
     extra: dict[str, Any] = Field(default_factory=dict)

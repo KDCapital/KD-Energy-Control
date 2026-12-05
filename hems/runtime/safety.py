@@ -15,6 +15,7 @@ from datetime import datetime
 
 from ..config import HemsConfig
 from ..core.domain import (
+    AssetConfig,
     AssetKind,
     AssetState,
     Capability,
@@ -42,6 +43,58 @@ class SafetyController:
         self._dlb_active = False
         self._last_action = ""
         self._shed: dict[str, datetime] = {}
+
+    def _battery_units(
+        self, states: list[AssetState]
+    ) -> list[tuple[AssetState, AssetConfig, int | None]]:
+        units: list[tuple[AssetState, AssetConfig, int | None]] = []
+        for state in states:
+            if state.kind is not AssetKind.BATTERY or not state.online:
+                continue
+            asset = self.config.asset(state.asset_id)
+            if asset is None or not asset.enabled:
+                continue
+            if Capability.SET_POWER not in asset.capabilities:
+                continue
+            phase = asset.phase if asset.phase is not None else state.phase
+            units.append((state, asset, phase))
+        return units
+
+    def _phase_voltage(
+        self,
+        asset: AssetConfig,
+        units: list[tuple[AssetState, AssetConfig, int | None]],
+    ) -> float:
+        """Spanning waarmee één ampère fase-excess naar batterijvermogen gaat.
+
+        Een enkelfase-unit op een bekende fase: 230 V. Een symmetrische
+        batterij (Deye, fase onbekend)verdeelt over alle fasen: 3 x 230 V.
+        """
+        voltage = max(1.0, float(self.config.grid.voltage_v))
+        if asset.phase is not None:
+            return voltage
+        adapter = next(
+            (item for item in self.config.adapters if item.id == asset.adapter),
+            None,
+        )
+        if adapter is not None and adapter.type == "marstek":
+            # Marstek is een enkelfase-accu; zonder faseconfiguratie mogen we
+            # niet met 3 x 230 V rekenen, anders wordt er 3x te veel gevraagd.
+            return voltage
+        if units and all(unit[2] is None for unit in units):
+            return voltage * max(1, int(self.config.grid.phases))
+        return voltage
+
+    @staticmethod
+    def _phase_candidates(
+        units: list[tuple[AssetState, AssetConfig, int | None]], phase: int
+    ) -> list[tuple[AssetState, AssetConfig, int | None]]:
+        """Units op de overbelaste fase; val terug op alle units als fasen
+        nog niet geconfigureerd zijn."""
+        known = [unit for unit in units if unit[2] is not None]
+        if not known:
+            return units
+        return [unit for unit in units if unit[2] == phase]
 
     @property
     def fuse_limit_a(self) -> float:
@@ -79,6 +132,11 @@ class SafetyController:
 
         currents = meter.per_phase_current()
         max_current = max(currents) if currents else 0.0
+        overloaded_phase = (
+            max(range(len(currents)), key=lambda index: currents[index]) + 1
+            if currents
+            else 1
+        )
         headroom = limit - max_current
         tripped = False
         ev_asset = self.config.ev.asset_id
@@ -160,22 +218,19 @@ class SafetyController:
 
             battery_charge_reduced = False
             if remaining_excess > 0.05:
-                battery_state = next((state for state in states if state.kind is AssetKind.BATTERY), None)
-                battery_asset = (
-                    self.config.asset(battery_state.asset_id) if battery_state is not None else None
-                )
-                if (
-                    battery_state is not None
-                    and battery_state.online
-                    and battery_state.power_w > 0
-                    and battery_asset is not None
-                    and Capability.SET_POWER in battery_asset.capabilities
-                ):
+                units = self._battery_units(states)
+                candidates = self._phase_candidates(units, overloaded_phase)
+                for battery_state, battery_asset, _phase in candidates:
+                    if battery_state.power_w <= 0:
+                        continue
+                    phase_voltage = self._phase_voltage(battery_asset, units)
                     reduce_w = min(
                         float(battery_state.power_w),
-                        remaining_excess * phases * voltage,
+                        remaining_excess * phase_voltage,
                     )
                     new_power = max(0.0, float(battery_state.power_w) - reduce_w)
+                    if new_power >= float(battery_state.power_w) - 0.1:
+                        continue
                     commands.append(
                         ControlCommand(
                             asset_id=battery_state.asset_id,
@@ -186,29 +241,46 @@ class SafetyController:
                             created_at=now,
                         )
                     )
-                    actions.append(f"Batterijlaadstroom verlaagd naar {new_power:.0f} W.")
+                    actions.append(
+                        f"Batterij {battery_state.asset_id} laadstroom verlaagd naar {new_power:.0f} W."
+                    )
                     remaining_excess = max(
-                        0.0, remaining_excess - (float(battery_state.power_w) - new_power) / (phases * voltage)
+                        0.0,
+                        remaining_excess
+                        - (float(battery_state.power_w) - new_power) / phase_voltage,
                     )
                     battery_charge_reduced = True
+                    if remaining_excess <= 0.05:
+                        break
 
-            # Laatste redmiddel: batterij ontladen om de netafname te verlagen.
+            # Laatste redmiddel: batterij op de overbelaste fase ontladen.
             if remaining_excess > 0.05 and not battery_charge_reduced:
-                battery_state = next((state for state in states if state.kind is AssetKind.BATTERY), None)
-                battery_asset = (
-                    self.config.asset(battery_state.asset_id) if battery_state is not None else None
-                )
-                if (
-                    battery_state is not None
-                    and battery_state.online
-                    and battery_asset is not None
-                    and Capability.SET_POWER in battery_asset.capabilities
-                    and (battery_state.soc_pct or 0) > self.config.battery.reserve_soc_pct
-                ):
-                    discharge_w = min(
-                        self.config.battery.max_discharge_w,
-                        remaining_excess * phases * voltage,
+                units = self._battery_units(states)
+                candidates = self._phase_candidates(units, overloaded_phase)
+                for battery_state, battery_asset, _phase in candidates:
+                    soc = float(battery_state.soc_pct or 0.0)
+                    floor = max(
+                        float(self.config.battery.reserve_soc_pct),
+                        float(self.config.battery.min_soc_pct),
                     )
+                    if soc <= floor:
+                        continue
+                    phase_voltage = self._phase_voltage(battery_asset, units)
+                    max_discharge = max(
+                        0.0,
+                        float(
+                            battery_asset.limits.max_discharge_w
+                            or self.config.battery.max_discharge_w
+                        ),
+                    )
+                    current_discharge = max(0.0, -float(battery_state.power_w))
+                    extra_w = min(
+                        max(0.0, max_discharge - current_discharge),
+                        remaining_excess * phase_voltage,
+                    )
+                    if extra_w <= 0.1:
+                        continue
+                    discharge_w = current_discharge + extra_w
                     commands.append(
                         ControlCommand(
                             asset_id=battery_state.asset_id,
@@ -219,7 +291,12 @@ class SafetyController:
                             created_at=now,
                         )
                     )
-                    actions.append(f"Batterij ontlaadt {discharge_w:.0f} W voor netontlasting.")
+                    actions.append(
+                        f"Batterij {battery_state.asset_id} ontlaadt {discharge_w:.0f} W voor netontlasting."
+                    )
+                    remaining_excess = max(0.0, remaining_excess - extra_w / phase_voltage)
+                    if remaining_excess <= 0.05:
+                        break
 
             tripped = remaining_excess > 2.0
             if tripped:

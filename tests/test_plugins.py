@@ -40,6 +40,7 @@ def test_plugin_registry_contains_all_builtins() -> None:
         "ha_bridge",
         "sg_ready",
         "deye",
+        "marstek",
         "weheat",
     }
     manifests = {manifest.id: manifest for manifest in plugin_manifests()}

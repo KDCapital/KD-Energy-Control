@@ -126,6 +126,12 @@ laatste plan:
 3. nog te hoog → batterij laten ontladen (binnen reserve-SoC);
 4. anders geleidelijk herstellen richting het kwartierplan.
 
+Bij meerdere batterijen is de stap 3 fasebewust: de lus kiest alleen de units op de
+overbelaste fase, rekent met 230 V per enkelfase-unit en laat units op andere fasen
+ongemoeid. De planner ziet één geaggregeerde batterij (`BatteryState`); een aparte
+setpointverdeler splitst het plan over de units op basis van SOC-ruimte, maximaal
+vermogen en het faseplafond.
+
 `CommandGate` voorkomt onnodige schrijfacties: alleen bij gewijzigde waarde, buiten een
 dode band, met een minimuminterval en een maximum per uur. Dit beschermt EEPROM/flash van
 omvormers en batterijen. Veiligheidscommando's kunnen de gate met `force` passeren.

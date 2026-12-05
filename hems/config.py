@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.72.0"
+VERSION = "1.73.0"
 
 
 # ---------------------------------------------------------------------------
@@ -263,6 +263,9 @@ class BatteryConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: bool = True
     asset_id: str = "battery"
+    #: Alle batterij-assets die samen één logische batterij vormen. Leeg
+    #: betekent: ``asset_id`` plus eventueel andere batterij-assets.
+    asset_ids: list[str] = Field(default_factory=list)
     capacity_kwh: float = 10.0
     max_charge_w: float = 5000.0
     max_discharge_w: float = 5000.0
@@ -273,6 +276,11 @@ class BatteryConfig(BaseModel):
     degradation_cost_eur_kwh: float = 0.02
     allow_export: bool = True
     local_self_consumption: bool = False
+    #: Wie regelt de netaansluiting: de HEMS-P1-lus (aanbevolen), de CT van
+    #: de batterij, of een hybride combinatie.
+    grid_control: Literal["hems", "marstek_ct", "hybrid"] = "hems"
+    #: Veilige stand als de HEMS-besturing wegvalt.
+    on_control_loss: Literal["idle", "auto_ct", "last_setpoint"] = "idle"
     allow_grid_charge: bool = False
     grid_charge_tax_ack: bool = False
     dynamic_target: bool = False

@@ -113,6 +113,20 @@ def test_deye_plugin_visible_in_setup(tmp_path) -> None:
         assert len(models["transports"]) == 2
 
 
+def test_marstek_plugin_visible_in_setup(tmp_path) -> None:
+    client, _, _ = make_client(tmp_path)
+    with client:
+        plugins = client.get("/api/setup/plugins").json()["plugins"]
+        marstek = next(plugin for plugin in plugins if plugin["id"] == "marstek")
+        assert marstek["categories"] == ["battery"]
+        assert {transport["id"] for transport in marstek["transports"]} == {
+            "openapi",
+            "modbus_tcp",
+            "modbus_rtu",
+        }
+        assert {model["id"] for model in marstek["models"]} >= {"auto", "venus_e_3_0"}
+
+
 def test_register_read_endpoint_rejects_unsupported_adapter(tmp_path) -> None:
     client, _, _ = make_client(tmp_path)
     with client:
