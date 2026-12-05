@@ -41,7 +41,6 @@ from ..core.domain import (
     PriceSeries,
     PriceSlot,
     RuntimeStatus,
-    StrategyName,
     ThermalState,
     TimeSlot,
 )
@@ -453,9 +452,7 @@ class HemsRuntime:
         """Bereken een zacht laaddoel voor de duurste aaneengesloten periode."""
         self._battery_target_info = None
         cfg = self.config.battery
-        dynamic_target = bool(cfg.dynamic_target) or (
-            self.config.optimizer.strategy is StrategyName.MAX_SELF_CONSUMPTION
-        )
+        dynamic_target = bool(cfg.dynamic_target)
         if not dynamic_target or data.battery is None or not data.params.battery_enabled:
             return
         count = len(data.slots)
@@ -1621,6 +1618,14 @@ class HemsRuntime:
         for warning in (self.warnings + self._adapter_warnings)[-25:]:
             if warning not in warnings:
                 warnings.append(warning)
+        target_info = self._battery_target_info
+        if target_info is not None:
+            try:
+                target_end = ensure_utc(datetime.fromisoformat(str(target_info.get("end"))))
+                if target_end <= datetime.now(UTC):
+                    target_info = None
+            except (TypeError, ValueError):
+                target_info = None
         return RuntimeStatus(
             started_at=self.started_at,
             now=datetime.now(UTC),
@@ -1635,7 +1640,7 @@ class HemsRuntime:
             safety=self.safety_status,
             watchdog=self.watchdog_status,
             adapters=self.adapters.health_map(),
-            battery_target=self._battery_target_info,
+            battery_target=target_info,
             vehicle_soc=self.vehicle_soc.state.as_dict(),
             battery_control=self._battery_control_status(),
             active_vehicle=self._ev_profile().id,

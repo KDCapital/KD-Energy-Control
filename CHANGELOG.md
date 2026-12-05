@@ -15,6 +15,14 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
   veiligheidsmarge als de DLB (`fuse_a − safety.fuse_margin_a`), zodat planner
   en veiligheidslaag niet met verschillende zekeringwaarden rekenen.
 
+## [1.74.0] — 2026-12-05
+
+### Toegevoegd
+
+- **Verwachte PV-opbrengst** als aparte lijn in het kleine en volledige
+  vermogensplan, met eigen legenda-item en kleur. De waarde komt uit
+  `pv_w` van het plan; bij geen PV-configuratie is de lijn vlak op 0.
+
 ## [1.73.0] — 2026-12-05
 
 ### Toegevoegd
@@ -47,6 +55,16 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
+
+## [1.73.0] — 2026-12-05
+
+### Opgelost
+
+- Het dynamische laaddoel werd bij **Maximale zelfconsumptie** automatisch
+  ingeschakeld, ook wanneer de instelling uit stond. Het is nu volledig
+  afhankelijk van **Dynamisch laaddoel → Inschakelen**.
+- Een verlopen laaddoel (eindtijd al voorbij) wordt niet meer in de
+  planningsstatus getoond.
 
 ## [1.72.0] — 2026-12-05
 

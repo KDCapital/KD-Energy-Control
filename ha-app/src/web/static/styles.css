@@ -14,6 +14,7 @@
   --blue: #4aa8ff;
   --blue-soft: rgba(74, 168, 255, 0.14);
   --amber: #ffc857;
+  --solar: #f4d35e;
   --amber-soft: rgba(255, 200, 87, 0.14);
   --danger: #ff6b81;
   --danger-soft: rgba(255, 107, 129, 0.14);
@@ -41,6 +42,7 @@
   --blue: #1673d2;
   --blue-soft: rgba(22, 115, 210, 0.1);
   --amber: #b47a00;
+  --solar: #b58b00;
   --amber-soft: rgba(180, 122, 0, 0.12);
   --danger: #c9364d;
   --danger-soft: rgba(201, 54, 77, 0.1);
@@ -272,6 +274,7 @@ select option { background: var(--panel-solid); color: var(--text); }
 .legend-dot.blue { background: var(--blue); }
 .legend-dot.amber { background: var(--amber); }
 .legend-dot.price { background: var(--muted-2); }
+.legend-dot.solar { background: var(--solar); }
 
 .chart-wrap { position: relative; width: 100%; }
 canvas { width: 100%; display: block; }

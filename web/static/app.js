@@ -1069,10 +1069,11 @@ function drawPlanChart() {
     net: slots.map((slot) => (Number(slot.grid_import_w) - Number(slot.grid_export_w)) / 1000),
     ev: slots.map((slot) => Number(slot.ev_power_w) / 1000),
     battery: slots.map((slot) => (Number(slot.battery_charge_w) - Number(slot.battery_discharge_w)) / 1000),
+    pv: slots.map((slot) => Number(slot.pv_w || 0) / 1000),
     soc: slots.map((slot) => Number(slot.soc_pct || 0)),
     price: slots.map((slot) => Number(slot.price_import_eur_kwh || 0) * 100),
   };
-  const all = [...series.net, ...series.ev, ...series.battery, 0];
+  const all = [...series.net, ...series.ev, ...series.battery, ...series.pv, 0];
   const min = Math.min(...all);
   const max = Math.max(...all);
   const range = max - min || 1;
@@ -1098,6 +1099,7 @@ function drawPlanChart() {
     ctx.strokeStyle = color; ctx.lineWidth = widthPx; ctx.globalAlpha = 0.92; ctx.stroke(); ctx.globalAlpha = 1;
   };
   drawLine(series.soc, cssVar("--purple"), 1.4, ySoc);
+  drawLine(series.pv, cssVar("--solar"), 1.8);
   drawLine(series.battery, cssVar("--amber"), 2);
   drawLine(series.ev, cssVar("--accent"), 2);
   drawLine(series.net, cssVar("--blue"), 2.2);
@@ -1138,9 +1140,10 @@ function drawFullPlan() {
   const net = slots.map((slot) => (Number(slot.grid_import_w) - Number(slot.grid_export_w)) / 1000);
   const ev = slots.map((slot) => Number(slot.ev_power_w) / 1000);
   const battery = slots.map((slot) => (Number(slot.battery_charge_w) - Number(slot.battery_discharge_w)) / 1000);
+  const pv = slots.map((slot) => Number(slot.pv_w || 0) / 1000);
   const soc = slots.map((slot) => Number(slot.soc_pct || 0));
   const price = slots.map((slot) => Number(slot.price_import_eur_kwh || 0) * 100);
-  const all = [...net, ...ev, ...battery, 0];
+  const all = [...net, ...ev, ...battery, ...pv, 0];
   const min = Math.min(...all), max = Math.max(...all), range = max - min || 1;
   const priceMin = Math.min(...price), priceMax = Math.max(...price), priceRange = priceMax - priceMin || 1;
   const plotW = width - pad.left - pad.right, plotH = height - pad.top - pad.bottom;
@@ -1167,6 +1170,7 @@ function drawFullPlan() {
   ctx.fillStyle = "rgba(74,168,255,.10)"; ctx.fill();
 
   drawLine(soc, cssVar("--purple"), ySoc, 1.4);
+  drawLine(pv, cssVar("--solar"), y, 1.8);
   drawLine(battery, cssVar("--amber"), y, 1.9);
   drawLine(ev, cssVar("--accent"), y, 2);
   drawLine(net, cssVar("--blue"), y, 2.3);
