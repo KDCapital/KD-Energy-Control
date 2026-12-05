@@ -10,6 +10,16 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.67.0] — 2026-12-05
+
+### Opgelost
+
+- **Het dynamische laaddoel koos een duur venster dat al bijna begon.** Daardoor
+  werd een onhaalbaar doel opgelegd en laadde de accu maar heel kort. De planner
+  kiest nu alleen een doelvenster waarvoor vóór de start voldoende kwartieren
+  beschikbaar zijn om de accu op het doel te laden. Bestaat zo'n venster niet,
+  dan wordt geen onhaalbaar doel opgelegd.
+
 ## [1.66.1] — 2026-12-05
 
 ### Opgelost

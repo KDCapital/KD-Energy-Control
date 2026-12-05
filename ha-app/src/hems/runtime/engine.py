@@ -454,10 +454,27 @@ class HemsRuntime:
         if count == 0:
             return
         window = max(1, min(count, round(cfg.target_window_h * 4)))
+        capacity = max(0.1, float(data.battery.capacity_kwh))
+        min_soc = max(0.0, float(data.params.battery_min_soc_pct))
+        max_soc = max(min_soc, float(data.params.battery_max_soc_pct))
+        reserve_soc = min(max_soc, max(min_soc, float(data.params.battery_reserve_soc_pct)))
+        max_kwh = capacity * max_soc / 100.0
+        reserve_kwh = capacity * reserve_soc / 100.0
+        stored_kwh = max(0.0, float(data.battery.soc_pct) / 100.0 * capacity)
+        max_charge_w = max(0.0, float(data.battery.max_charge_w))
+        # Een doel dat over enkele minuten begint is onhaalbaar: eerst moet de
+        # accu nog volgeladen worden. Kies alleen vensters waarvoor voldoende
+        # laadtijd vóór de start beschikbaar is.
+        lead_slots = (
+            int((max(0.0, max_kwh - stored_kwh) / max(0.1, max_charge_w * 0.9) * 4.0) + 0.999)
+            if max_charge_w > 0
+            else count
+        )
         start = 0
         if count > window:
+            candidate_range = range(max(1, lead_slots), count - window + 1)
             best_average: float | None = None
-            for candidate in range(1, count - window + 1):
+            for candidate in candidate_range:
                 average = sum(
                     price.import_eur_kwh
                     for price in data.prices[candidate : candidate + window]
@@ -465,6 +482,10 @@ class HemsRuntime:
                 if best_average is None or average > best_average:
                     best_average = average
                     start = candidate
+            if best_average is None:
+                return
+        elif count <= window:
+            return
         end = start + window
         window_slots = data.slots[start:end]
         baseload_kwh = sum(
@@ -489,12 +510,6 @@ class HemsRuntime:
                 ev_kwh = float(ev.energy_needed_kwh)
         load_kwh = baseload_kwh + heat_pump_kwh + ev_kwh
         need_kwh = max(0.0, load_kwh - pv_kwh) * (1.0 + cfg.target_margin_pct / 100.0)
-        capacity = max(0.1, float(data.battery.capacity_kwh))
-        min_soc = max(0.0, float(data.params.battery_min_soc_pct))
-        max_soc = max(min_soc, float(data.params.battery_max_soc_pct))
-        reserve_soc = min(max_soc, max(min_soc, float(data.params.battery_reserve_soc_pct)))
-        max_kwh = capacity * max_soc / 100.0
-        reserve_kwh = capacity * reserve_soc / 100.0
         target_kwh = min(max_kwh, need_kwh + reserve_kwh)
         if target_kwh <= reserve_kwh + 0.1:
             return
@@ -503,19 +518,17 @@ class HemsRuntime:
         # Begrens het laden tot de goedkoopste kwartieren die nodig zijn om het
         # doel te halen. Zo kan een hoog target niet tegen 90-100 ct worden
         # gevuld terwijl er goedkopere uren beschikbaar zijn.
-        stored_kwh = max(0.0, float(data.battery.soc_pct) / 100.0 * capacity)
         needed_kwh = max(0.0, target_kwh - stored_kwh)
-        candidates = sorted(
+        price_candidates = sorted(
             (
                 (float(price.import_eur_kwh), slot)
                 for price, slot in zip(data.prices[:start], data.slots[:start], strict=False)
             ),
             key=lambda item: item[0],
         )
-        max_charge_w = max(0.0, float(data.battery.max_charge_w))
         remaining = needed_kwh
         target_max_price = 0.0
-        for price, slot in candidates:
+        for price, slot in price_candidates:
             energy = max_charge_w * float(slot.duration_h) / 1000.0
             if energy <= 0.0:
                 continue
