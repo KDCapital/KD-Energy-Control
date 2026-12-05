@@ -126,6 +126,13 @@ def test_marstek_plugin_visible_in_setup(tmp_path) -> None:
         }
         assert {model["id"] for model in marstek["models"]} >= {"auto", "venus_e_3_0"}
 
+        # De batterijpagina toont zowel thuisbatterijen als hybride omvormers.
+        combined = client.get(
+            "/api/setup/plugins?category=battery,hybrid_inverter"
+        ).json()["plugins"]
+        combined_ids = {plugin["id"] for plugin in combined}
+        assert {"marstek", "deye"} <= combined_ids
+
 
 def test_register_read_endpoint_rejects_unsupported_adapter(tmp_path) -> None:
     client, _, _ = make_client(tmp_path)

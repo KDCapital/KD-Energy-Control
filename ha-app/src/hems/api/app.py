@@ -1391,7 +1391,16 @@ def create_app(
     async def setup_plugins(category: str | None = None) -> dict[str, Any]:
         manifests = plugin_manifests()
         if category:
-            manifests = [m for m in manifests if any(c.value == category for c in m.categories)]
+            # De batterijpagina toont zowel thuisbatterijen als hybride
+            # omvormers; een kommagescheiden lijst filtert op beide.
+            requested = {
+                part.strip() for part in category.split(",") if part.strip()
+            }
+            manifests = [
+                m
+                for m in manifests
+                if any(c.value in requested for c in m.categories)
+            ]
         enabled = {adapter.type for adapter in runtime.config.adapters if adapter.enabled}
         return {
             "plugins": [

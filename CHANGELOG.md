@@ -3,6 +3,15 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.74.1] — 2026-12-05
+
+### Opgelost
+
+- **De knop "Accu/omvormer toevoegen" op de batterijpagina toonde alleen
+  hybride omvormers** (Deye). De pagina filtert nu op zowel `battery` als
+  `hybrid_inverter`, zodat ook thuisbatterijen zoals Marstek in de wizard
+  verschijnen.
+
 ## [1.74.0] — 2026-12-05
 
 ### Gewijzigd

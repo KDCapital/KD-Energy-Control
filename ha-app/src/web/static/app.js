@@ -2986,7 +2986,11 @@ function renderDeviceReview() {
   if (!container) return;
   const plugin = setup.plugin;
   const model = (plugin?.models || []).find((item) => item.id === setup.model);
-  const category = setup.categories.find((item) => item.id === setup.category);
+  const categoryLabels = (setup.category || "")
+    .split(",")
+    .map((id) => setup.categories.find((item) => item.id === id.trim())?.label)
+    .filter(Boolean);
+  const categoryLabel = categoryLabels.join(" / ") || "—";
   const discover = plugin?.setup?.mode === "discover";
   const assets = setup.proposedAssets || [];
   const namedAssets = assets.map((asset) => ({
@@ -3003,7 +3007,7 @@ function renderDeviceReview() {
       </div>`
     : "";
   container.innerHTML = `
-    <div><span>Type</span><strong>${esc(category?.label || "—")}</strong></div>
+    <div><span>Type</span><strong>${esc(categoryLabel)}</strong></div>
     <div><span>Merk</span><strong>${esc(plugin?.name || "—")}</strong></div>
     <div><span>Model</span><strong>${esc(plugin?.setup?.skip_model ? "automatisch (via HA)" : (model?.name || model?.label || model?.model || "—"))}</strong></div>
     <div><span>Verbinding</span><strong>${esc(discover ? "Home Assistant" : (setup.transport || "—"))}</strong></div>
