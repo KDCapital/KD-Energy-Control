@@ -257,7 +257,7 @@ async function loadPlan() {
   drawFullPlan();
   renderPlanTable();
   renderEvPlan();
-  renderBatteryStatus();
+  renderPlannerStatus();
 }
 async function loadForecast() {
   try { state.forecast = await api("forecast"); } catch { state.forecast = null; }
@@ -343,8 +343,16 @@ function renderPlannerStatus(status = state.status) {
         batteryEl.textContent = `ontladen ${num(-planned)} W · ${reason}`;
         batteryEl.className = "neg";
       } else {
-        batteryEl.textContent = `hold · ${reason}`;
-        batteryEl.className = "muted";
+        const localCt = Boolean(
+          state.config?.battery?.local_self_consumption
+          && control?.enabled
+          && control?.ready
+          && control?.remote_active === false
+        );
+        batteryEl.textContent = localCt
+          ? `lokaal eigen verbruik · CT-loop`
+          : `hold · ${reason}`;
+        batteryEl.className = localCt ? "pos" : "muted";
       }
     }
   }

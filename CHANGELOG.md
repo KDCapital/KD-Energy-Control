@@ -10,6 +10,15 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.66.1] — 2026-12-05
+
+### Opgelost
+
+- **`renderBatteryStatus is not defined`** na het hernoemen van de
+  plannerstatusfunctie.
+- De plannerstatus toont nu **lokaal eigen verbruik · CT-loop** wanneer de
+  Deye in lokale zero-exportmodus staat, in plaats van ten onrechte “hold”.
+
 ## [1.66.0] — 2026-12-05
 
 ### Gewijzigd
