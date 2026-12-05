@@ -10,6 +10,16 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.71.0] — 2026-12-05
+
+### Verwijderd
+
+- **`optimizer.horizon_h` is volledig verwijderd** uit het instellingenscherm,
+  het configuratiemodel en de documentatie. De planner plant tot de laatst
+  bekende marktprijs met een interne veiligheidslimiet van 48 uur.
+- Oude configuraties met `horizon_h` blijven gewoon laden; de waarde wordt bij
+  het laden genegeerd en bij de volgende opslag verwijderd.
+
 ## [1.70.0] — 2026-12-05
 
 ### Gewijzigd

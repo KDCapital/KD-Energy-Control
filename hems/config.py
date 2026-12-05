@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.70.0"
+VERSION = "1.71.0"
 
 
 # ---------------------------------------------------------------------------
@@ -500,7 +500,6 @@ class HeatPumpConfig(BaseModel):
 class OptimizerConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
     interval_s: int = 900
-    horizon_h: int = 24
     strategy: StrategyName = StrategyName.COST_MINIMIZATION
     time_limit_s: float = 8.0
     mip_gap: float = 0.005
@@ -511,18 +510,21 @@ class OptimizerConfig(BaseModel):
     allow_curtailment: bool = True
     dry_run: bool = False
 
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_legacy_horizon(cls, data: Any) -> Any:
+        # horizon_h is vervallen; oude configuraties mogen er nog één keer in
+        # staan zonder de hele configuratie te laten falen.
+        if isinstance(data, dict) and "horizon_h" in data:
+            data = dict(data)
+            data.pop("horizon_h", None)
+        return data
+
     @field_validator("interval_s")
     @classmethod
     def _interval(cls, value: int) -> int:
         if not 60 <= value <= 3600:
             raise ValueError("MPC-interval moet tussen 60 en 3600 seconden liggen")
-        return value
-
-    @field_validator("horizon_h")
-    @classmethod
-    def _horizon(cls, value: int) -> int:
-        if not 4 <= value <= 72:
-            raise ValueError("horizon moet tussen 4 en 72 uur liggen")
         return value
 
 

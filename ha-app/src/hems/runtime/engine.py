@@ -60,6 +60,8 @@ from .vehicle_soc import VehicleSocService
 
 logger = logging.getLogger(__name__)
 
+MAX_PLANNING_HORIZON_H = 48
+
 
 class HemsRuntime:
     def __init__(self, settings: Settings, config: HemsConfig, store: LedgerStore) -> None:
@@ -370,7 +372,7 @@ class HemsRuntime:
 
     def _horizon_slots(self, now: datetime) -> list[TimeSlot]:
         start = floor_to(now, 15)
-        configured = max(4, int(self.config.optimizer.horizon_h * 4))
+        configured = MAX_PLANNING_HORIZON_H * 4
         configured_end = start + timedelta(minutes=15 * configured)
         known_end: datetime | None = None
         for slot in self.prices.slots:
@@ -392,7 +394,7 @@ class HemsRuntime:
     async def refresh_prices(self) -> PriceSeries:
         now = datetime.now(UTC)
         start = floor_to(now, 15) - timedelta(hours=1)
-        end = start + timedelta(hours=self.config.optimizer.horizon_h + 3)
+        end = start + timedelta(hours=MAX_PLANNING_HORIZON_H + 3)
         try:
             series = await self.price_service.get_prices(start, end)
             self.warnings.extend(

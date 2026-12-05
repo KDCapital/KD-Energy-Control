@@ -297,7 +297,6 @@ diagnostiek geredigeerd.
 | Veld | Betekenis |
 |---|---|
 | `interval_s` | MPC-cyclus, 60–3600 s; standaard 900. |
-| `horizon_h` | 4–72 uur; standaard 24. |
 | `time_limit_s` | Solver-tijdslimiet. |
 | `mip_gap` | Toegestane relatieve MIP-gap. |
 | `use_milp` | `false` forceert de heuristiek. |

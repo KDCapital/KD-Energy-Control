@@ -214,3 +214,10 @@ def test_ev_config_creates_default_vehicle_schedule() -> None:
     assert cfg.active_profile.capacity_kwh == 75
     assert cfg.active_profile.schedule["mon"] == "06:45"
     assert cfg.active_profile.schedule["sun"] == "06:45"
+
+
+def test_legacy_horizon_option_is_ignored() -> None:
+    data = DEFAULT_CONFIG.model_dump(mode="json")
+    data["optimizer"]["horizon_h"] = 72
+    config = config_from_dict(data)
+    assert "horizon_h" not in config.optimizer.model_dump()

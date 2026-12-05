@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.70.0">
-  <script src="static/app.js?v=1.70.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.71.0">
+  <script src="static/app.js?v=1.71.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -748,12 +748,11 @@
               <div class="settings-group-head"><div><h3>Rekeninstellingen</h3><p>Horizon, interval en solvergrenzen.</p></div></div>
               <div class="form-grid">
                 <label><span>Interval (seconden)</span><input type="number" step="60" min="60" max="3600" data-config="optimizer.interval_s"></label>
-                <label><span>Horizon (uur)</span><input type="number" step="1" min="4" max="72" data-config="optimizer.horizon_h"></label>
                 <label><span>Solver-tijdslimiet (s)</span><input type="number" step="1" data-config="optimizer.time_limit_s"></label>
                 <label><span>MIP-gap</span><input type="number" step="0.001" data-config="optimizer.mip_gap"></label>
                 <label class="check-line"><input type="checkbox" data-config="optimizer.use_milp"><span>MILP gebruiken (anders heuristiek)</span></label>
               </div>
-              <p class="form-note">De horizon is een maximum. De planner stopt bij de laatst bekende marktprijs; onbekende uren worden niet met terugvalprijzen volgepland.</p>
+              <p class="form-note">De planner plant tot de laatst bekende marktprijs, met een interne veiligheidslimiet. Onbekende uren worden niet met terugvalprijzen volgepland.</p>
             </div>
 
             <div class="settings-group">
