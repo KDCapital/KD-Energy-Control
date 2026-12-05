@@ -12,6 +12,13 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
   `hybrid_inverter`, zodat ook thuisbatterijen zoals Marstek in de wizard
   verschijnen.
 
+## [1.74.1] — 2026-12-05
+
+### Opgelost
+
+- De **zon**-legenda ontbrak nog in de volledige vermogensgrafiek; de lijn was
+  wel getekend. Bij geen PV-forecast staat hij vlak op 0.
+
 ## [1.74.0] — 2026-12-05
 
 ### Gewijzigd
