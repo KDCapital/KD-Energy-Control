@@ -878,7 +878,10 @@ function priceSlotsForChart() {
   const slots = state.prices?.series?.slots || [];
   const now = Date.now();
   const future = slots.filter((slot) => new Date(slot.end).getTime() > now - 15 * 60 * 1000);
-  return (future.length ? future : slots).slice(0, 96);
+  const source = (slot) => String(slot.source || "").toLowerCase();
+  const lastKnown = future.reduce((last, slot, index) => (source(slot) !== "fallback" ? index : last), -1);
+  if (lastKnown >= 0) return future.slice(0, lastKnown + 1);
+  return future.length ? future : slots;
 }
 
 function drawPriceChart() {
@@ -1059,7 +1062,7 @@ function drawPlanChart() {
   const setup = setupCanvas(canvas);
   if (!setup) return;
   const { ctx, width, height } = setup;
-  const slots = (state.plan?.slots || []).slice(0, 96);
+  const slots = state.plan?.slots || [];
   if (!slots.length) { drawEmpty(ctx, width, height); return; }
   const pad = { left: 46, right: 48, top: 16, bottom: 24 };
   const series = {
@@ -1121,7 +1124,7 @@ function drawPlanChart() {
   });
   ctx.textAlign = "left";
   ctx.fillText("kW", 8, pad.top + 6);
-  bindPlanTooltip(canvas, "#planTooltip", () => (state.plan?.slots || []).slice(0, 96), pad, plotW);
+  bindPlanTooltip(canvas, "#planTooltip", () => state.plan?.slots || [], pad, plotW);
 }
 
 function drawFullPlan() {

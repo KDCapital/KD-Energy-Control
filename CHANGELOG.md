@@ -10,6 +10,16 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.72.0] — 2026-12-05
+
+### Gewijzigd
+
+- **Prijs- en vermogensgrafieken tonen nu de volledige geldige horizon** in
+  plaats van de eerste 96 kwartieren. Ze lopen door tot de laatste echte
+  marktprijs; alleen een fallbackgat vóór die laatste prijs blijft zichtbaar.
+- Het kleine vermogensplan toont de volledige planhorizon in plaats van alleen
+  de eerste 24 uur.
+
 ## [1.71.0] — 2026-12-05
 
 ### Verwijderd
