@@ -3,6 +3,18 @@
 Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 [Keep a Changelog](https://keepachangelog.com/nl/1.1.0/) en semantische versienummering.
 
+## [1.74.0] — 2026-12-05
+
+### Gewijzigd
+
+- **Per-fase zero-export is nu opt-in** (`battery.zero_export_per_phase`,
+  standaard `false`). Zero-export regelt standaard op het totale netvermogen;
+  tussen fasen salderen blijft mogelijk. De veiligheidslus blijft per fase
+  bewaken.
+- Het faseplafond in de setpointverdeler gebruikt nu dezelfde
+  veiligheidsmarge als de DLB (`fuse_a − safety.fuse_margin_a`), zodat planner
+  en veiligheidslaag niet met verschillende zekeringwaarden rekenen.
+
 ## [1.73.0] — 2026-12-05
 
 ### Toegevoegd

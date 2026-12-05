@@ -34,6 +34,7 @@ from hems.plugins.marstek.plugin import MarstekPlugin
 from hems.plugins.marstek.profiles import GEN2, GEN3, decode_block
 from hems.runtime.battery_group import (
     aggregate_battery_state,
+    phase_power_limits,
     split_power,
 )
 from hems.runtime.safety import SafetyController
@@ -507,6 +508,23 @@ def test_split_power_respects_soc_and_phase_limit() -> None:
 
     discharge = split_power(config, units, -5000.0)
     assert discharge["a"] < 0.0
+
+
+def test_phase_cap_uses_the_safety_margin() -> None:
+    from hems.config import BatteryConfig
+
+    config = HemsConfig(grid=GridConfig(fuse_a=16.0, phases=3))
+    assert BatteryConfig().zero_export_per_phase is False
+    assert phase_power_limits(config)[1] == pytest.approx(3450.0)
+
+    from hems.runtime.battery_group import BatteryUnit
+
+    units = [
+        BatteryUnit(_battery_asset("a", phase=1), _state("a", soc=50.0)),
+        BatteryUnit(_battery_asset("b", phase=1), _state("b", soc=50.0)),
+    ]
+    targets = split_power(config, units, 5000.0)
+    assert sum(targets.values()) == pytest.approx(3450.0, abs=0.5)
 
 
 def test_safety_throttles_only_the_overloaded_phase() -> None:

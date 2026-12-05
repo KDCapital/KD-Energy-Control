@@ -230,6 +230,7 @@ energiebelasting, btw, terugleververgoeding, terugleverkosten, saldering).
     "local_self_consumption": false,
     "grid_control": "hems",
     "on_control_loss": "idle",
+    "zero_export_per_phase": false,
     "allow_grid_charge": false,
     "grid_charge_tax_ack": false,
     "dynamic_target": false,
@@ -260,6 +261,12 @@ aanbevolen), `marstek_ct` (de CT van de accu; HEMS stuurt geen setpoints) of
 `hybrid` (HEMS voor arbitrage, Auto/CT voor zelfconsumptie). `on_control_loss`
 bepaalt de veilige stand als de HEMS wegvalt: `idle`, `auto_ct` of
 `last_setpoint` (alleen Modbus).
+
+`zero_export_per_phase` staat standaard op `false`. Zero-export regelt dan op het
+totale netvermogen; tussen fasen salderen is toegestaan. De harde grens blijft
+per fase: de veiligheidslus en de setpointverdeler rekenen met
+`fuse_a − safety.fuse_margin_a` per fase. Zet de optie alleen aan als je bewust
+elke fase apart op nul wilt regelen.
 
 `local_self_consumption` laat de omvormer het restvermogen regelen in kwartieren
 waarin de planner niet laadt, exporteert of curt. De Deye-adapter laat dan Remote

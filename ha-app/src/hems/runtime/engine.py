@@ -1262,7 +1262,8 @@ class HemsRuntime:
             return
         plan_power = float(slot.battery_charge_w) - float(slot.battery_discharge_w)
         if (
-            len(self.battery_group.asset_ids) > 1
+            cfg.zero_export_per_phase
+            and len(self.battery_group.asset_ids) > 1
             and self.house.meter is not None
             and int(self.house.meter.phases) > 1
             and float(slot.grid_export_w) <= 50.0

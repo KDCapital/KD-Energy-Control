@@ -30,7 +30,7 @@ from .core.domain import (
 )
 from .core.timeutil import UTC
 
-VERSION = "1.73.0"
+VERSION = "1.74.0"
 
 
 # ---------------------------------------------------------------------------
@@ -289,6 +289,10 @@ class BatteryConfig(BaseModel):
     target_include_ev: bool = False
     max_charge_price_eur_kwh: float = 0.0
     zero_export_enabled: bool = False
+    #: Optioneel: per fase bijsturen in plaats van op het totale netvermogen.
+    #: Standaard uit: tussen fasen salderen is toegestaan; alleen de
+    #: hoofdzekering per fase moet bewaakt blijven (dat doet de veiligheidslus).
+    zero_export_per_phase: bool = False
     zero_export_deadband_w: float = 40.0
     zero_export_interval_s: float = 3.0
     zero_export_gain: float = 0.8

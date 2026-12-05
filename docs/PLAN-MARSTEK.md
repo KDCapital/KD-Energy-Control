@@ -49,7 +49,9 @@ hems/plugins/marstek/
 - De veiligheidslus is fasebewust: bij een overbelaste fase worden alleen de
   units op die fase aangesproken; de correctie rekent met 230 V per
   enkelfase-unit.
-- Zero-export is per fase voor meerdere units op verschillende fasen.
+- Zero-export regelt standaard op het totale netvermogen; per-fase zero-export
+  is een opt-in (`battery.zero_export_per_phase`) en niet nodig zolang tussen
+  fasen gesaldeerd mag worden.
 - Dead-man stuurt alle units in de groep naar 0 W.
 
 ### Tests
@@ -96,8 +98,9 @@ standaardwaarden in `models.py`/`control.py` bij.
 - Controleer dat de batterijgroep de capaciteit en het vermogen sommeert.
 - Test de DLB: belast één fase boven de zekering en controleer dat alleen de
   unit op die fase reageert.
-- Test zero-export per fase: zorg voor import op L2 en export op L1 en
-  controleer dat de units onafhankelijk bijsturen.
+- Test de zekeringbewaking per fase: belast één fase boven de grens en
+  controleer dat alleen de units op die fase ingrijpen. Test optioneel
+  `zero_export_per_phase` als je die bewust aanzet.
 - Test één offline unit: de groep moet met de resterende units doorwerken.
 - Voer de **fase-check** uit: laad 500 W en kijk welke fasecurrent stijgt;
   verwissel zo nodig L1/L2/L3 in de configuratie.

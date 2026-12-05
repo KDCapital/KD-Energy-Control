@@ -33,6 +33,7 @@ from ..core.domain import (
     ControlCommand,
     ControlSource,
 )
+from ..core.limits import effective_grid_limit_a
 from ..core.timeutil import UTC
 
 MIN_ALLOCATION_W = 5.0
@@ -187,9 +188,13 @@ def aggregate_battery_state(
 
 
 def phase_power_limits(config: HemsConfig) -> dict[int, float]:
-    """Maximaal batterijvermogen per fase, afgeleid van de aansluiting."""
+    """Maximaal batterijvermogen per fase, inclusief veiligheidsmarge.
+
+    Dezelfde marge als de veiligheidslus (``fuse_a - fuse_margin_a``), zodat
+    de verdeler en de DLB niet met verschillende zekeringwaarden rekenen.
+    """
     voltage = max(1.0, float(config.grid.voltage_v))
-    limit_a = max(1.0, float(config.grid.fuse_a))
+    limit_a = effective_grid_limit_a(config)
     return dict.fromkeys((1, 2, 3), limit_a * voltage)
 
 
