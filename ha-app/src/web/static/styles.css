@@ -775,3 +775,21 @@ canvas { width: 100%; display: block; }
   .cost-bar-row { grid-template-columns: minmax(80px, 1fr) minmax(60px, 1.5fr) auto; }
   .cost-bar-row small { display: none; }
 }
+
+/* ---------- Rollen ---------- */
+.role-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.role-chip.admin { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); background: var(--accent-soft); }
+.role-chip.viewer { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 35%, transparent); background: var(--amber-soft); }
+.secondary-btn.compact { padding: 5px 9px; font-size: 10.5px; }

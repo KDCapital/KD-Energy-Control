@@ -7,9 +7,10 @@ JSON, behalve de CSV/PDF-exports. Tijdstempels zijn UTC in ISO-8601 met `Z`.
 
 Zonder `HEMS_AUTH_TOKEN` is de API open. Met een token:
 
-* `Authorization: Bearer <token>`, of
-* `X-HEMS-Token: <token>`, of
-* cookie na `POST /api/auth/login`.
+* lezen (`GET`/`HEAD`) is voor iedereen toegankelijk;
+* schrijven vereist een beheerderslogin via `Authorization: Bearer <token>`,
+  `X-HEMS-Token: <token>` of de cookie na `POST /api/auth/login`;
+* schrijfacties zonder beheerdersrol geven `403`.
 
 Binnen Home Assistant Ingress vertrouwt de app de Supervisor-headers
 (`X-Ingress-Path`/`X-Hass-Source`) wanneer `HEMS_TRUST_INGRESS=true` (standaard).

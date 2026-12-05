@@ -1,5 +1,5 @@
 name: KD Energy Control
-version: "1.63.0"
+version: "1.64.0"
 slug: kd_energy_control
 description: Modulair Nederlands Home Energy Management System met MPC/MILP, kwartierprijzen, batterij- en EV-sturing, grootboek en EV-declaratie.
 url: https://github.com/KDCapital/KD-Energy-Control
@@ -13,7 +13,7 @@ ingress: true
 ingress_port: 8099
 panel_icon: mdi:home-lightning-bolt
 panel_title: KD Energy
-panel_admin: true
+panel_admin: false
 ports:
   9000/tcp: 9000
 ports_description:
@@ -21,6 +21,8 @@ ports_description:
 options:
   log_level: info
   safe_mode: false
+  admin_password: ""
 schema:
   log_level: list(debug|info|warning|error)
   safe_mode: bool
+  admin_password: password

@@ -10,6 +10,21 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.64.0] — 2026-12-05
+
+### Toegevoegd
+
+- **Lezers- en beheerdersrol.** Zonder beheerderslogin is de app volledig
+  leesbaar: dashboard, planning, kosten, laadsessies en warmtepomp. De
+  instellingen-tab is verborgen en alle schrijfacties (configuratie, plannen,
+  EV-aansturing, batterij, diagnosetests) worden door de API met `403`
+  geweigerd.
+- **Beheerderslogin** via de knop **Beheerder** in de topbalk. De beheerderscode
+  komt uit `HEMS_AUTH_TOKEN` (Docker) of de nieuwe HA-optie `admin_password`.
+- De HA-App heeft weer `panel_admin: false`, zodat gewone HA-gebruikers de data
+  kunnen lezen; zij kunnen niets wijzigen. Home Assistant-Ingress geeft geen
+  gebruikersidentiteit door, daarom is de beheerdersrol een aparte code.
+
 ## [1.63.0] — 2026-12-05
 
 ### Gewijzigd

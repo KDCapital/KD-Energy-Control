@@ -8,8 +8,8 @@
   <title>KD Energy Control</title>
   <link rel="icon" href="static/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="static/styles.css?v=1.63.0">
-  <script src="static/app.js?v=1.63.0" defer></script>
+  <link rel="stylesheet" href="static/styles.css?v=1.64.0">
+  <script src="static/app.js?v=1.64.0" defer></script>
 </head>
 <body>
 <div class="app-shell">
@@ -30,6 +30,9 @@
     </nav>
     <div class="topbar-tools">
       <span class="mode-chip" id="modeChip"><span class="dot"></span><span id="modeLabel">Verbinden…</span></span>
+      <span class="role-chip" id="roleChip">Lezen</span>
+      <button class="secondary-btn compact" type="button" id="adminLoginBtn">Beheerder</button>
+      <button class="secondary-btn compact hidden" type="button" id="adminLogoutBtn">Uitloggen</button>
       <button class="icon-btn" id="themeToggle" title="Thema wisselen" aria-label="Thema wisselen">
         <svg viewBox="0 0 24 24" class="icon-sun"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
         <svg viewBox="0 0 24 24" class="icon-moon"><path d="M20.5 14.4A8.5 8.5 0 0 1 9.6 3.5a8.5 8.5 0 1 0 10.9 10.9Z" fill="currentColor"/></svg>
@@ -1055,13 +1058,14 @@
 <div class="modal-backdrop hidden" id="loginModal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
   <div class="modal">
     <div class="brand-mark large"><svg viewBox="0 0 24 24"><path d="M13 2 4.5 13.2h6.1L10 22l9-12.2h-6.2L13 2Z" fill="currentColor"/></svg></div>
-    <h2 id="loginTitle">Toegang tot KD Energy Control</h2>
-    <p>Voer de toegangscode in die bij de installatie is ingesteld.</p>
+    <h2 id="loginTitle">Beheerderslogin</h2>
+    <p>Voer de beheerderscode in om instellingen en sturing te wijzigen.</p>
     <form id="loginForm">
       <input type="password" id="loginToken" placeholder="Toegangscode" autocomplete="current-password" required>
-      <button class="primary-btn" type="submit">Ontgrendelen</button>
+      <button class="primary-btn" type="submit">Inloggen</button>
+      <button class="secondary-btn" type="button" id="loginCancel">Annuleren</button>
     </form>
-    <p class="login-error hidden" id="loginError">Onjuiste toegangscode.</p>
+    <p class="login-error hidden" id="loginError">Onjuiste beheerderscode.</p>
   </div>
 </div>
 

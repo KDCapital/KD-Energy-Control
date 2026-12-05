@@ -12,8 +12,10 @@ Omgevingsvariabelen (prefix `HEMS_`):
 | `HEMS_DATA_DIR` | `./data` (image: `/data`) | Config, database, logs, exports. |
 | `HEMS_DATABASE_URL` | `sqlite:///<data>/hems.db` | SQLite of `postgresql://...`. |
 | `HEMS_HOST` / `HEMS_PORT` | `0.0.0.0` / `8099` | Webinterface. |
-| `HEMS_AUTH_TOKEN` | leeg | Verplichte toegangscode als gezet. |
+| `HEMS_AUTH_TOKEN` | leeg | Beheerderscode; zonder login is de app alleen-lezen. |
 | `HEMS_SAFE_MODE` | `false` | Alleen lezen: blokkeert alle schrijfcommando's. |
+
+In de Home Assistant App wordt de beheerderscode via de optie `admin_password` gezet. Zonder code is iedereen beheerder (legacy); met code kunnen gebruikers lezen en alleen de beheerder wijzigen.
 | `HEMS_TRUST_INGRESS` | `true` | Vertrouw HA Ingress-headers. |
 | `HEMS_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`. |
 | `HEMS_DEMO` | leeg | Alleen voor tests: forceer simulator aan/uit. Productie start zonder simulator. |

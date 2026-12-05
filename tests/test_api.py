@@ -35,13 +35,18 @@ def test_public_health_and_static_ui(tmp_path) -> None:
         assert client.get("/manifest.webmanifest").status_code == 200
 
 
-def test_token_auth_protects_api_but_not_health(tmp_path) -> None:
+def test_viewers_can_read_but_only_admin_can_write(tmp_path) -> None:
     client, _, _ = make_client(tmp_path, token="geheim")
     with client:
         assert client.get("/api/health").status_code == 200
-        assert client.get("/api/status").status_code == 401
+        assert client.get("/api/status").status_code == 200
+        assert client.get("/api/auth/status").json()["role"] == "viewer"
+        config = client.get("/api/config").json()["config"]
+        config["grid"]["fuse_a"] = 35
+        assert client.put("/api/config", json=config).status_code == 403
         assert client.post("/api/auth/login", json={"token": "fout"}).status_code == 401
         assert client.post("/api/auth/login", json={"token": "geheim"}).status_code == 200
+        assert client.get("/api/auth/status").json()["role"] == "admin"
         assert client.get("/api/status").status_code == 200
 
 

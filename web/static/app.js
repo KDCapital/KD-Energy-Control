@@ -5,6 +5,8 @@ const API = "api";
 const TZ = "Europe/Amsterdam";
 const state = {
   health: null,
+  role: "viewer",
+  authRequired: false,
   status: null,
   config: null,
   meta: null,
@@ -127,14 +129,43 @@ function toggleTheme() {
 }
 function showLogin() {
   $("#loginModal").classList.remove("hidden");
+  $("#loginError")?.classList.add("hidden");
   setTimeout(() => $("#loginToken")?.focus(), 80);
 }
 function hideLogin() { $("#loginModal").classList.add("hidden"); }
+
+function applyRole() {
+  const admin = state.role === "admin";
+  document.body.dataset.role = admin ? "admin" : "viewer";
+  const chip = $("#roleChip");
+  if (chip) {
+    chip.textContent = admin ? "Beheerder" : "Alleen lezen";
+    chip.className = `role-chip ${admin ? "admin" : "viewer"}`;
+  }
+  $("#adminLoginBtn")?.classList.toggle("hidden", admin);
+  $("#adminLogoutBtn")?.classList.toggle("hidden", !admin);
+  $$(".nav-btn[data-tab='instellingen']").forEach((button) => button.classList.toggle("hidden", !admin));
+  if (!admin && state.tab === "instellingen") {
+    state.tab = "overzicht";
+    if (location.hash === "#instellingen") location.hash = "overzicht";
+  }
+  const controls = ["#runPlanBtn", "#runPlanBtn2", "#evDirectBtn"];
+  controls.forEach((selector) => {
+    const button = $(selector);
+    if (button) { button.disabled = !admin; button.title = admin ? "" : "Alleen beheerders kunnen dit uitvoeren"; }
+  });
+  $$("#evModeButtons button").forEach((button) => { button.disabled = !admin; });
+  const vehicleSelect = $("#evVehicleSelect");
+  if (vehicleSelect) vehicleSelect.disabled = !admin;
+  $$("#diagDeyeActions button").forEach((button) => { button.disabled = !admin; });
+  $$("[data-add-device]").forEach((button) => { button.disabled = !admin; button.classList.toggle("hidden", !admin); });
+}
 
 function route() {
   const hash = (location.hash || "#overzicht").replace("#", "");
   const allowed = ["overzicht", "planning", "kosten", "laden", "warmtepomp", "instellingen"];
   state.tab = allowed.includes(hash) ? hash : "overzicht";
+  if (state.tab === "instellingen" && state.role !== "admin") state.tab = "overzicht";
   if (state.tab === "warmtepomp" && !hasHeatPump()) state.tab = "overzicht";
   $$(".nav-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === state.tab));
   $$(".tab-page").forEach((page) => page.classList.toggle("active", page.id === `tab-${state.tab}`));
@@ -160,10 +191,20 @@ function initNav() {
   });
   $$("#evModeButtons [data-ev-mode]").forEach((button) => button.addEventListener("click", () => setEvMode(button.dataset.evMode)));
   $("#evDirectBtn")?.addEventListener("click", toggleEvDirect);
+  $("#adminLoginBtn")?.addEventListener("click", showLogin);
+  $("#loginCancel")?.addEventListener("click", hideLogin);
+  $("#adminLogoutBtn")?.addEventListener("click", async () => {
+    try { await api("auth/logout", { method: "POST" }); } catch (error) { console.error(error); }
+    state.role = "viewer";
+    applyRole();
+    await boot();
+  });
   $("#loginForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     try {
       await api("auth/login", { method: "POST", body: { token: $("#loginToken").value } });
+      state.role = "admin";
+      applyRole();
       hideLogin();
       await boot();
     } catch (error) {
@@ -177,10 +218,6 @@ function initNav() {
 /* ------------------------------------------------------------------ */
 async function loadHealth() {
   state.health = await api("health");
-  if (state.health.auth_required) {
-    const auth = await api("auth/status");
-    if (!auth.authenticated && !auth.ingress) showLogin();
-  }
   $("#appVersion").textContent = state.health.version || "1.0.0";
 }
 async function loadMeta() { state.meta = await api("meta"); }
@@ -3792,7 +3829,9 @@ async function boot() {
   try {
     await loadHealth();
     const auth = await api("auth/status");
-    if (auth.auth_required && !auth.authenticated && !auth.ingress) { showLogin(); return; }
+    state.authRequired = Boolean(auth.auth_required);
+    state.role = auth.role || (auth.authenticated ? "admin" : "viewer");
+    applyRole();
   } catch (error) {
     console.error("Health:", error);
     toast(`Verbinding mislukt: ${error.message}`, "err", 7000);
@@ -3810,7 +3849,7 @@ async function boot() {
   if (hasHeatPump()) await loadHeatPump();
   try { renderSettings(); } catch (error) { console.error("Instellingen:", error); }
   route();
-  if (state.config && !state.config.setup_completed) {
+  if (state.config && !state.config.setup_completed && state.role === "admin") {
     location.hash = "instellingen";
     showSettingsSection("tarief");
     toast("Kies eerst je prijsbron en leverancier om de installatie af te ronden.", "ok", 6000);

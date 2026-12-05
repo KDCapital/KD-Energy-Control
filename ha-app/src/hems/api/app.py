@@ -237,6 +237,21 @@ def _public_config(config: HemsConfig) -> dict[str, Any]:
     return data
 
 
+def _redact_config(value: Any) -> Any:
+    if isinstance(value, dict):
+        cleaned = {}
+        for key, item in value.items():
+            lowered = str(key).lower()
+            if any(part in lowered for part in ("token", "password", "secret", "api_key")):
+                cleaned[key] = ""
+            else:
+                cleaned[key] = _redact_config(item)
+        return cleaned
+    if isinstance(value, list):
+        return [_redact_config(item) for item in value]
+    return value
+
+
 def _client_token(request: Request) -> str:
     header = request.headers.get("authorization", "")
     if header.lower().startswith("bearer "):
@@ -254,10 +269,9 @@ def _is_trusted_ingress(request: Request, settings: Settings) -> bool:
     )
 
 
-def _authorized(request: Request, settings: Settings) -> bool:
+def _is_admin(request: Request, settings: Settings) -> bool:
+    """Beheerder = geen token ingesteld (legacy) of het juiste token/cookie."""
     if not settings.auth_token:
-        return True
-    if _is_trusted_ingress(request, settings):
         return True
     return hmac.compare_digest(_client_token(request), settings.auth_token)
 
@@ -384,10 +398,14 @@ def create_app(
             or path == "/api/health"
             or path in ("/favicon.svg", "/manifest.webmanifest")
         )
-        if not public and not _authorized(request, settings):
+        if (
+            not public
+            and request.method not in ("GET", "HEAD", "OPTIONS")
+            and not _is_admin(request, settings)
+        ):
             return JSONResponse(
-                status_code=401,
-                content={"detail": "Authenticatie vereist", "auth_required": True},
+                status_code=403,
+                content={"detail": "Alleen beheerders mogen wijzigingen aanbrengen", "auth_required": True},
             )
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -427,7 +445,9 @@ def create_app(
     async def auth_status(request: Request) -> dict[str, Any]:
         return {
             "auth_required": bool(settings.auth_token),
-            "authenticated": _authorized(request, settings),
+            "authenticated": _is_admin(request, settings),
+            "admin": _is_admin(request, settings),
+            "role": "admin" if _is_admin(request, settings) else "viewer",
             "ingress": _is_trusted_ingress(request, settings),
         }
 
@@ -444,7 +464,7 @@ def create_app(
             samesite="strict",
             max_age=60 * 60 * 24 * 30,
         )
-        return {"ok": True}
+        return {"ok": True, "role": "admin"}
 
     @app.post("/api/auth/logout")
     async def logout(response: Response) -> dict[str, Any]:
@@ -459,9 +479,12 @@ def create_app(
         return _model(runtime.status())
 
     @app.get("/api/config")
-    async def get_config() -> dict[str, Any]:
+    async def get_config(request: Request) -> dict[str, Any]:
+        public = _public_config(runtime.config)
+        if not _is_admin(request, settings):
+            public = _redact_config(public)
         return {
-            "config": _public_config(runtime.config),
+            "config": public,
             "restart_required": runtime.restart_required,
             "mode": runtime.mode,
         }
@@ -1669,11 +1692,6 @@ def create_app(
     # ------------------------------------------------------------------
     @app.websocket("/ws/status")
     async def websocket_status(websocket: WebSocket) -> None:
-        if settings.auth_token and not _is_trusted_ingress_ws(websocket, settings):
-            token = websocket.query_params.get("token", "") or websocket.cookies.get(AUTH_COOKIE, "")
-            if not hmac.compare_digest(token, settings.auth_token):
-                await websocket.close(code=1008)
-                return
         await websocket.accept()
         try:
             while True:
