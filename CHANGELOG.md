@@ -10,6 +10,19 @@ Alle noemenswaardige wijzigingen aan KD Energy Control. Opzet volgens
 - De duur van de **12 kW-test** is instelbaar van 5 seconden tot 5 minuten
   (standaard 30 s), via het veld **12 kW duur (s)** in de Deye-diagnostiek.
 
+## [1.65.0] — 2026-12-05
+
+### Opgelost
+
+- **Day-aheadprijzen werden na de publicatie niet opnieuw opgehaald.** De
+  prijzen werden alleen bij de start geladen. De MPC-lus ververst nu elke
+  5 minuten zolang er terugvalprijzen zijn (anders volgens het normale
+  optimizerinterval), zodat nieuwe prijzen tussen 13:00 en 15:00 snel
+  beschikbaar komen.
+- **Terugvalprijzen zijn nu grijs** in de kwartierprijsgrafiek, met een
+  legenda-item en tooltip. Ze zien er niet meer uit als geldige goedkope of
+  dure marktprijzen.
+
 ## [1.64.0] — 2026-12-05
 
 ### Toegevoegd

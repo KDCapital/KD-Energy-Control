@@ -107,6 +107,7 @@ class HemsRuntime:
         self._last_house_read = 0.0
         self._last_sample = 0.0
         self._last_forecast_at: datetime | None = None
+        self._last_price_refresh = 0.0
         self._next_mpc_at: datetime | None = None
         self._last_dispatch_quarter: datetime | None = None
         self._battery_target_info: dict[str, Any] | None = None
@@ -138,6 +139,7 @@ class HemsRuntime:
         self._last_safety_at = time.monotonic()
         try:
             await self.refresh_prices()
+            self._last_price_refresh = time.monotonic()
         except Exception as exc:
             self.warnings.append(f"Prijzen laden bij start mislukt: {exc}")
         with contextlib.suppress(Exception):
@@ -1226,6 +1228,11 @@ class HemsRuntime:
             started = time.monotonic()
             plan = None
             try:
+                # Day-aheadprijzen komen gedurende de middag binnen. Ververs
+                # daarom regelmatig, ook zonder nieuwe MPC-run of herstart.
+                if time.monotonic() - self._last_price_refresh >= 300.0:
+                    await self.refresh_prices()
+                    self._last_price_refresh = time.monotonic()
                 await self.refresh_house(force=True)
                 plan = await self.run_optimizer()
             except asyncio.CancelledError:
@@ -1243,6 +1250,8 @@ class HemsRuntime:
                 not in self._asset_capabilities(self.config.battery.asset_id)
             ):
                 wait = min(60.0, wait)
+            if any(getattr(slot.source, "value", slot.source) == "fallback" for slot in self.prices.slots):
+                wait = min(wait, 300.0)
             self._next_mpc_at = datetime.now(UTC) + timedelta(seconds=wait)
             self.optimizer_status.next_run = self._next_mpc_at
             with contextlib.suppress(TimeoutError):

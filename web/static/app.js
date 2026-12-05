@@ -858,7 +858,10 @@ function drawPriceChart() {
   if (!slots.length) { drawEmpty(ctx, width, height); return; }
   const pad = { left: 42, right: 14, top: 16, bottom: 24 };
   const values = slots.map((slot) => Number(slot.import_eur_kwh) * 100);
-  const sorted = [...values].sort((a, b) => a - b);
+  const knownValues = slots
+    .filter((slot) => String(slot.source || "").toLowerCase() !== "fallback")
+    .map((slot) => Number(slot.import_eur_kwh) * 100);
+  const sorted = [...(knownValues.length ? knownValues : values)].sort((a, b) => a - b);
   const q33 = sorted[Math.floor(sorted.length * 0.33)] ?? 0;
   const q66 = sorted[Math.floor(sorted.length * 0.66)] ?? 0;
   const min = Math.min(0, ...values);
@@ -894,7 +897,8 @@ function drawPriceChart() {
     const zero = y(0);
     const top = y(Math.max(value, 0));
     const bottom = y(Math.min(value, 0));
-    const color = value < 0 ? cssVar("--purple") : value <= q33 ? cssVar("--accent") : value >= q66 ? cssVar("--danger") : cssVar("--amber");
+    const isFallback = String(slot.source || "").toLowerCase() === "fallback";
+    const color = isFallback ? cssVar("--muted-2") : value < 0 ? cssVar("--purple") : value <= q33 ? cssVar("--accent") : value >= q66 ? cssVar("--danger") : cssVar("--amber");
     ctx.fillStyle = color;
     ctx.globalAlpha = 0.9;
     roundedRect(ctx, x + 1, top, barW, Math.max(2, bottom - top), 2);
@@ -952,7 +956,9 @@ function drawPriceChart() {
     const x = pad.left + (plotW * (index + 0.5)) / slots.length;
     ctx.fillText(timeLabel(slot.start), x, height - 8);
   });
-  const fallback = (state.prices?.series?.warnings || []).length ? " · deels terugvalprijs (morgen nog niet gepubliceerd)" : "";
+  const fallback = slots.some((slot) => String(slot.source || "").toLowerCase() === "fallback")
+    ? " · grijs = terugvalprijs (nog niet gepubliceerd)"
+    : "";
   const planLegend = hasPlannedCharge || hasPlannedDischarge
     ? " · batterij: blauw = laden, oranje = ontladen"
     : "";
@@ -977,7 +983,8 @@ function drawPriceChart() {
         const label = battery > 50 ? `laden ${num(battery)} W` : battery < -50 ? `ontladen ${num(-battery)} W` : "hold";
         planText = `<br>plan: ${label} · SOC ${num(planSlot.soc_pct, 0)}%`;
       }
-      tooltip.innerHTML = `<strong>${timeLabel(slot.start)}–${timeLabel(slot.end)}</strong><br>inkoop ${num(slot.import_eur_kwh * 100, 1)} ct · verkoop ${num(slot.export_eur_kwh * 100, 1)} ct${planText}`;
+      const fallbackText = String(slot.source || "").toLowerCase() === "fallback" ? " · terugvalprijs" : "";
+      tooltip.innerHTML = `<strong>${timeLabel(slot.start)}–${timeLabel(slot.end)}</strong><br>inkoop ${num(slot.import_eur_kwh * 100, 1)} ct · verkoop ${num(slot.export_eur_kwh * 100, 1)} ct${fallbackText}${planText}`;
       tooltip.style.left = `${clamp(event.clientX - rect.left + 10, 8, rect.width - 180)}px`;
       tooltip.style.top = `${clamp(event.clientY - rect.top - 48, 4, rect.height - 60)}px`;
       tooltip.classList.remove("hidden");
